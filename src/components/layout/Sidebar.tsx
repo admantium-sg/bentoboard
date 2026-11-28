@@ -2,7 +2,8 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { SyncStatus } from '@/lib/git/sync'
 import { useBentoStore } from '@/lib/store'
 import { useThemeStore } from '@/lib/theme'
 import { WORKSPACE_CHOICE_KEY } from '@/lib/workspace-client'
@@ -32,12 +33,46 @@ const WORKSPACES = [
 
 type WorkspaceFolder = (typeof WORKSPACES)[number]
 
+function isSyncStatus(value: unknown): value is SyncStatus {
+  if (typeof value !== 'object' || value === null) return false
+  if (!('repoPath' in value) || !('branch' in value) || !('ahead' in value)) return false
+  if (!('lastPushAt' in value) || !('lastResult' in value)) return false
+  if ('conflict' in value && typeof value.conflict !== 'string') return false
+
+  return typeof value.repoPath === 'string' &&
+    typeof value.branch === 'string' &&
+    typeof value.ahead === 'number' &&
+    (value.lastPushAt === null || typeof value.lastPushAt === 'string') &&
+    (value.lastResult === 'ok' || value.lastResult === 'failed' || value.lastResult === 'conflict')
+}
+
 export function Sidebar() {
   const pathname = usePathname()
   const router = useRouter()
   const { sidebarCollapsed, setSidebarCollapsed, projects, selectedProject, setSelectedProject } = useBentoStore()
   const { theme, cycle } = useThemeStore()
   const [isWorkspaceDialogOpen, setIsWorkspaceDialogOpen] = useState(false)
+  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const refresh = async () => {
+      try {
+        const response = await fetch('/api/git/status', { signal: controller.signal })
+        if (!response.ok) return
+        const payload: unknown = await response.json()
+        if (isSyncStatus(payload)) setSyncStatus(payload)
+      } catch {
+        // Local mode has no git status endpoint.
+      }
+    }
+    void refresh()
+    const timer = setInterval(() => { void refresh() }, 30000)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+    }
+  }, [])
 
   // Compute current workspace from pathname
   const currentWorkspace = (() => {
@@ -259,6 +294,16 @@ export function Sidebar() {
 
       {/* Bottom controls */}
       <div className="px-3 py-3 space-y-1" style={{ borderTop: '1px solid var(--divider)' }}>
+        {syncStatus !== null && !sidebarCollapsed && (
+          <div
+            className="px-3 py-2 text-[11px] font-mono truncate"
+            style={{ color: syncStatus.lastResult === 'ok' ? 'var(--text-muted)' : '#f87171' }}
+            title={syncStatus.conflict ?? syncStatus.lastPushAt ?? undefined}
+          >
+            git: {syncStatus.branch} · {syncStatus.lastResult}
+          </div>
+        )}
+
         {/* Theme cycle */}
         <button
           onClick={cycle}
