@@ -74,11 +74,19 @@ export function upsertEntry(workspaceRoot: string, entry: LeaveEntry): void {
 
   const dbPath = getDbPath(workspaceRoot)
   fs.mkdirSync(path.dirname(dbPath), { recursive: true })
+  // Write through a temporary file and rename so a crash cannot truncate the database.
+  const tempPath = `${dbPath}.${crypto.randomBytes(8).toString('hex')}.tmp`
   fs.writeFileSync(
-    dbPath,
+    tempPath,
     Array.from(byPath.values()).map((item) => JSON.stringify(item)).join('\n') + '\n',
     'utf-8',
   )
+  try {
+    fs.renameSync(tempPath, dbPath)
+  } catch (error) {
+    fs.rmSync(tempPath, { force: true })
+    throw error
+  }
 }
 
 /** Mark a file as done */
