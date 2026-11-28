@@ -336,6 +336,22 @@ describe('project-scoped tickets', () => {
     expect(await pathsIn('HEAD', repo)).toEqual(['link'])
   })
 
+  it('deletes a symlink to the workspace root without removing the root', async () => {
+    const { repo, repoDir } = await cloneFixture()
+    activeRepoDir = repoDir
+    await writeFile(path.join(repoDir, 'root-keep.md'), 'keep root\n', 'utf8')
+    await commitPaths(repo, ['root-keep.md'], 'chore: seed root file')
+    const linkPath = path.join(repoDir, 'root-link')
+    await symlink('.', linkPath, 'dir')
+
+    const response = await deleteRoute.DELETE(bodyRequest('/api/fs/delete', 'DELETE', { path: 'root-link' }))
+
+    expect(response.status).toBe(200)
+    expect(fs.existsSync(linkPath)).toBe(false)
+    expect(fs.lstatSync(repoDir).isDirectory()).toBe(true)
+    expect(await readFile(path.join(repoDir, 'root-keep.md'), 'utf8')).toBe('keep root\n')
+  })
+
   it('keys client tickets by project and id', () => {
     useBentoStore.setState({ tickets: {} })
     const fromA = makeTicket('demo-a', 'DEMO-001')

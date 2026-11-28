@@ -43,7 +43,7 @@ export async function DELETE(request: NextRequest) {
       if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error
     }
     const fullPath = isSymlink ? lexicalPath : realPath
-    if (realPath === fs.realpathSync(workspaceRoot)) {
+    if (!isSymlink && realPath === fs.realpathSync(workspaceRoot)) {
       return NextResponse.json({ error: 'Cannot delete root workspace directory' }, { status: 400 })
     }
     const gitPath = isSymlink
