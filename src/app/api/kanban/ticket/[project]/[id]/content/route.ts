@@ -6,34 +6,10 @@ import path from 'path'
 import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
 import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
-import { PHASES } from '@/lib/phases'
 import { readJsonObject, sha256 } from '@/lib/security'
-import { gitPathFor, isSafeSegment, safeChild, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
-import { ticketIdFromFilename } from '@/lib/parsers/ticketParser'
+import { gitPathFor, isSafeSegment, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
+import { findTicketFile } from '@/lib/ticket-lookup'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
-
-interface TicketHit {
-  filePath: string
-  id: string
-}
-
-function findTicketFile(workspaceRoot: string, project: string, ticketId: string): TicketHit | null {
-  const base = safeChild(path.join(workspaceRoot, 'kanban'), project)
-  if (!fs.existsSync(base)) return null
-
-  for (const phase of PHASES) {
-    const phasePath = safeChild(base, phase)
-    if (!fs.existsSync(phasePath)) continue
-
-    for (const file of fs.readdirSync(phasePath, { withFileTypes: true })) {
-      if (!file.isFile() || file.isSymbolicLink() || !file.name.endsWith('.md')) continue
-      if (ticketIdFromFilename(file.name) === ticketId) {
-        return { filePath: path.join(phasePath, file.name), id: ticketId }
-      }
-    }
-  }
-  return null
-}
 
 function normalizeId(rawId: string): string | null {
   const id = rawId.toUpperCase()

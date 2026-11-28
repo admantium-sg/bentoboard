@@ -6,36 +6,12 @@ import path from 'path'
 import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
 import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
-import { PHASES, isPhase } from '@/lib/phases'
+import { isPhase } from '@/lib/phases'
 import { readJsonObject } from '@/lib/security'
 import { gitPathFor, isSafeSegment, safeChild, unsafePathStatus } from '@/lib/path-guard'
-import { ticketIdFromFilename } from '@/lib/parsers/ticketParser'
+import { findTicketFile } from '@/lib/ticket-lookup'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 import type { KanbanPhase } from '@/lib/types'
-
-interface TicketHit {
-  filePath: string
-  phase: KanbanPhase
-  project: string
-}
-
-function findTicketFile(workspaceRoot: string, project: string, ticketId: string): TicketHit | null {
-  const base = safeChild(path.join(workspaceRoot, 'kanban'), project)
-  if (!fs.existsSync(base)) return null
-
-  for (const phase of PHASES) {
-    const phasePath = safeChild(base, phase)
-    if (!fs.existsSync(phasePath)) continue
-
-    for (const file of fs.readdirSync(phasePath, { withFileTypes: true })) {
-      if (!file.isFile() || file.isSymbolicLink() || !file.name.endsWith('.md')) continue
-      if (ticketIdFromFilename(file.name) === ticketId) {
-        return { filePath: path.join(phasePath, file.name), phase, project }
-      }
-    }
-  }
-  return null
-}
 
 function updatePhaseHistory(content: string, newPhase: KanbanPhase, notes?: string): string {
   const timestamp = new Date().toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, '')
