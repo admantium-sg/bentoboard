@@ -2,11 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 import fs from 'fs'
 
+import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { getWorkspacePath } from '@/lib/workspace'
 import { sha256 } from '@/lib/security'
 import { realInside, unsafePathStatus } from '@/lib/path-guard'
-
-const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
 
 /**
  * Read file content and hash for conflict detection.

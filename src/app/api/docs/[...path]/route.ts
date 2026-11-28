@@ -3,6 +3,7 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
+import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
 import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
@@ -49,6 +50,10 @@ export async function GET(
       return NextResponse.json({ error: 'File not found' }, { status: 404 })
     }
 
+    if (Buffer.byteLength(content, 'utf8') > MAX_FILE_SIZE) {
+      return NextResponse.json({ error: 'File too large', path: docPath, maxSize: MAX_FILE_SIZE }, { status: 400 })
+    }
+
     const stats = onDisk ? fs.statSync(fullPath) : null
     const firstLine = content.split('\n')[0]
     const title = firstLine.startsWith('# ') ? firstLine.slice(2).trim() : path.basename(docPath, '.md')
@@ -89,6 +94,9 @@ export async function POST(
       return NextResponse.json({ error: 'content is required' }, { status: 400 })
     }
     const content = body.content
+    if (Buffer.byteLength(content, 'utf8') > MAX_FILE_SIZE) {
+      return NextResponse.json({ error: 'Content too large', maxSize: MAX_FILE_SIZE }, { status: 400 })
+    }
 
     const workspaceRoot = await workspaceForRequest(request)
     const repo: GitRepo | null = loadConfig().kind === 'gitlab'

@@ -3,14 +3,13 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
+import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
 import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
-
-const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
 
 /**
  * Write file content atomically after an expected-hash conflict check.
@@ -31,7 +30,7 @@ export async function POST(request: NextRequest) {
     if (typeof expected !== 'string') {
       return NextResponse.json({ error: 'expectedHash required' }, { status: 400 })
     }
-    if (content.length > MAX_FILE_SIZE) {
+    if (Buffer.byteLength(content, 'utf8') > MAX_FILE_SIZE) {
       return NextResponse.json({ error: 'Content too large', maxSize: MAX_FILE_SIZE }, { status: 400 })
     }
 
