@@ -57,7 +57,7 @@ npm install
 
 ### Configuration
 
-Create `.env.local` in the project root. BentoBoard does not include an example environment file.
+Create `.env.local` in the project root, or copy `.env.example` and fill it in.
 
 ```env
 BENTOBOARD_WORKSPACE_FOLDER=/path/to/your/workspace
