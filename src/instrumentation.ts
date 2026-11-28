@@ -31,6 +31,8 @@ export async function register() {
   Reflect.set(globalThis, PUSH_LOOP_FLAG, true)
 
   const store = new AuthStore(config.stateDir)
+  await syncAll(config.stateDir, store)
+
   setInterval(() => {
     void syncAll(config.stateDir, store)
   }, config.pushIntervalMs)
