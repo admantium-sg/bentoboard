@@ -31,6 +31,12 @@ const WORKSPACES = [
   { name: 'drafts', displayName: 'Drafts', path: 'drafts' },
 ] as const
 
+const VIEW_LINKS = [
+  { href: '/inbox', label: 'Inbox' },
+  { href: '/drafts', label: 'Drafts' },
+  { href: '/research', label: 'Research' },
+] as const
+
 type WorkspaceFolder = (typeof WORKSPACES)[number]
 
 function isSyncStatus(value: unknown): value is SyncStatus {
@@ -199,6 +205,22 @@ export function Sidebar() {
               >
                 <FolderOpen size={18} strokeWidth={1.6} />
                 <span className="flex-1 text-[14px]">{folder.displayName}</span>
+              </Link>
+            ))}
+            {VIEW_LINKS.map((view) => (
+              <Link
+                key={view.href}
+                href={view.href}
+                className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
+                style={{
+                  background: pathname.startsWith(view.href) ? 'var(--nav-item-active)' : 'transparent',
+                  color: pathname.startsWith(view.href) ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
+                }}
+                onMouseEnter={(e) => { if (!pathname.startsWith(view.href)) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
+                onMouseLeave={(e) => { if (!pathname.startsWith(view.href)) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+              >
+                <FolderOpen size={18} strokeWidth={1.6} />
+                <span className="flex-1 text-[14px]">{view.label}</span>
               </Link>
             ))}
             <Link
