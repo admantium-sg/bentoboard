@@ -47,5 +47,8 @@ next-env.d.ts
 # Claude AI
 CLAUDE.md
 
-# Local design specs
-docs/superpowers/specs/
+# Local design specs and plans
+docs/superpowers/
+
+# Subagent-driven development workspace
+.superpowers/sdd/
