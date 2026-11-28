@@ -1,4 +1,6 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { AuthStore } from '../auth/session-store'
@@ -48,6 +50,24 @@ async function hasCommit(repo: GitRepo): Promise<boolean> {
 }
 
 async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: string): Promise<void> {
+  const env = makeGitEnv(input.token)
+  const parent = path.dirname(repoPath)
+
+  if (existsSync(repoPath)) {
+    let matches = false
+    try {
+      matches = (await runGit({ dir: repoPath, env }, ['remote', 'get-url', 'origin'])).trim() === remoteUrl
+    } catch {
+      // A partial directory has no origin and cannot be resumed.
+    }
+
+    if (matches) {
+      await runGit({ dir: repoPath, env }, ['fetch', 'origin', input.defaultBranch]).catch(() => '')
+      return
+    }
+    await rename(repoPath, `${repoPath}.previous-${randomUUID()}`)
+  }
+
   try {
     await cloneProject({
       dir: repoPath,
@@ -57,8 +77,6 @@ async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: str
     })
     return
   } catch (error) {
-    const env = makeGitEnv(input.token)
-    const parent = path.dirname(repoPath)
     const heads = await runGit({ dir: parent, env }, ['ls-remote', '--heads', remoteUrl])
     if (heads.trim() !== '') throw error
 

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 
+import { cloneProject } from '../lib/git/repo'
 import { getConnectStatus, startConnect } from '../lib/git/connect'
 
 const execFileAsync = promisify(execFile)
@@ -68,6 +69,10 @@ async function createRemote(name: string, seed: 'none' | 'note' | 'folder'): Pro
     },
     remoteDir,
   }
+}
+
+function remoteUrlFor(input: Parameters<typeof startConnect>[0]): string {
+  return `${input.gitlabUrl}/${input.projectPath}.git`
 }
 
 async function filesUnder(dir: string): Promise<string[]> {
@@ -159,6 +164,53 @@ describe('startConnect', () => {
       expect(await readFile(file, 'utf8')).not.toContain(TOKEN)
     }
     expect(JSON.stringify(status)).not.toContain(TOKEN)
+  })
+
+  it('resumes a retry from a clone with unpushed local commits', async () => {
+    const { input, remoteDir } = await createRemote('retry-resume', 'note')
+    const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
+    await cloneProject({
+      dir: repoDir,
+      remoteUrl: remoteUrlFor(input),
+      branch: input.defaultBranch,
+      token: input.token,
+    })
+    await writeFile(path.join(repoDir, 'local.md'), 'local work\n')
+    await git(['add', '--', 'local.md'], repoDir)
+    await git([
+      '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example',
+      'commit', '-m', 'feat: local work', '--', 'local.md',
+    ], repoDir)
+
+    const status = await startConnect(input)
+
+    expect(status.stage).toBe('done')
+    expect((await git(['show', 'HEAD:local.md'], repoDir)).trim()).toBe('local work')
+    expect((await git(['show', 'main:local.md'], remoteDir)).trim()).toBe('local work')
+    expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual([
+      'drafts/.gitkeep', 'inbox/.gitkeep', 'kanban/.gitkeep', 'local.md', 'note.md', 'research/.gitkeep',
+    ])
+  })
+
+  it('moves a clone with a different origin aside before retrying', async () => {
+    const { input } = await createRemote('retry-swap', 'note')
+    const { input: other } = await createRemote('retry-other', 'note')
+    const userDir = path.join(input.stateDir, 'users', LOGIN)
+    const repoDir = path.join(userDir, 'repo')
+    await cloneProject({
+      dir: repoDir,
+      remoteUrl: remoteUrlFor(other),
+      branch: other.defaultBranch,
+      token: other.token,
+    })
+
+    const status = await startConnect(input)
+
+    expect(status.stage).toBe('done')
+    expect((await git(['remote', 'get-url', 'origin'], repoDir)).trim()).toBe(remoteUrlFor(input))
+    const moved = (await readdir(userDir)).filter((name) => name !== 'repo')
+    expect(moved).toHaveLength(1)
+    expect(await readdir(path.join(userDir, moved[0] ?? ''))).toContain('.git')
   })
 
   it('uses the state directory it is given for the clone and the askpass script', async () => {
