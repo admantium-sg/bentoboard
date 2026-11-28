@@ -45,4 +45,11 @@ describe('startup configuration', () => {
 
     expect(nextConfig).not.toContain('outputFileTracingIncludes')
   })
+
+  it('describes the standalone workspace fallback without bundled content', async () => {
+    const readme = await readFile(path.join(root, 'README.md'), 'utf8')
+
+    expect(readme).not.toContain('Next includes those files in the standalone server output')
+    expect(readme).toContain('/tmp/workspace')
+  })
 })
