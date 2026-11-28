@@ -1,0 +1,179 @@
+import { execFile } from 'node:child_process'
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { promisify } from 'node:util'
+
+const execFileAsync = promisify(execFile)
+
+const ASKPASS_SCRIPT = `#!/bin/sh
+case "$1" in
+  *Username*|*username*) printf '%s\\n' "$BB_GIT_USERNAME" ;;
+  *Password*|*password*) printf '%s\\n' "$BB_GIT_TOKEN" ;;
+esac
+`
+
+export interface GitRepo {
+  dir: string
+  env: NodeJS.ProcessEnv
+}
+
+export interface TreeEntry {
+  mode: string
+  type: string
+  oid: string
+  size: number
+  path: string
+}
+
+export function makeGitEnv(token: string, username = 'oauth2'): NodeJS.ProcessEnv {
+  const stateDir = process.env.BENTOBOARD_STATE_DIR ?? path.join(process.env.HOME ?? tmpdir(), '.bentoboard')
+  const askpassPath = path.join(stateDir, 'askpass.sh')
+
+  mkdirSync(stateDir, { recursive: true, mode: 0o700 })
+  writeFileSync(askpassPath, ASKPASS_SCRIPT, { mode: 0o700 })
+  chmodSync(askpassPath, 0o700)
+
+  return {
+    ...process.env,
+    GIT_ASKPASS: askpassPath,
+    GIT_TERMINAL_PROMPT: '0',
+    BB_GIT_USERNAME: username,
+    BB_GIT_TOKEN: token,
+  }
+}
+
+function gitError(error: unknown): string {
+  if (!(error instanceof Error)) return String(error)
+  if ('stderr' in error && typeof error.stderr === 'string' && error.stderr.trim() !== '') {
+    return error.stderr.trim()
+  }
+  return error.message
+}
+
+export async function runGit(repo: GitRepo, args: string[]): Promise<string> {
+  try {
+    const { stdout } = await execFileAsync('git', args, {
+      cwd: repo.dir,
+      env: { ...process.env, ...repo.env },
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    })
+    return stdout
+  } catch (error) {
+    throw new Error(`git failed: ${gitError(error)}`)
+  }
+}
+
+export async function cloneProject(input: {
+  dir: string
+  remoteUrl: string
+  branch: string
+  token: string
+}): Promise<void> {
+  const parent = path.dirname(input.dir)
+  await mkdir(parent, { recursive: true })
+  await runGit({ dir: parent, env: makeGitEnv(input.token) }, [
+    'clone',
+    '--depth',
+    '1',
+    '--single-branch',
+    '--no-checkout',
+    '--branch',
+    input.branch,
+    input.remoteUrl,
+    input.dir,
+  ])
+}
+
+function parseTreeLine(line: string): TreeEntry {
+  const separator = line.indexOf('\t')
+  if (separator === -1) throw new Error('Invalid git ls-tree output')
+
+  const fields = line.slice(0, separator).split(/\s+/)
+  const [mode, type, oid, rawSize] = fields
+  const entryPath = line.slice(separator + 1)
+  const size = rawSize === '-' ? 0 : Number(rawSize)
+
+  if (
+    mode === undefined ||
+    type === undefined ||
+    oid === undefined ||
+    rawSize === undefined ||
+    entryPath === '' ||
+    !Number.isFinite(size)
+  ) {
+    throw new Error('Invalid git ls-tree output')
+  }
+
+  return { mode, type, oid, size, path: entryPath }
+}
+
+export async function listTree(
+  repo: GitRepo,
+  treeish: string,
+  treePath: string
+): Promise<TreeEntry[]> {
+  const args = ['ls-tree', '-l', treeish]
+  if (treePath !== '') args.push('--', treePath)
+
+  const output = await runGit(repo, args)
+  return output.split('\n').filter((line) => line !== '').map(parseTreeLine)
+}
+
+export async function readBlob(repo: GitRepo, oid: string): Promise<string> {
+  return runGit(repo, ['cat-file', 'blob', oid])
+}
+
+function identityArgs(): string[] {
+  return [
+    '-c',
+    `user.name=${process.env.BENTOBOARD_GIT_AUTHOR_NAME ?? 'BentoBoard'}`,
+    '-c',
+    `user.email=${process.env.BENTOBOARD_GIT_AUTHOR_EMAIL ?? 'bentoboard@localhost'}`,
+  ]
+}
+
+export async function commitPaths(
+  repo: GitRepo,
+  paths: string[],
+  message: string
+): Promise<string | null> {
+  if (paths.length === 0) return null
+
+  const changed = await runGit(repo, ['status', '--porcelain', '--', ...paths])
+  if (changed.trim() === '') return null
+
+  await runGit(repo, ['add', '--', ...paths])
+  await runGit(repo, [
+    ...identityArgs(),
+    'commit',
+    '-m',
+    message,
+    '--',
+    ...paths,
+  ])
+
+  return (await runGit(repo, ['rev-parse', 'HEAD'])).trim()
+}
+
+export async function fetchBranch(repo: GitRepo, branch: string): Promise<void> {
+  await runGit(repo, ['fetch', 'origin', branch])
+}
+
+export async function rebaseOnto(repo: GitRepo, branch: string): Promise<boolean> {
+  try {
+    await runGit(repo, [...identityArgs(), 'rebase', `origin/${branch}`])
+    return true
+  } catch {
+    await runGit(repo, ['rebase', '--abort']).catch(() => '')
+    return false
+  }
+}
+
+export async function pushBranch(repo: GitRepo, branch: string): Promise<void> {
+  const shallow = (await runGit(repo, ['rev-parse', '--is-shallow-repository'])).trim()
+  if (shallow === 'true') await runGit(repo, ['fetch', '--unshallow'])
+  await runGit(repo, ['push', 'origin', `HEAD:refs/heads/${branch}`])
+}
