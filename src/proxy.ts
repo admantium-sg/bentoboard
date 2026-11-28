@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
+import { loadConfig } from './lib/git/config'
+
 const STATIC_ASSET = /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|mjs|map|woff2?|ttf)$/i
 const GITLAB_PUBLIC_PATHS = new Set(['/', '/api/me', '/api/logout'])
 
@@ -15,6 +17,12 @@ export function proxy(request: NextRequest) {
   if (pathname.startsWith('/_next/') || STATIC_ASSET.test(pathname)) return NextResponse.next()
 
   if (process.env.BENTOBOARD_MODE === 'gitlab') {
+    const config = loadConfig()
+    const method = request.method.toUpperCase()
+    if (config.kind === 'gitlab' && !['GET', 'HEAD', 'OPTIONS'].includes(method)
+      && request.headers.get('origin') !== config.appOrigin) {
+      return new NextResponse('Invalid origin', { status: 403 })
+    }
     if (GITLAB_PUBLIC_PATHS.has(pathname) || pathname.startsWith('/api/auth/github')) {
       return NextResponse.next()
     }

@@ -309,6 +309,37 @@ describe('route guard', () => {
     expect(proxy(gitlabRequest('/api/auth/github')).status).toBe(200)
     expect(proxy(gitlabRequest('/api/auth/github/callback?code=1&state=2')).status).toBe(200)
   })
+
+  it('refuses a state-changing request from another origin in gitlab mode', () => {
+    const crossOrigin = new NextRequest('http://localhost/api/logout', {
+      method: 'POST',
+      headers: { cookie: 'bb_session=token', origin: 'https://evil.example' },
+    })
+    const write = new NextRequest('http://localhost/api/fs/write', {
+      method: 'POST',
+      headers: { cookie: 'bb_session=token', origin: 'https://evil.example' },
+    })
+
+    expect(proxy(crossOrigin).status).toBe(403)
+    expect(proxy(write).status).toBe(403)
+  })
+
+  it('admits a state-changing request from the configured origin in gitlab mode', () => {
+    const sameOrigin = new NextRequest('http://localhost/api/logout', {
+      method: 'POST',
+      headers: { cookie: 'bb_session=token', origin: 'https://bentoboard.example' },
+    })
+
+    expect(proxy(sameOrigin).status).toBe(200)
+  })
+
+  it('keeps safe requests from other origins on the state check', () => {
+    const callback = new NextRequest('http://localhost/api/auth/github/callback?code=1&state=2', {
+      headers: { origin: 'https://evil.example' },
+    })
+
+    expect(proxy(callback).status).toBe(200)
+  })
 })
 
 describe('landing page', () => {
