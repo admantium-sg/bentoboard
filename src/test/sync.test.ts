@@ -156,6 +156,29 @@ describe('syncConnection', () => {
     expect(await readFile(path.join(repoDir, 'b.md'), 'utf8')).toBe('b\n')
   })
 
+  it('keeps a local commit whose patch is already upstream', async () => {
+    const { connection, remoteDir, repoDir } = await fixture('duplicate-patch')
+    await writeFile(path.join(repoDir, 'duplicate.md'), 'duplicate\n')
+    await commitAll(repoDir, 'docs: local duplicate')
+
+    const peerDir = await peerClone('duplicate-patch-peer', remoteDir)
+    await writeFile(path.join(peerDir, 'duplicate.md'), 'duplicate\n')
+    await commitAll(peerDir, 'docs: peer duplicate')
+    await git(['push', 'origin', 'main'], peerDir)
+
+    const status = await syncConnection(connection)
+
+    expect(status.lastResult).toBe('ok')
+    expect(status.ahead).toBe(0)
+    expect(await subjects(repoDir)).toEqual([
+      'chore: seed', 'docs: peer duplicate', 'docs: local duplicate',
+    ])
+    expect(await subjects(remoteDir, 'main')).toEqual([
+      'chore: seed', 'docs: peer duplicate', 'docs: local duplicate',
+    ])
+    expect(await readFile(path.join(repoDir, 'duplicate.md'), 'utf8')).toBe('duplicate\n')
+  })
+
   it('records a conflict and leaves local commits unpushed', async () => {
     const { connection, remoteDir, repoDir } = await fixture('conflict')
     await writeFile(path.join(repoDir, 'shared.md'), 'local\n')

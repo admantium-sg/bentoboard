@@ -72,11 +72,15 @@ export function syncConnection(connection: ConnectionRecord): Promise<SyncStatus
       const remoteCommits = Number(
         (await runGit(repo, ['rev-list', '--count', `HEAD..origin/${branch}`])).trim()
       )
-      if (remoteCommits > 0 && !(await rebaseOnto(repo, branch))) {
-        status.lastResult = 'conflict'
-        status.conflict = `Could not rebase onto origin/${branch}`
-        status.ahead = await aheadCount(repo, branch)
-        return publish()
+      if (remoteCommits > 0) {
+        const localCommits = await aheadCount(repo, branch)
+        const rebased = await rebaseOnto(repo, branch)
+        if (!rebased || (await aheadCount(repo, branch)) < localCommits) {
+          status.lastResult = 'conflict'
+          status.conflict = `Could not rebase onto origin/${branch}`
+          status.ahead = await aheadCount(repo, branch)
+          return publish()
+        }
       }
 
       await pushBranch(repo, branch)

@@ -167,7 +167,13 @@ export async function fetchBranch(repo: GitRepo, branch: string): Promise<void> 
 
 export async function rebaseOnto(repo: GitRepo, branch: string): Promise<boolean> {
   try {
-    await runGit(repo, [...identityArgs(), 'rebase', `origin/${branch}`])
+    await runGit(repo, [
+      ...identityArgs(),
+      'rebase',
+      '--empty=keep',
+      '--reapply-cherry-picks',
+      `origin/${branch}`,
+    ])
     return true
   } catch {
     await runGit(repo, ['rebase', '--abort']).catch(() => '')
