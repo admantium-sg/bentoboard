@@ -46,10 +46,19 @@ describe('startup configuration', () => {
     expect(nextConfig).not.toContain('outputFileTracingIncludes')
   })
 
-  it('describes the standalone workspace fallback without bundled content', async () => {
+  it('describes the required workspace folder without bundled content', async () => {
     const readme = await readFile(path.join(root, 'README.md'), 'utf8')
 
     expect(readme).not.toContain('Next includes those files in the standalone server output')
-    expect(readme).toContain('/tmp/workspace')
+    expect(readme).not.toContain('/tmp/workspace')
+    expect(readme).toContain('BENTOBOARD_WORKSPACE_FOLDER')
+  })
+
+  it('refuses to start in local mode without a workspace folder', async () => {
+    const { loadConfig } = await import('../lib/git/config')
+
+    expect(() => loadConfig({ NODE_ENV: 'test', BENTOBOARD_MODE: 'local' })).toThrow(
+      /BENTOBOARD_WORKSPACE_FOLDER/
+    )
   })
 })
