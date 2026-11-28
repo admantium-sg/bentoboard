@@ -1,6 +1,6 @@
 /**
  * Client-side workspace folder choice utilities.
- * Server base paths come from /api/fs/browse, not localStorage.
+ * Workspace folders come from the filesystem or git listing, not localStorage.
  */
 
 'use client'

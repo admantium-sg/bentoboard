@@ -11,7 +11,7 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
 
     async function validateWorkspace() {
       try {
-        const res = await fetch('/api/fs/browse?path=', { signal: controller.signal })
+        const res = await fetch('/api/fs/ls?path=', { signal: controller.signal })
         if (!res.ok) {
           const data = await res.json()
           throw new Error(data.error || 'Failed to validate workspace')

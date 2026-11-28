@@ -48,7 +48,7 @@ export default function SettingsPage() {
   useEffect(() => {
     async function fetchWorkspaces() {
       try {
-        const res = await fetch('/api/fs/browse?path=')
+        const res = await fetch('/api/fs/ls?path=')
         if (!res.ok) throw new Error('Failed to fetch directories')
         const data = await res.json()
         const items = (data.entries || []) as { name: string; path: string; type: string }[]
@@ -73,7 +73,7 @@ export default function SettingsPage() {
   useEffect(() => {
     async function fetchContents(path: string) {
       try {
-        const res = await fetch(`/api/fs/browse?path=${encodeURIComponent(path)}`)
+        const res = await fetch(`/api/fs/ls?path=${encodeURIComponent(path)}`)
         if (!res.ok) throw new Error('Failed to fetch directory contents')
         const data = await res.json()
         const items = (data.entries || []) as { name: string; path: string; type: string }[]

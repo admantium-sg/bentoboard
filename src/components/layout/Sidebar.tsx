@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useBentoStore } from '@/lib/store'
 import { useThemeStore } from '@/lib/theme'
 import { WORKSPACE_CHOICE_KEY } from '@/lib/workspace-client'
@@ -23,42 +23,28 @@ import {
   ArrowRight,
 } from 'lucide-react'
 
-interface WorkspaceFolder {
-  name: string
-  displayName: string
-  path: string
-  modifiedAt: string
-}
+const WORKSPACES = [
+  { name: 'kanban', displayName: 'Kanban', path: 'kanban' },
+  { name: 'research', displayName: 'Research', path: 'research' },
+  { name: 'inbox', displayName: 'Inbox', path: 'inbox' },
+  { name: 'drafts', displayName: 'Drafts', path: 'drafts' },
+] as const
+
+type WorkspaceFolder = (typeof WORKSPACES)[number]
 
 export function Sidebar() {
   const pathname = usePathname()
   const router = useRouter()
   const { sidebarCollapsed, setSidebarCollapsed, projects, selectedProject, setSelectedProject } = useBentoStore()
   const { theme, cycle } = useThemeStore()
-  const [workspaceFolders, setWorkspaceFolders] = useState<WorkspaceFolder[]>([])
   const [isWorkspaceDialogOpen, setIsWorkspaceDialogOpen] = useState(false)
-
-  useEffect(() => {
-    async function fetchFolders() {
-      try {
-        const res = await fetch('/api/fs/folders?exclude=kanban')
-        if (res.ok) {
-          const data = await res.json()
-          setWorkspaceFolders(data.folders || [])
-        }
-      } catch (error) {
-        console.error('Failed to fetch workspace folders:', error)
-      }
-    }
-    fetchFolders()
-  }, [])
 
   // Compute current workspace from pathname
   const currentWorkspace = (() => {
     const workspaceMatch = pathname.match(/^\/workspace\/([^\/]+)/)
     if (workspaceMatch) {
       const workspacePath = workspaceMatch[1]
-      return workspaceFolders.find(f => f.path === workspacePath) || null
+      return WORKSPACES.find(f => f.path === workspacePath) || null
     }
     return null
   })()
@@ -158,10 +144,10 @@ export function Sidebar() {
           <div className="h-px mx-2 my-3" style={{ background: 'var(--divider)' }} />
         )}
 
-        {/* Workspace Folders - shown when not collapsed */}
-        {!sidebarCollapsed && workspaceFolders.length > 0 && (
+        {/* Workspace folders - shown when not collapsed */}
+        {!sidebarCollapsed && (
           <>
-            {workspaceFolders.map((folder) => (
+            {WORKSPACES.map((folder) => (
               <Link
                 key={folder.path}
                 href={`/workspace/${folder.path}`}
@@ -177,9 +163,22 @@ export function Sidebar() {
                 onMouseLeave={(e) => { if (!pathname.startsWith(`/workspace/${folder.path}`)) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
               >
                 <FolderOpen size={18} strokeWidth={1.6} />
-                {!sidebarCollapsed && <span className="flex-1 text-[14px]">{folder.displayName}</span>}
+                <span className="flex-1 text-[14px]">{folder.displayName}</span>
               </Link>
             ))}
+            <Link
+              href="/projects"
+              className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
+              style={{
+                background: pathname.startsWith('/projects') ? 'var(--nav-item-active)' : 'transparent',
+                color: pathname.startsWith('/projects') ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
+              }}
+              onMouseEnter={(e) => { if (!pathname.startsWith('/projects')) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
+              onMouseLeave={(e) => { if (!pathname.startsWith('/projects')) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+            >
+              <FolderOpen size={18} strokeWidth={1.6} />
+              <span className="flex-1 text-[14px]">Boards</span>
+            </Link>
           </>
         )}
 
@@ -299,7 +298,7 @@ export function Sidebar() {
       >
         <div className="space-y-4">
           <div className="space-y-2">
-            {workspaceFolders.map((folder) => (
+            {WORKSPACES.map((folder) => (
               <button
                 key={folder.path}
                 onClick={() => handleWorkspaceSelect(folder)}
@@ -317,11 +316,6 @@ export function Sidebar() {
                 <ArrowRight size={16} style={{ color: 'var(--text-muted)' }} />
               </button>
             ))}
-            {workspaceFolders.length === 0 && (
-              <div className="text-center py-8" style={{ color: 'var(--text-muted)' }}>
-                <p className="text-[14px]">No workspace folders found.</p>
-              </div>
-            )}
           </div>
           <div className="flex justify-end pt-2">
             <Button variant="ghost" size="sm" onClick={() => setIsWorkspaceDialogOpen(false)}>
