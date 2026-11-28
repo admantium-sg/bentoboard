@@ -4,23 +4,20 @@ import fs from 'fs'
 import path from 'path'
 
 import { loadConfig } from '@/lib/git/config'
-import { listTree, readBlob, runGit, type GitRepo, type TreeEntry } from '@/lib/git/repo'
+import { listTree, runGit, type GitRepo, type TreeEntry } from '@/lib/git/repo'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
 interface Doc {
   path: string
   title: string
-  content: string
+  content?: string
   category: string
   project: string
   modifiedAt: string
 }
 
-const PREVIEW_LENGTH = 512
-
-function extractTitle(filePath: string, content: string): string {
-  const heading = content.split('\n').find((line) => line.startsWith('# '))
-  return heading ? heading.slice(2).trim() : path.basename(filePath, path.extname(filePath))
+function extractTitle(filePath: string): string {
+  return path.basename(filePath, path.extname(filePath))
 }
 
 function isDocument(filePath: string): boolean {
@@ -60,13 +57,9 @@ async function listGitDocs(repo: GitRepo, categoryFilter: string | null): Promis
     const category = entry.path.split('/')[0] ?? ''
     if (categoryFilter !== null && category !== categoryFilter) continue
 
-    const content = Buffer.from(await readBlob(repo, entry.oid), 'utf8')
-      .subarray(0, PREVIEW_LENGTH)
-      .toString('utf8')
     docs.push({
       path: entry.path,
-      title: extractTitle(entry.path, content),
-      content,
+      title: extractTitle(entry.path),
       category,
       project: path.dirname(entry.path),
       modifiedAt,
@@ -102,22 +95,10 @@ function scanDirectory(dirPath: string, workspaceRoot: string, docs: Doc[]): voi
       continue
     }
 
-    let content = ''
-    try {
-      const fd = fs.openSync(fullPath, 'r')
-      const buffer = Buffer.alloc(PREVIEW_LENGTH)
-      const bytesRead = fs.readSync(fd, buffer, 0, PREVIEW_LENGTH, 0)
-      fs.closeSync(fd)
-      content = buffer.toString('utf-8', 0, bytesRead).slice(0, PREVIEW_LENGTH)
-    } catch {
-      continue
-    }
-
     const relPath = path.relative(workspaceRoot, fullPath)
     docs.push({
       path: relPath,
-      title: extractTitle(fullPath, content),
-      content,
+      title: extractTitle(fullPath),
       category: relPath.split(path.sep)[0] ?? '',
       project: path.dirname(relPath),
       modifiedAt: stats.mtime.toISOString(),
@@ -126,7 +107,7 @@ function scanDirectory(dirPath: string, workspaceRoot: string, docs: Doc[]): voi
 }
 
 /**
- * List short previews of .md and .txt documents in workspace subdirectories.
+ * List metadata for .md and .txt documents in workspace subdirectories.
  * GET /api/docs/list
  * GET /api/docs/list?category=<name>
  */

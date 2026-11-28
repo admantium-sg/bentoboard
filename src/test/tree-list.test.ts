@@ -136,7 +136,9 @@ beforeEach(() => {
 })
 
 describe('object-store listings', () => {
-  it('lists document previews from the first path segment without checking out files', async () => {
+  it('lists document metadata without reading blobs or checking out files', async () => {
+    vi.mocked(repoModule.readBlob).mockClear()
+
     const response = await docsRoute.GET(apiRequest('/api/docs/list'))
     expect(response.status).toBe(200)
 
@@ -147,9 +149,9 @@ describe('object-store listings', () => {
 
     const research = data.docs.find((doc) => doc.path === 'research/openai/note.md')
     expect(research?.category).toBe('research')
-    expect(research?.title).toBe('OpenAI Note')
-    expect(research?.content).toMatch(/^# OpenAI Note/)
-    expect(Buffer.byteLength(research?.content ?? '', 'utf8')).toBeLessThanOrEqual(512)
+    expect(research?.title).toBe('note')
+    expect(research?.content).toBeUndefined()
+    expect(repoModule.readBlob).not.toHaveBeenCalled()
     expect(await readdir(repoDir)).toEqual(['.git'])
   })
 
