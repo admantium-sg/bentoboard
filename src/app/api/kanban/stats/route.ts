@@ -3,11 +3,10 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
-import { getWorkspacePath } from '@/lib/workspace'
 import { PHASES } from '@/lib/phases'
 import { isSafeSegment, safeChild, unsafePathStatus } from '@/lib/path-guard'
-
-const getKanbanRoot = () => `${getWorkspacePath()}/kanban`
+import { parseTicketMarkdown } from '@/lib/parsers/ticketParser'
+import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
 interface Stats {
   total: number
@@ -21,7 +20,7 @@ interface Stats {
 /**
  * Calculate statistics for a project
  */
-function calculateProjectStats(projectPath: string): Stats {
+function calculateProjectStats(projectPath: string, project: string): Stats {
   const stats: Stats = {
     total: 0,
     byPhase: {},
@@ -48,22 +47,16 @@ function calculateProjectStats(projectPath: string): Stats {
       const filePath = path.join(phasePath, file)
       try {
         const content = fs.readFileSync(filePath, 'utf-8')
+        const parsed = parseTicketMarkdown(content, filePath, { phase, project })
+        if (!parsed.ticket) continue
 
-        // Extract priority
-        const priorityMatch = content.match(/Priority:\s*(\w+)/i)
-        if (priorityMatch) {
-          const p = priorityMatch[1].toLowerCase()
-          if (stats.byPriority[p] !== undefined) {
-            stats.byPriority[p]++
-          }
-        }
+        const ticket = parsed.ticket
+        stats.totalTasks += ticket.tasks.length
+        stats.completedTasks += ticket.tasks.filter((task) => task.checked).length
 
-        // Count tasks
-        const taskMatches = content.match(/^-\s*\[[ x]\]\s*.+/gm)
-        if (taskMatches) {
-          stats.totalTasks += taskMatches.length
-          const completedMatches = content.match(/^-\s*\[x\]\s*.+/gm)
-          stats.completedTasks += (completedMatches ? completedMatches.length : 0)
+        const priority = ticket.priority?.toLowerCase()
+        if (priority !== undefined && stats.byPriority[priority] !== undefined) {
+          stats.byPriority[priority]++
         }
       } catch {
         // Skip files that can't be read
@@ -92,7 +85,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Valid project required' }, { status: 400 })
     }
 
-    const projectPath = safeChild(getKanbanRoot(), project)
+    const workspaceRoot = await workspaceForRequest(request)
+    const projectPath = safeChild(path.join(workspaceRoot, 'kanban'), project)
 
     if (!fs.existsSync(projectPath)) {
       return NextResponse.json(
@@ -101,7 +95,7 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const stats = calculateProjectStats(projectPath)
+    const stats = calculateProjectStats(projectPath, project)
 
     return NextResponse.json({
       project,
@@ -110,6 +104,9 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
+    if (error instanceof HttpError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error('Error in /api/kanban/stats:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }

@@ -34,7 +34,7 @@ describe('store.ts', () => {
   describe('tickets state', () => {
     it('should set tickets', () => {
       const tickets = {
-        'TEST-001': {
+        'test/TEST-001': {
           id: 'TEST-001',
           project: 'test',
           acronym: 'TEST',
@@ -54,7 +54,7 @@ describe('store.ts', () => {
         }
       }
       useBentoStore.getState().setTickets(tickets)
-      expect(useBentoStore.getState().tickets['TEST-001']).toBeDefined()
+      expect(useBentoStore.getState().tickets['test/TEST-001']).toBeDefined()
     })
 
     it('should upsert ticket', () => {
@@ -77,7 +77,7 @@ describe('store.ts', () => {
         modifiedAt: '2026-05-03T12:00:00Z',
       }
       useBentoStore.getState().upsertTicket(ticket)
-      expect(useBentoStore.getState().tickets['TEST-002']).toEqual(ticket)
+      expect(useBentoStore.getState().tickets['test/TEST-002']).toEqual(ticket)
     })
 
     it('should remove ticket', () => {
@@ -100,9 +100,9 @@ describe('store.ts', () => {
         modifiedAt: '2026-05-03T12:00:00Z',
       }
       useBentoStore.getState().upsertTicket(ticket)
-      expect(useBentoStore.getState().tickets['TEST-003']).toBeDefined()
-      useBentoStore.getState().removeTicket('TEST-003')
-      expect(useBentoStore.getState().tickets['TEST-003']).toBeUndefined()
+      expect(useBentoStore.getState().tickets['test/TEST-003']).toBeDefined()
+      useBentoStore.getState().removeTicket('test/TEST-003')
+      expect(useBentoStore.getState().tickets['test/TEST-003']).toBeUndefined()
     })
   })
 

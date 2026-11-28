@@ -1,19 +1,24 @@
 'use client'
 
 import { create } from 'zustand'
+import { addPhaseHistoryEntry } from './serializers/ticketSerializer'
 import type { KanbanTicket, MarkdownDoc, AgentStatus, SessionRegistry, KanbanPhase } from './types'
+
+export function ticketKey(ticket: Pick<KanbanTicket, 'project' | 'id'>): string {
+  return `${ticket.project}/${ticket.id}`
+}
 
 interface FilesystemStore {
   // Projects
   projects: Array<{ slug: string; name: string; acronym: string; color: string; ticketCounts: Record<string, number>; totalTickets: number; hasActiveSession: boolean }>
   setProjects: (projects: Array<{ slug: string; name: string; acronym: string; color: string; ticketCounts: Record<string, number>; totalTickets: number; hasActiveSession: boolean }>) => void
 
-  // Tickets (indexed by ID for O(1) lookup)
+  // Tickets (indexed by project/id for O(1) lookup)
   tickets: Record<string, KanbanTicket>
   setTickets: (tickets: Record<string, KanbanTicket>) => void
   upsertTicket: (ticket: KanbanTicket) => void
-  removeTicket: (id: string) => void
-  moveTicketPhase: (id: string, phase: KanbanPhase, notes?: string) => Promise<void>
+  removeTicket: (key: string) => void
+  moveTicketPhase: (key: string, phase: KanbanPhase, notes?: string) => Promise<void>
 
   // Docs
   docs: MarkdownDoc[]
@@ -83,30 +88,19 @@ export const useBentoStore = create<FilesystemStore>((set, get) => ({
   setTickets: (tickets) => set({ tickets }),
   upsertTicket: (ticket) => {
     const { tickets } = get()
-    set({ tickets: { ...tickets, [ticket.id]: ticket } })
+    set({ tickets: { ...tickets, [ticketKey(ticket)]: ticket } })
   },
-  removeTicket: (id) =>
+  removeTicket: (key) =>
     set((state) => {
       const next = { ...state.tickets }
-      delete next[id]
+      delete next[key]
       return { tickets: next }
     }),
-  moveTicketPhase: async (id, phase, notes) => {
+  moveTicketPhase: async (key, phase, notes) => {
     const { tickets } = get()
-    if (tickets[id]) {
-      const timestamp = new Date()
-        .toISOString()
-        .replace('T', ' ')
-        .replace(/\.\d{3}Z$/, '')
-      const updated = {
-        ...tickets[id],
-        phase,
-        phaseHistory: [
-          ...tickets[id].phaseHistory,
-          { phase, date: timestamp, notes },
-        ],
-      }
-      set({ tickets: { ...tickets, [id]: updated } })
+    const ticket = tickets[key]
+    if (ticket) {
+      set({ tickets: { ...tickets, [key]: addPhaseHistoryEntry(ticket, phase, notes) } })
     }
   },
 

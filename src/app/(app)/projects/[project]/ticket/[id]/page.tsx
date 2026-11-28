@@ -16,7 +16,8 @@ export default function TicketDetailPage() {
   const params = useParams()
   const project = params.project as string
   const ticketId = params.id as string
-  const ticket = useBentoStore((s) => s.tickets[ticketId])
+  const key = `${project}/${ticketId}`
+  const ticket = useBentoStore((s) => s.tickets[key])
   const upsertTicket = useBentoStore((s) => s.upsertTicket)
   const { error, showError, dismissError } = useErrorPopup()
   const [isEditing, setIsEditing] = useState(false)
@@ -32,7 +33,7 @@ export default function TicketDetailPage() {
 
     async function loadContent() {
       try {
-        const res = await fetch(`/api/kanban/ticket/${ticketId}/content`, { signal: controller.signal })
+        const res = await fetch(`/api/kanban/ticket/${project}/${ticketId}/content`, { signal: controller.signal })
         if (!res.ok) return
         const data = await res.json()
         if (controller.signal.aborted) return
@@ -47,7 +48,7 @@ export default function TicketDetailPage() {
 
     loadContent()
     return () => controller.abort()
-  }, [ticket, ticketId])
+  }, [ticket, project, ticketId])
 
   useEffect(() => {
     if (!ticketId || ticket) return
@@ -57,7 +58,7 @@ export default function TicketDetailPage() {
     async function loadTicket() {
       setLoadError(null)
       try {
-        const res = await fetch(`/api/kanban/ticket/${ticketId}`, { signal: controller.signal })
+        const res = await fetch(`/api/kanban/ticket/${project}/${ticketId}`, { signal: controller.signal })
         if (!res.ok) {
           const data = await res.json().catch(() => ({}))
           throw new Error(data.error || `Ticket not found (${res.status})`)
@@ -77,7 +78,7 @@ export default function TicketDetailPage() {
 
     loadTicket()
     return () => controller.abort()
-  }, [ticketId, ticket, upsertTicket])
+  }, [project, ticketId, ticket, upsertTicket])
 
   if (!ticket) {
     return (
@@ -103,7 +104,7 @@ export default function TicketDetailPage() {
   async function handleSave() {
     setIsSaving(true)
     try {
-      const res = await fetch(`/api/kanban/ticket/${ticketId}/content`, {
+      const res = await fetch(`/api/kanban/ticket/${project}/${ticketId}/content`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: markdownContent, expectedHash }),
@@ -130,7 +131,7 @@ export default function TicketDetailPage() {
 
   async function handlePhaseChange(newPhase: KanbanPhase) {
     try {
-      const res = await fetch(`/api/kanban/ticket/${ticketId}/phase`, {
+      const res = await fetch(`/api/kanban/ticket/${project}/${ticketId}/phase`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phase: newPhase }),

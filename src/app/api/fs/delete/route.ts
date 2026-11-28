@@ -35,11 +35,20 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Cannot delete root workspace directory' }, { status: 400 })
     }
 
-    const fullPath = realInside(workspaceRoot, filePath)
-    if (fullPath === fs.realpathSync(workspaceRoot)) {
+    const realPath = realInside(workspaceRoot, filePath)
+    let isSymlink = false
+    try {
+      isSymlink = fs.lstatSync(lexicalPath).isSymbolicLink()
+    } catch (error) {
+      if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error
+    }
+    const fullPath = isSymlink ? lexicalPath : realPath
+    if (realPath === fs.realpathSync(workspaceRoot)) {
       return NextResponse.json({ error: 'Cannot delete root workspace directory' }, { status: 400 })
     }
-    const gitPath = gitPathFor(workspaceRoot, fullPath)
+    const gitPath = isSymlink
+      ? path.relative(path.resolve(workspaceRoot), lexicalPath).split(path.sep).join('/')
+      : gitPathFor(workspaceRoot, fullPath)
 
     return await runSerialized(async () => {
       let mutating = false

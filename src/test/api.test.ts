@@ -12,7 +12,7 @@ let readRoute: typeof import('../app/api/fs/read/route')
 let writeRoute: typeof import('../app/api/fs/write/route')
 let deleteRoute: typeof import('../app/api/fs/delete/route')
 let ticketsRoute: typeof import('../app/api/kanban/tickets/route')
-let phaseRoute: typeof import('../app/api/kanban/ticket/[id]/phase/route')
+let phaseRoute: typeof import('../app/api/kanban/ticket/[project]/[id]/phase/route')
 let middlewareModule: typeof import('../middleware')
 
 function bodyRequest(url: string, method: 'POST' | 'DELETE', body: unknown, headers: Record<string, string> = {}) {
@@ -32,7 +32,7 @@ beforeAll(async () => {
   writeRoute = await import('../app/api/fs/write/route')
   deleteRoute = await import('../app/api/fs/delete/route')
   ticketsRoute = await import('../app/api/kanban/tickets/route')
-  phaseRoute = await import('../app/api/kanban/ticket/[id]/phase/route')
+  phaseRoute = await import('../app/api/kanban/ticket/[project]/[id]/phase/route')
   middlewareModule = await import('../middleware')
 })
 
@@ -106,8 +106,8 @@ describe('API boundaries', () => {
     fs.writeFileSync(path.join(base, 'done', 'DEMO-001-one.md'), 'do not replace')
 
     const response = await phaseRoute.POST(
-      bodyRequest('http://localhost/api/kanban/ticket/DEMO-001/phase', 'POST', { phase: 'done' }),
-      { params: Promise.resolve({ id: 'DEMO-001' }) }
+      bodyRequest('http://localhost/api/kanban/ticket/demo/DEMO-001/phase', 'POST', { phase: 'done' }),
+      { params: Promise.resolve({ project: 'demo', id: 'DEMO-001' }) }
     )
 
     expect(response.status).toBe(409)

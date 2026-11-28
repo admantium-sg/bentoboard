@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { useBentoStore } from '@/lib/store'
+import { ticketKey, useBentoStore } from '@/lib/store'
 import { PHASES } from '@/lib/phases'
 import type { KanbanTicket, KanbanPhase } from '@/lib/types'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
@@ -45,7 +45,7 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
         if (controller.signal.aborted) return
         const ticketMap: Record<string, KanbanTicket> = {}
         ;(data.tickets || []).forEach((t: KanbanTicket) => {
-          ticketMap[t.id] = t
+          ticketMap[ticketKey(t)] = t
         })
         setTickets(ticketMap)
       } catch (fetchError) {
@@ -92,26 +92,27 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
 
     if (!ticket || !newPhase || ticket.phase === newPhase) return
 
-    const original = useBentoStore.getState().tickets[ticket.id] ?? ticket
+    const key = ticketKey(ticket)
+    const original = useBentoStore.getState().tickets[key] ?? ticket
 
     try {
-      const res = await fetch(`/api/kanban/ticket/${ticket.id}/phase`, {
+      const res = await fetch(`/api/kanban/ticket/${project}/${ticket.id}/phase`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phase: newPhase }),
       })
 
       if (!res.ok) {
-        if (useBentoStore.getState().tickets[ticket.id]?.phase === newPhase) {
+        if (useBentoStore.getState().tickets[key]?.phase === newPhase) {
           upsertTicket(original)
         }
         showError(`Could not move ${ticket.id} to ${newPhase}`)
         return
       }
 
-      await moveTicketPhase(ticket.id, newPhase)
+      await moveTicketPhase(key, newPhase)
     } catch (moveError) {
-      if (useBentoStore.getState().tickets[ticket.id]?.phase === newPhase) {
+      if (useBentoStore.getState().tickets[key]?.phase === newPhase) {
         upsertTicket(original)
       }
       console.error('Failed to move ticket:', moveError)
