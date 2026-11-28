@@ -46,3 +46,6 @@ next-env.d.ts
 
 # Claude AI
 CLAUDE.md
+
+# Local design specs
+docs/superpowers/specs/

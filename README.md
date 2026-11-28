@@ -2,6 +2,28 @@
 
 BentoBoard is a kanban board with drag and drop, workspace-based project management, and Markdown editing.
 
+## How BentoBoard uses your repository
+
+In GitLab mode, BentoBoard works on a GitLab repository that you own. You sign in with
+GitHub, authorize BentoBoard against GitLab, and choose one of your projects. BentoBoard
+clones that project and creates four folders at its root if they are missing: `kanban/`,
+`research/`, `inbox/` and `drafts/`.
+
+Each folder is a workspace. `kanban/` holds your boards, with one folder per project and
+one folder per phase. `research/` holds research documents. `inbox/` holds items you
+capture for later. `drafts/` holds documents you are working on.
+
+The app reads those folders when it loads. It shows only the top level at first, so the
+board opens quickly even when the repository is large. A loading screen shows which stage
+is ready. Deeper folders and file contents load when you open them.
+
+Every change you make in the app becomes one git commit. Commits accumulate on the server
+and BentoBoard pushes all of them to GitLab every five minutes. Nothing is pushed without
+your authorization, and the history in your repository records every change.
+
+Run `npm run dev` with the local mode described in Configuration to work on a folder on
+your own machine without GitHub or GitLab.
+
 ## Features
 
 - Drag and drop ticket management with @dnd-kit.
