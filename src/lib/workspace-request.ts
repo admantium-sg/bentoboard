@@ -1,3 +1,4 @@
+import { authStore } from './auth/github'
 import { loadConfig } from './git/config'
 
 export interface WorkspaceLookup {
@@ -12,16 +13,8 @@ export class HttpError extends Error {
 }
 
 const SESSION_COOKIE = 'bb_session'
-const LOOKUP_ERROR = 'GitLab workspace lookup is not configured; call setWorkspaceLookup with an AuthStore-backed lookup'
 
-async function unwiredLookup(): Promise<never> {
-  throw new HttpError(500, LOOKUP_ERROR)
-}
-
-let currentLookup: WorkspaceLookup = {
-  userForToken: unwiredLookup,
-  getConnection: unwiredLookup,
-}
+let currentLookup: WorkspaceLookup | undefined
 
 export function setWorkspaceLookup(lookup: WorkspaceLookup): void {
   currentLookup = lookup
@@ -46,10 +39,11 @@ export async function workspaceForRequest(request: Request): Promise<string> {
   const raw = sessionToken(request)
   if (raw === null) throw new HttpError(401, `Missing ${SESSION_COOKIE} cookie`)
 
-  const user = await currentLookup.userForToken(raw)
+  const lookup = currentLookup ?? authStore(config)
+  const user = await lookup.userForToken(raw)
   if (user === null) throw new HttpError(401, 'Invalid session')
 
-  const connection = await currentLookup.getConnection(user.login)
+  const connection = await lookup.getConnection(user.login)
   if (connection === null) throw new HttpError(409, 'No GitLab repository is connected')
 
   return connection.repoPath

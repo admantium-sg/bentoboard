@@ -1,0 +1,47 @@
+import { NextResponse, type NextRequest } from 'next/server'
+
+import {
+  authCookie,
+  authStore,
+  fetchGitHubProfile,
+  SESSION_COOKIE,
+  SESSION_MAX_AGE,
+  STATE_COOKIE,
+} from '@/lib/auth/github'
+import { loadConfig } from '@/lib/git/config'
+
+function authError(request: NextRequest) {
+  return NextResponse.redirect(new URL('/?auth=error', request.url), { status: 302 })
+}
+
+export async function GET(request: NextRequest) {
+  const config = loadConfig()
+  if (config.kind !== 'gitlab') return authError(request)
+
+  const state = request.nextUrl.searchParams.get('state')
+  const code = request.nextUrl.searchParams.get('code')
+  const cookieState = request.cookies.get(STATE_COOKIE)?.value
+  if (state === null || code === null || cookieState === undefined || state !== cookieState) {
+    return authError(request)
+  }
+
+  const store = authStore(config)
+  if (!(await store.consumeState(state))) return authError(request)
+
+  try {
+    const profile = await fetchGitHubProfile({
+      code,
+      clientId: config.githubClientId,
+      clientSecret: config.githubClientSecret,
+      redirectUri: new URL('/api/auth/github/callback', config.appOrigin).toString(),
+    })
+    await store.upsertUser(profile)
+    const token = await store.createSession(profile.login)
+
+    const response = NextResponse.redirect(new URL('/connect', request.url), { status: 302 })
+    response.cookies.set(SESSION_COOKIE, token, authCookie(SESSION_MAX_AGE))
+    return response
+  } catch {
+    return authError(request)
+  }
+}

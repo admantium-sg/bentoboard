@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 const STATIC_ASSET = /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|mjs|map|woff2?|ttf)$/i
+const GITLAB_PUBLIC_PATHS = new Set(['/', '/api/me', '/api/logout'])
 
 function equalSecret(a: string, b: string): boolean {
   if (a.length !== b.length) return false
@@ -12,6 +13,14 @@ function equalSecret(a: string, b: string): boolean {
 export function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname
   if (pathname.startsWith('/_next/') || STATIC_ASSET.test(pathname)) return NextResponse.next()
+
+  if (process.env.BENTOBOARD_MODE === 'gitlab') {
+    if (GITLAB_PUBLIC_PATHS.has(pathname) || pathname.startsWith('/api/auth/github')) {
+      return NextResponse.next()
+    }
+    if (request.cookies.has('bb_session')) return NextResponse.next()
+    return NextResponse.redirect(new URL('/', request.url), { status: 302 })
+  }
 
   const user = process.env.BENTOBOARD_AUTH_USER
   const password = process.env.BENTOBOARD_AUTH_PASSWORD

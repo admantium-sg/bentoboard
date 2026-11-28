@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('server-only', () => ({}))
+
 import { loadConfig, type GitLabConfig } from '../lib/git/config'
 import {
   HttpError,
