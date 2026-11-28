@@ -3,9 +3,12 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
-import { getWorkspacePath } from '@/lib/workspace'
+import { loadConfig } from '@/lib/git/config'
+import { enqueueCommit } from '@/lib/git/queue'
+import { runGit, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { realInside, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
+import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
 function docPathFrom(params: unknown): string | null {
   if (typeof params !== 'object' || params === null || !('path' in params)) return null
@@ -26,7 +29,13 @@ export async function GET(
     const docPath = docPathFrom(await params)
     if (!docPath) return NextResponse.json({ error: 'Invalid doc path' }, { status: 400 })
 
-    const fullPath = realInside(getWorkspacePath(), docPath)
+    const workspaceRoot = await workspaceForRequest(request)
+    const repo: GitRepo | null = loadConfig().kind === 'gitlab'
+      ? { dir: workspaceRoot, env: process.env }
+      : null
+    const fullPath = realInside(workspaceRoot, docPath)
+    const gitPath = path.relative(path.resolve(workspaceRoot), fullPath).split(path.sep).join('/')
+    if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
     if (!fs.existsSync(fullPath)) return NextResponse.json({ error: 'File not found' }, { status: 404 })
 
     const content = fs.readFileSync(fullPath, 'utf-8')
@@ -44,6 +53,9 @@ export async function GET(
   } catch (error) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
+    if (error instanceof HttpError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error('Error in /api/docs/[...path] GET:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
@@ -52,37 +64,63 @@ export async function GET(
 /**
  * Write doc content after an expected-hash conflict check.
  * POST /api/docs/[...path]
- * Body: { content, expectedHash }
+ * Body: { content, expectedHash? }
  */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ path: string[] }> }
 ) {
+  let repo: GitRepo | null = null
+  let gitPath = ''
+  let fullPath: string | undefined
+  let tempPath: string | undefined
+  let existed = false
+  let mutating = false
+
   try {
     const docPath = docPathFrom(await params)
     if (!docPath) return NextResponse.json({ error: 'Invalid doc path' }, { status: 400 })
 
     const body = await readJsonObject(request)
-    if (!body || typeof body.content !== 'string' || typeof body.expectedHash !== 'string') {
-      return NextResponse.json({ error: 'content and expectedHash are required' }, { status: 400 })
+    if (!body || typeof body.content !== 'string') {
+      return NextResponse.json({ error: 'content is required' }, { status: 400 })
     }
 
-    const fullPath = realInside(getWorkspacePath(), docPath)
-    const currentContent = fs.existsSync(fullPath) ? fs.readFileSync(fullPath, 'utf-8') : ''
+    const workspaceRoot = await workspaceForRequest(request)
+    repo = loadConfig().kind === 'gitlab' ? { dir: workspaceRoot, env: process.env } : null
+    fullPath = realInside(workspaceRoot, docPath)
+    gitPath = path.relative(path.resolve(workspaceRoot), fullPath).split(path.sep).join('/')
+    if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
+    existed = fs.existsSync(fullPath)
+    const currentContent = existed ? fs.readFileSync(fullPath, 'utf-8') : ''
     const currentHash = sha256(currentContent)
-    if (currentHash !== body.expectedHash) {
-      return NextResponse.json({
-        error: 'Conflict detected',
-        message: 'File has been modified since you started editing',
-        currentHash,
-      }, { status: 409 })
+    const expected = body.expectedHash
+
+    if (typeof expected === 'string') {
+      if (currentHash !== expected) {
+        return NextResponse.json({
+          error: 'Conflict detected',
+          message: 'File has been modified since you started editing',
+          currentHash,
+        }, { status: 409 })
+      }
+    } else if (expected !== undefined || existed) {
+      return NextResponse.json({ error: 'content and expectedHash are required' }, { status: 400 })
     }
 
     const parentDir = path.dirname(fullPath)
     if (!fs.existsSync(parentDir)) fs.mkdirSync(parentDir, { recursive: true })
-    const tempPath = uuidTempPath(parentDir, path.basename(fullPath))
+    tempPath = uuidTempPath(parentDir, path.basename(fullPath))
+    mutating = true
     fs.writeFileSync(tempPath, body.content, 'utf-8')
     fs.renameSync(tempPath, fullPath)
+    tempPath = undefined
+
+    if (repo !== null) {
+      const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
+      const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
+      if (changed.length > 0) await enqueueCommit(repo, changed, `docs: write ${docPath}`)
+    }
 
     return NextResponse.json({
       success: true,
@@ -91,8 +129,17 @@ export async function POST(
       modifiedAt: new Date().toISOString(),
     })
   } catch (error) {
+    if (tempPath !== undefined) fs.rmSync(tempPath, { force: true })
+    if (mutating && repo !== null && fullPath !== undefined) {
+      await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')
+      if (existed) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
+      else fs.rmSync(fullPath, { force: true })
+    }
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
+    if (error instanceof HttpError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error('Error in /api/docs/[...path] POST:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }

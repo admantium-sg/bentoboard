@@ -3,9 +3,12 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
-import { getWorkspacePath } from '@/lib/workspace'
+import { loadConfig } from '@/lib/git/config'
+import { enqueueCommit } from '@/lib/git/queue'
+import { runGit, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { realInside, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
+import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
 
@@ -15,6 +18,13 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
  * Body: { path, content, expectedHash }
  */
 export async function POST(request: NextRequest) {
+  let repo: GitRepo | null = null
+  let gitPath = ''
+  let fullPath: string | undefined
+  let tempPath: string | undefined
+  let existed = false
+  let mutating = false
+
   try {
     const body = await readJsonObject(request)
     if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
@@ -32,7 +42,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Content too large', maxSize: MAX_FILE_SIZE }, { status: 400 })
     }
 
-    const fullPath = realInside(getWorkspacePath(), relativePath)
+    const workspaceRoot = await workspaceForRequest(request)
+    repo = loadConfig().kind === 'gitlab' ? { dir: workspaceRoot, env: process.env } : null
+    fullPath = realInside(workspaceRoot, relativePath)
+    gitPath = path.relative(path.resolve(workspaceRoot), fullPath).split(path.sep).join('/')
+    if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
     const currentContent = fs.existsSync(fullPath) ? fs.readFileSync(fullPath, 'utf-8') : ''
     const currentHash = sha256(currentContent)
     if (currentHash !== expected) {
@@ -43,11 +57,20 @@ export async function POST(request: NextRequest) {
       }, { status: 409 })
     }
 
+    existed = fs.existsSync(fullPath)
     const parentDir = path.dirname(fullPath)
-    const tempPath = uuidTempPath(parentDir, relativePath)
+    tempPath = uuidTempPath(parentDir, relativePath)
+    mutating = true
     fs.writeFileSync(tempPath, content, 'utf-8')
     const stats = fs.statSync(tempPath)
     fs.renameSync(tempPath, fullPath)
+    tempPath = undefined
+
+    if (repo !== null) {
+      const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
+      const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
+      if (changed.length > 0) await enqueueCommit(repo, changed, `fs: write ${relativePath}`)
+    }
 
     return NextResponse.json({
       success: true,
@@ -57,8 +80,17 @@ export async function POST(request: NextRequest) {
       size: stats.size,
     })
   } catch (error) {
+    if (tempPath !== undefined) fs.rmSync(tempPath, { force: true })
+    if (mutating && repo !== null && fullPath !== undefined) {
+      await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')
+      if (existed) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
+      else fs.rmSync(fullPath, { force: true })
+    }
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
+    if (error instanceof HttpError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error('Error in /api/fs/write:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
