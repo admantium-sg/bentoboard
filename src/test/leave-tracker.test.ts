@@ -21,19 +21,19 @@ describe('leave-tracker', () => {
   })
 
   it('keeps both changes and preserves the original created_at', () => {
-    upsertEntry({
+    upsertEntry(workspace, {
       path: 'first.md',
       status: 'open',
       md5: 'one',
       created_at: '2026-01-01T00:00:00.000Z',
     })
-    upsertEntry({
+    upsertEntry(workspace, {
       path: 'second.md',
       status: 'open',
       md5: 'two',
       created_at: '2026-01-02T00:00:00.000Z',
     })
-    upsertEntry({
+    upsertEntry(workspace, {
       path: 'first.md',
       status: 'done',
       md5: 'three',
@@ -43,7 +43,7 @@ describe('leave-tracker', () => {
     const lines = fs.readFileSync(path.join(workspace, '.leave-db.jsonl'), 'utf-8').trim().split('\n')
     expect(lines).toHaveLength(3)
 
-    const entries = readEntries()
+    const entries = readEntries(workspace)
     expect(entries.map((entry) => entry.path).sort()).toEqual(['first.md', 'second.md'])
     expect(entries.find((entry) => entry.path === 'first.md')?.status).toBe('done')
     expect(entries.find((entry) => entry.path === 'first.md')?.created_at).toBe('2026-01-01T00:00:00.000Z')
@@ -58,12 +58,12 @@ describe('leave-tracker', () => {
       md5: 'hash',
       created_at: '2026-01-01T00:00:00.000Z',
     }
-    upsertEntry(entry)
+    upsertEntry(workspace, entry)
 
-    expect(scanWorkspace().some((item) => item.path === 'note.md')).toBe(true)
+    expect(scanWorkspace(workspace).some((item) => item.path === 'note.md')).toBe(true)
 
     fs.unlinkSync(filePath)
 
-    expect(scanWorkspace().some((item) => item.path === 'note.md')).toBe(false)
+    expect(scanWorkspace(workspace).some((item) => item.path === 'note.md')).toBe(false)
   })
 })

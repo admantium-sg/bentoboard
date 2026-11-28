@@ -7,7 +7,6 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
-import { getWorkspacePath } from './workspace'
 
 const DB_FILE = '.leave-db.jsonl'
 const TRACKED_EXTENSIONS = ['.md', '.txt', '.pdf', '.json', '.yaml', '.yml']
@@ -23,8 +22,8 @@ export interface LeaveEntry {
   md5_at_done?: string
 }
 
-function getDbPath(): string {
-  return path.join(getWorkspacePath(), DB_FILE)
+function getDbPath(workspaceRoot: string): string {
+  return path.join(workspaceRoot, DB_FILE)
 }
 
 function computeMd5(content: string): string {
@@ -37,8 +36,8 @@ function computeFileMd5(fullPath: string): string {
 }
 
 /** Read all entries from the JSON Lines DB */
-export function readEntries(): LeaveEntry[] {
-  const dbPath = getDbPath()
+export function readEntries(workspaceRoot: string): LeaveEntry[] {
+  const dbPath = getDbPath(workspaceRoot)
   if (!fs.existsSync(dbPath)) return []
 
   const lines = fs.readFileSync(dbPath, 'utf-8').split('\n').filter(Boolean)
@@ -58,30 +57,30 @@ export function readEntries(): LeaveEntry[] {
   return Array.from(byPath.values())
 }
 
-function appendEntry(entry: LeaveEntry): void {
-  const dbPath = getDbPath()
+function appendEntry(workspaceRoot: string, entry: LeaveEntry): void {
+  const dbPath = getDbPath(workspaceRoot)
   fs.mkdirSync(path.dirname(dbPath), { recursive: true })
   fs.appendFileSync(dbPath, JSON.stringify(entry) + '\n', 'utf-8')
 }
 
 /** Get a single entry by path */
-export function getEntry(filePath: string): LeaveEntry | null {
-  const entries = readEntries()
+export function getEntry(workspaceRoot: string, filePath: string): LeaveEntry | null {
+  const entries = readEntries(workspaceRoot)
   return entries.find((e) => e.path === filePath) ?? null
 }
 
 /** Append one change; reads resolve to the latest entry for a path */
-export function upsertEntry(entry: LeaveEntry): void {
-  const existing = getEntry(entry.path)
-  appendEntry({
+export function upsertEntry(workspaceRoot: string, entry: LeaveEntry): void {
+  const existing = getEntry(workspaceRoot, entry.path)
+  appendEntry(workspaceRoot, {
     ...entry,
     created_at: existing?.created_at ?? entry.created_at,
   })
 }
 
 /** Mark a file as done */
-export function markDone(filePath: string): LeaveEntry {
-  const fullPath = path.join(getWorkspacePath(), filePath)
+export function markDone(workspaceRoot: string, filePath: string): LeaveEntry {
+  const fullPath = path.join(workspaceRoot, filePath)
   const md5 = computeFileMd5(fullPath)
   const now = new Date().toISOString()
 
@@ -94,13 +93,13 @@ export function markDone(filePath: string): LeaveEntry {
     md5_at_done: md5,
   }
 
-  upsertEntry(entry)
+  upsertEntry(workspaceRoot, entry)
   return entry
 }
 
 /** Reopen a file (mark as open) */
-export function markOpen(filePath: string): LeaveEntry {
-  const fullPath = path.join(getWorkspacePath(), filePath)
+export function markOpen(workspaceRoot: string, filePath: string): LeaveEntry {
+  const fullPath = path.join(workspaceRoot, filePath)
   const md5 = computeFileMd5(fullPath)
   const now = new Date().toISOString()
 
@@ -111,13 +110,13 @@ export function markOpen(filePath: string): LeaveEntry {
     created_at: now,
   }
 
-  upsertEntry(entry)
+  upsertEntry(workspaceRoot, entry)
   return entry
 }
 
 /** Keep done (update md5_at_done to current md5) */
-export function keepDone(filePath: string): LeaveEntry {
-  const fullPath = path.join(getWorkspacePath(), filePath)
+export function keepDone(workspaceRoot: string, filePath: string): LeaveEntry {
+  const fullPath = path.join(workspaceRoot, filePath)
   const md5 = computeFileMd5(fullPath)
   const now = new Date().toISOString()
 
@@ -130,14 +129,13 @@ export function keepDone(filePath: string): LeaveEntry {
     md5_at_done: md5,
   }
 
-  upsertEntry(entry)
+  upsertEntry(workspaceRoot, entry)
   return entry
 }
 
 /** Scan workspace and return all tracked files with current state */
-export function scanWorkspace(): LeaveEntry[] {
-  const workspaceRoot = getWorkspacePath()
-  const entries = readEntries()
+export function scanWorkspace(workspaceRoot: string): LeaveEntry[] {
+  const entries = readEntries(workspaceRoot)
   const entryMap = new Map(entries.map((e) => [e.path, e]))
 
   const trackedFiles = walkDir(workspaceRoot, '')
@@ -199,7 +197,7 @@ function walkDir(dir: string, relativeBase: string): string[] {
 }
 
 /** Get status summary for all tracked files */
-export function getStatusMap(): Map<string, LeaveStatus> {
-  const entries = scanWorkspace()
+export function getStatusMap(workspaceRoot: string): Map<string, LeaveStatus> {
+  const entries = scanWorkspace(workspaceRoot)
   return new Map(entries.map((e) => [e.path, e.status]))
 }

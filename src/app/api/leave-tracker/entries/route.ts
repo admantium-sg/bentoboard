@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 
 import { getEntry, markDone, markOpen, keepDone } from '@/lib/leave-tracker'
-import { getWorkspacePath } from '@/lib/workspace'
 import { readJsonObject } from '@/lib/security'
+import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 import { realInside, unsafePathStatus } from '@/lib/path-guard'
 
 /**
@@ -13,17 +13,21 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const filePath = searchParams.get('path')
+    const workspaceRoot = await workspaceForRequest(request)
 
     if (filePath !== null) {
       if (!filePath) return NextResponse.json({ error: 'Invalid path' }, { status: 400 })
-      realInside(getWorkspacePath(), filePath)
-      return NextResponse.json({ entry: getEntry(filePath) })
+      realInside(workspaceRoot, filePath)
+      return NextResponse.json({ entry: getEntry(workspaceRoot, filePath) })
     }
 
     return NextResponse.json({ entries: [] })
   } catch (error) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
+    if (error instanceof HttpError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error('Error in leave-tracker entries GET:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
@@ -40,18 +44,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'action and path required' }, { status: 400 })
     }
 
-    realInside(getWorkspacePath(), body.path)
+    const workspaceRoot = await workspaceForRequest(request)
+    realInside(workspaceRoot, body.path)
 
     let entry
-    if (body.action === 'done') entry = markDone(body.path)
-    else if (body.action === 'open') entry = markOpen(body.path)
-    else if (body.action === 'keep-done') entry = keepDone(body.path)
+    if (body.action === 'done') entry = markDone(workspaceRoot, body.path)
+    else if (body.action === 'open') entry = markOpen(workspaceRoot, body.path)
+    else if (body.action === 'keep-done') entry = keepDone(workspaceRoot, body.path)
     else return NextResponse.json({ error: 'Invalid action' }, { status: 400 })
 
     return NextResponse.json({ entry })
   } catch (error) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
+    if (error instanceof HttpError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error('Error in leave-tracker entries POST:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
