@@ -47,7 +47,9 @@ function parseProject(value: unknown): GitLabProject | null {
     id: value.id,
     path_with_namespace: value.path_with_namespace,
     name: value.name,
-    default_branch: typeof value.default_branch === 'string' ? value.default_branch : '',
+    default_branch: typeof value.default_branch === 'string' && value.default_branch.trim() !== ''
+      ? value.default_branch
+      : 'main',
     web_url: value.web_url,
   }
 }
