@@ -1,12 +1,22 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 
 import type { GitLabProject } from '@/lib/auth/gitlab'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function subscribeToReducedMotion(onChange: () => void): () => void {
+  const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+
+function reducedMotionSnapshot(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 export default function ConnectPage() {
@@ -18,6 +28,15 @@ export default function ConnectPage() {
   const [stage, setStage] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const pollRef = useRef<number | null>(null)
+  const reducedMotion = useSyncExternalStore(subscribeToReducedMotion, reducedMotionSnapshot, () => false)
+
+  const spinnerClass = reducedMotion
+    ? 'border-[var(--accent)]'
+    : 'border-[var(--accent)] border-t-transparent animate-spin motion-reduce:animate-none'
+  const stageWaiting = stage !== 'done' && stage !== 'failed'
+  const stageSpinnerClass = reducedMotion || !stageWaiting
+    ? 'border-[var(--accent)]'
+    : spinnerClass
 
   useEffect(() => {
     let active = true
@@ -92,7 +111,7 @@ export default function ConnectPage() {
 
       {loading && (
         <p role="status" className="flex items-center gap-2 text-[14px]">
-          <span className="animate-spin" aria-hidden="true">◌</span>
+          <span aria-hidden="true" className={`w-5 h-5 border-2 rounded-full ${spinnerClass}`} />
           Loading projects…
         </p>
       )}
@@ -122,7 +141,12 @@ export default function ConnectPage() {
         </button>
       ))}
 
-      {stage !== null && <p className="text-[14px] mt-6">Stage: {stage}</p>}
+      {stage !== null && (
+        <div role="status" aria-label={`Stage: ${stage}`} className="flex items-center gap-2 text-[14px] mt-6">
+          <span aria-hidden="true" className={`w-5 h-5 border-2 rounded-full ${stageSpinnerClass}`} />
+          <span>{`Stage: ${stage}`}</span>
+        </div>
+      )}
 
       {error !== null && (
         <div role="alert" className="mt-6">
