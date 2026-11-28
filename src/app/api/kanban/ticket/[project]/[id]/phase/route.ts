@@ -125,7 +125,7 @@ export async function POST(
 
         const stats = fs.statSync(targetPath)
         if (repo !== null) {
-          const status = await runGit(repo, ['status', '--porcelain', '-z', '--', oldGitPath, targetGitPath])
+          const status = await runGit(repo, ['status', '--porcelain', '-z', '--no-renames', '--', oldGitPath, targetGitPath])
           const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
           if (changed.length > 0) {
             await commitPaths(repo, changed, `fix(kanban): move ${project}/${id} to ${phase}`)

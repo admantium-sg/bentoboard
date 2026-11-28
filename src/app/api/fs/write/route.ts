@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
         tempPath = undefined
 
         if (repo !== null) {
-          const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
+          const status = await runGit(repo, ['status', '--porcelain', '-z', '--no-renames', '--', gitPath])
           const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
           if (changed.length > 0) await commitPaths(repo, changed, `fs: write ${relativePath}`)
         }
