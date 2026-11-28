@@ -40,6 +40,7 @@ export async function GET(request: NextRequest) {
 
     const response = NextResponse.redirect(new URL('/connect', request.url), { status: 302 })
     response.cookies.set(SESSION_COOKIE, token, authCookie(SESSION_MAX_AGE))
+    response.cookies.set(STATE_COOKIE, '', authCookie(0))
     return response
   } catch {
     return authError(request)

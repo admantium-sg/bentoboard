@@ -269,6 +269,7 @@ describe('GitLab authorization routes', () => {
     expect(callback.status).toBe(302)
     expect(new URL(callback.headers.get('location') ?? '').pathname).toBe('/connect')
     expect(callback.cookies.get('bb_session')).toBeDefined()
+    expect(callback.cookies.get('bb_oauth_state')?.maxAge).toBe(0)
   })
 
   it('rejects an invalid OAuth state without calling GitLab or storing a token', async () => {
@@ -310,6 +311,7 @@ describe('GitLab authorization routes', () => {
 
     expect(accepted.status).toBe(302)
     expect(new URL(accepted.headers.get('location') ?? '').pathname).toBe('/connect')
+    expect(accepted.cookies.get('bb_oauth_state')?.maxAge).toBe(0)
     await expect(store.getConnection(expectedProfile.login)).resolves.toMatchObject({
       gitlabToken: 'gitlab_token_1',
     })

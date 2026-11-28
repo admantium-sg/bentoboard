@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import {
+  authCookie,
   authStore,
   SESSION_COOKIE,
   STATE_COOKIE,
@@ -44,7 +45,9 @@ export async function GET(request: NextRequest) {
       repoPath: '',
       gitlabToken: token,
     })
-    return NextResponse.redirect(new URL('/connect', request.url), { status: 302 })
+    const response = NextResponse.redirect(new URL('/connect', request.url), { status: 302 })
+    response.cookies.set(STATE_COOKIE, '', authCookie(0))
+    return response
   } catch {
     return authError(request)
   }
