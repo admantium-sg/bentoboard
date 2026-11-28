@@ -57,25 +57,28 @@ export function readEntries(workspaceRoot: string): LeaveEntry[] {
   return Array.from(byPath.values())
 }
 
-function appendEntry(workspaceRoot: string, entry: LeaveEntry): void {
-  const dbPath = getDbPath(workspaceRoot)
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true })
-  fs.appendFileSync(dbPath, JSON.stringify(entry) + '\n', 'utf-8')
-}
-
 /** Get a single entry by path */
 export function getEntry(workspaceRoot: string, filePath: string): LeaveEntry | null {
   const entries = readEntries(workspaceRoot)
   return entries.find((e) => e.path === filePath) ?? null
 }
 
-/** Append one change; reads resolve to the latest entry for a path */
+/** Replace one change; the file holds only the latest entry per path */
 export function upsertEntry(workspaceRoot: string, entry: LeaveEntry): void {
-  const existing = getEntry(workspaceRoot, entry.path)
-  appendEntry(workspaceRoot, {
+  const byPath = new Map(readEntries(workspaceRoot).map((item) => [item.path, item]))
+  const existing = byPath.get(entry.path)
+  byPath.set(entry.path, {
     ...entry,
     created_at: existing?.created_at ?? entry.created_at,
   })
+
+  const dbPath = getDbPath(workspaceRoot)
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true })
+  fs.writeFileSync(
+    dbPath,
+    Array.from(byPath.values()).map((item) => JSON.stringify(item)).join('\n') + '\n',
+    'utf-8',
+  )
 }
 
 /** Mark a file as done */

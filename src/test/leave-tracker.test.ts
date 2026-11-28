@@ -20,7 +20,7 @@ describe('leave-tracker', () => {
     fs.rmSync(workspace, { recursive: true, force: true })
   })
 
-  it('keeps both changes and preserves the original created_at', () => {
+  it('keeps the latest change per path and preserves the original created_at', () => {
     upsertEntry(workspace, {
       path: 'first.md',
       status: 'open',
@@ -41,12 +41,32 @@ describe('leave-tracker', () => {
     })
 
     const lines = fs.readFileSync(path.join(workspace, '.leave-db.jsonl'), 'utf-8').trim().split('\n')
-    expect(lines).toHaveLength(3)
+    expect(lines).toHaveLength(2)
 
     const entries = readEntries(workspace)
     expect(entries.map((entry) => entry.path).sort()).toEqual(['first.md', 'second.md'])
     expect(entries.find((entry) => entry.path === 'first.md')?.status).toBe('done')
     expect(entries.find((entry) => entry.path === 'first.md')?.created_at).toBe('2026-01-01T00:00:00.000Z')
+  })
+
+  it('does not grow the database for repeated changes to one path', () => {
+    for (let i = 0; i < 20; i++) {
+      upsertEntry(workspace, {
+        path: 'repeated.md',
+        status: i % 2 === 0 ? 'open' : 'done',
+        md5: `md5-${i}`,
+        created_at: '2026-01-01T00:00:00.000Z',
+      })
+    }
+
+    const lines = fs.readFileSync(path.join(workspace, '.leave-db.jsonl'), 'utf-8').trim().split('\n')
+    expect(lines).toHaveLength(1)
+    expect(readEntries(workspace)).toEqual([{
+      path: 'repeated.md',
+      status: 'done',
+      md5: 'md5-19',
+      created_at: '2026-01-01T00:00:00.000Z',
+    }])
   })
 
   it('drops a deleted path from scan output', () => {
