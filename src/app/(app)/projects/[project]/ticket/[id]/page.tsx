@@ -15,7 +15,7 @@ import remarkGfm from 'remark-gfm'
 export default function TicketDetailPage() {
   const params = useParams()
   const project = params.project as string
-  const ticketId = params.id as string
+  const ticketId = (params.id as string).toUpperCase()
   const key = `${project}/${ticketId}`
   const ticket = useBentoStore((s) => s.tickets[key])
   const upsertTicket = useBentoStore((s) => s.upsertTicket)
