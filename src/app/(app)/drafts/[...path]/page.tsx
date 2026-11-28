@@ -15,6 +15,7 @@ export default function DocEditorPage() {
   const params = useParams()
   const router = useRouter()
   const path = Array.isArray(params.path) ? params.path.join('/') : params.path
+  const encodedPath = path ? path.split('/').map(encodeURIComponent).join('/') : ''
   const [content, setContent] = useState('')
   const [originalContent, setOriginalContent] = useState('')
   const [isLoading, setIsLoading] = useState(true)
@@ -34,7 +35,7 @@ export default function DocEditorPage() {
     async function fetchDoc() {
       setIsLoading(true)
       try {
-        const res = await fetch(`/api/docs/${docPath}`, { signal: controller.signal })
+        const res = await fetch(`/api/docs/${encodedPath}`, { signal: controller.signal })
         if (!res.ok) throw new Error('Failed to fetch doc')
         const data = await res.json()
         if (controller.signal.aborted) return
@@ -112,7 +113,7 @@ export default function DocEditorPage() {
     if (!path) return
     setIsSaving(true)
     try {
-      const res = await fetch(`/api/docs/${path}`, {
+      const res = await fetch(`/api/docs/${encodedPath}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content, expectedHash }),
