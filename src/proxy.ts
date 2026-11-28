@@ -10,7 +10,7 @@ function equalSecret(a: string, b: string): boolean {
   return difference === 0
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname
   if (pathname.startsWith('/_next/') || STATIC_ASSET.test(pathname)) return NextResponse.next()
 

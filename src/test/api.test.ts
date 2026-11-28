@@ -13,7 +13,7 @@ let writeRoute: typeof import('../app/api/fs/write/route')
 let deleteRoute: typeof import('../app/api/fs/delete/route')
 let ticketsRoute: typeof import('../app/api/kanban/tickets/route')
 let phaseRoute: typeof import('../app/api/kanban/ticket/[project]/[id]/phase/route')
-let middlewareModule: typeof import('../middleware')
+let proxyModule: typeof import('../proxy')
 
 function bodyRequest(url: string, method: 'POST' | 'DELETE', body: unknown, headers: Record<string, string> = {}) {
   return new NextRequest(url, {
@@ -33,7 +33,7 @@ beforeAll(async () => {
   deleteRoute = await import('../app/api/fs/delete/route')
   ticketsRoute = await import('../app/api/kanban/tickets/route')
   phaseRoute = await import('../app/api/kanban/ticket/[project]/[id]/phase/route')
-  middlewareModule = await import('../middleware')
+  proxyModule = await import('../proxy')
 })
 
 afterEach(() => {
@@ -116,15 +116,15 @@ describe('API boundaries', () => {
   })
 
   it('prompts for Basic auth only when credentials are configured', async () => {
-    const { middleware } = middlewareModule
+    const { proxy } = proxyModule
     process.env.BENTOBOARD_AUTH_USER = 'admin'
     process.env.BENTOBOARD_AUTH_PASSWORD = 'secret'
     try {
-      const anonymous = middleware(new NextRequest('http://localhost/api/status'))
+      const anonymous = proxy(new NextRequest('http://localhost/api/status'))
       expect(anonymous.status).toBe(401)
       expect(anonymous.headers.get('www-authenticate')).toContain('Basic')
 
-      const authorized = middleware(new NextRequest('http://localhost/api/status', {
+      const authorized = proxy(new NextRequest('http://localhost/api/status', {
         headers: { authorization: `Basic ${btoa('admin:secret')}` },
       }))
       expect(authorized.status).toBe(200)

@@ -11,7 +11,7 @@ vi.mock('server-only', () => ({}))
 import { authStore, fetchGitHubProfile, githubAuthorizeUrl } from '../lib/auth/github'
 import { AuthStore, type ConnectionRecord, type UserProfile } from '../lib/auth/session-store'
 import { loadConfig } from '../lib/git/config'
-import { middleware } from '../middleware'
+import { proxy } from '../proxy'
 import { Landing } from '../components/layout/Landing'
 import Home from '../app/page'
 import * as authorizeRoute from '../app/api/auth/github/route'
@@ -292,22 +292,22 @@ describe('session routes', () => {
 
 describe('route guard', () => {
   it('sends a visitor without a session to the landing page in gitlab mode', () => {
-    const response = middleware(gitlabRequest('/inbox'))
+    const response = proxy(gitlabRequest('/inbox'))
 
     expect(response.status).toBe(302)
     expect(new URL(response.headers.get('location') ?? '').pathname).toBe('/')
   })
 
   it('admits a visitor with a session cookie in gitlab mode', () => {
-    const response = middleware(gitlabRequest('/inbox', 'bb_session=token'))
+    const response = proxy(gitlabRequest('/inbox', 'bb_session=token'))
 
     expect(response.status).toBe(200)
   })
 
   it('keeps the landing page and sign-in routes public in gitlab mode', () => {
-    expect(middleware(gitlabRequest('/')).status).toBe(200)
-    expect(middleware(gitlabRequest('/api/auth/github')).status).toBe(200)
-    expect(middleware(gitlabRequest('/api/auth/github/callback?code=1&state=2')).status).toBe(200)
+    expect(proxy(gitlabRequest('/')).status).toBe(200)
+    expect(proxy(gitlabRequest('/api/auth/github')).status).toBe(200)
+    expect(proxy(gitlabRequest('/api/auth/github/callback?code=1&state=2')).status).toBe(200)
   })
 })
 
