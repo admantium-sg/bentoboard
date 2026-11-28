@@ -19,6 +19,7 @@ import * as projectsRoute from '../app/api/gitlab/projects/route'
 import * as connectRoute from '../app/api/gitlab/connect/route'
 import * as statusRoute from '../app/api/gitlab/connect/status/route'
 import * as githubCallbackRoute from '../app/api/auth/github/callback/route'
+import * as meRoute from '../app/api/me/route'
 
 const GITLAB_URL = 'https://gitlab.example'
 const APP_ORIGIN = 'https://bentoboard.example'
@@ -147,7 +148,7 @@ beforeAll(async () => {
   delete process.env.BENTOBOARD_AUTH_USER
   delete process.env.BENTOBOARD_AUTH_PASSWORD
 
-  store = new AuthStore(stateDir)
+  store = authStore(loadConfig())
 })
 
 beforeEach(() => {
@@ -171,7 +172,7 @@ afterAll(async () => {
   }
   process.env.BENTOBOARD_MODE = 'gitlab'
   await store.saveConnection('test-store', flushConnection)
-  await authStore(loadConfig()).saveConnection('shared-store', flushConnection)
+  await store.saveConnection('shared-store', flushConnection)
 
   for (const key of ENV_KEYS) {
     const value = savedEnv[key]
@@ -360,6 +361,17 @@ describe('GitLab project routes', () => {
 
     expect(accepted.status).toBe(202)
     expect(body).toEqual({ stage: 'queued' })
+  })
+
+  it('does not report a connection until a project is picked', async () => {
+    const session = await signedIn()
+    await store.saveConnection(expectedProfile.login, pendingConnection('gitlab_token_1'))
+
+    const response = await meRoute.GET(request('/api/me', `bb_session=${session}`))
+    const body: unknown = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body).toMatchObject({ connected: false })
   })
 
   it('reports the queued stage to a signed-in user', async () => {

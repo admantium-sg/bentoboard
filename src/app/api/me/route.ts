@@ -19,5 +19,8 @@ export async function GET(request: NextRequest) {
   if (user === null) return unauthorized()
 
   const connection = await store.getConnection(user.login)
-  return NextResponse.json({ user, connected: connection !== null })
+  return NextResponse.json({
+    user,
+    connected: connection !== null && connection.projectPath !== '',
+  })
 }
