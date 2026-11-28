@@ -235,6 +235,21 @@ describe('GitHub callback', () => {
     expect(vi.mocked(fetchImpl).mock.calls).toHaveLength(0)
   })
 
+  it('clears the state cookie after a failed token exchange', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })))
+    const state = await store.createState()
+
+    const failed = await callbackRoute.GET(
+      gitlabRequest(`/api/auth/github/callback?code=code-1&state=${state}`, `bb_oauth_state=${state}`)
+    )
+
+    expect(new URL(failed.headers.get('location') ?? '').search).toBe('?auth=error')
+    expect(failed.cookies.get('bb_oauth_state')?.maxAge).toBe(0)
+
+    const retry = await authorizeRoute.GET(gitlabRequest('/api/auth/github'))
+    expect(retry.status).toBe(302)
+  })
+
   it('sets a session cookie and redirects to the app for a fresh matching state', async () => {
     const fetchImpl = githubFetchMock()
     vi.stubGlobal('fetch', fetchImpl)

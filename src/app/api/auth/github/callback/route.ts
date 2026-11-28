@@ -11,7 +11,9 @@ import {
 import { loadConfig } from '@/lib/git/config'
 
 function authError(request: NextRequest) {
-  return NextResponse.redirect(new URL('/?auth=error', request.url), { status: 302 })
+  const response = NextResponse.redirect(new URL('/?auth=error', request.url), { status: 302 })
+  response.cookies.set(STATE_COOKIE, '', authCookie(0))
+  return response
 }
 
 export async function GET(request: NextRequest) {
