@@ -7,7 +7,12 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { NextRequest } from 'next/server'
 
 vi.mock('server-only', () => ({}))
+vi.mock('../lib/git/connect', () => ({
+  startConnect: vi.fn(async () => ({ stage: 'cloning' })),
+  getConnectStatus: vi.fn(() => ({ stage: 'cloning' })),
+}))
 
+import { startConnect, getConnectStatus } from '../lib/git/connect'
 import { authStore } from '../lib/auth/github'
 import { fetchGitLabToken, gitlabAuthorizeUrl, listGitLabProjects } from '../lib/auth/gitlab'
 import { AuthStore, type ConnectionRecord, type UserProfile } from '../lib/auth/session-store'
@@ -154,6 +159,8 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  vi.mocked(startConnect).mockClear()
+  vi.mocked(getConnectStatus).mockClear()
   process.env.BENTOBOARD_MODE = 'gitlab'
 })
 
@@ -395,7 +402,16 @@ describe('GitLab project routes', () => {
     const body: unknown = await accepted.json()
 
     expect(accepted.status).toBe(202)
-    expect(body).toEqual({ stage: 'queued' })
+    expect(body).toEqual({ stage: 'cloning' })
+    expect(vi.mocked(startConnect)).toHaveBeenCalledWith({
+      login: 'alice',
+      projectId: 42,
+      projectPath: 'alice/site',
+      defaultBranch: 'main',
+      token: 'gitlab_token_1',
+      stateDir,
+      gitlabUrl: GITLAB_URL,
+    })
   })
 
   it('does not report a connection until a project is picked', async () => {
@@ -409,7 +425,7 @@ describe('GitLab project routes', () => {
     expect(body).toMatchObject({ connected: false })
   })
 
-  it('reports the queued stage to a signed-in user', async () => {
+  it('reports the connect stage to a signed-in user', async () => {
     const session = await signedIn()
 
     const unsigned = await statusRoute.GET(request('/api/gitlab/connect/status'))
@@ -419,7 +435,8 @@ describe('GitLab project routes', () => {
     const body: unknown = await response.json()
 
     expect(response.status).toBe(200)
-    expect(body).toEqual({ stage: 'queued' })
+    expect(body).toEqual({ stage: 'cloning' })
+    expect(vi.mocked(getConnectStatus)).toHaveBeenCalledWith('alice')
   })
 })
 

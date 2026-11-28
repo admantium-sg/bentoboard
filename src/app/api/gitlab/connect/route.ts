@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { authStore, SESSION_COOKIE } from '@/lib/auth/github'
 import { listGitLabProjects } from '@/lib/auth/gitlab'
 import { loadConfig } from '@/lib/git/config'
+import { getConnectStatus, startConnect } from '@/lib/git/connect'
 
 function unauthorized() {
   return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -43,12 +44,23 @@ export async function POST(request: NextRequest) {
       token: connection.gitlabToken,
       baseUrl: config.gitlabUrl,
     })
-    if (!projects.some((project) => project.id === projectId)) {
+    const project = projects.find((item) => item.id === projectId)
+    if (project === undefined) {
       return NextResponse.json({ error: 'Project not found' }, { status: 404 })
     }
+
+    void startConnect({
+      login: user.login,
+      projectId,
+      projectPath: project.path_with_namespace,
+      defaultBranch: project.default_branch,
+      token: connection.gitlabToken,
+      stateDir: config.stateDir,
+      gitlabUrl: config.gitlabUrl,
+    })
   } catch {
     return NextResponse.json({ error: 'Could not list GitLab projects' }, { status: 502 })
   }
 
-  return NextResponse.json({ stage: 'queued' }, { status: 202 })
+  return NextResponse.json(getConnectStatus(user.login), { status: 202 })
 }

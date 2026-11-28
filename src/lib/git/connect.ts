@@ -1,0 +1,123 @@
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+
+import { AuthStore } from '../auth/session-store'
+import {
+  cloneProject,
+  commitPaths,
+  listTree,
+  makeGitEnv,
+  pushBranch,
+  runGit,
+  type GitRepo,
+  type TreeEntry,
+} from './repo'
+
+export type ConnectStage = 'cloning' | 'listing' | 'preparing' | 'publishing' | 'done' | 'failed'
+
+export interface ConnectStatus {
+  stage: ConnectStage
+  error?: string
+  project?: string
+}
+
+type ConnectInput = {
+  login: string
+  projectId: number
+  projectPath: string
+  defaultBranch: string
+  token: string
+  stateDir: string
+  gitlabUrl: string
+}
+
+const FOLDERS = ['kanban', 'research', 'inbox', 'drafts'] as const
+const statuses = new Map<string, ConnectStatus>()
+
+export function getConnectStatus(login: string): ConnectStatus {
+  return statuses.get(login) ?? { stage: 'failed', error: 'No connect job started' }
+}
+
+async function hasCommit(repo: GitRepo): Promise<boolean> {
+  try {
+    await runGit(repo, ['rev-parse', '--verify', 'HEAD'])
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: string): Promise<void> {
+  try {
+    await cloneProject({
+      dir: repoPath,
+      remoteUrl,
+      branch: input.defaultBranch,
+      token: input.token,
+    })
+    return
+  } catch (error) {
+    const env = makeGitEnv(input.token)
+    const parent = path.dirname(repoPath)
+    const heads = await runGit({ dir: parent, env }, ['ls-remote', '--heads', remoteUrl])
+    if (heads.trim() !== '') throw error
+
+    await rm(repoPath, { recursive: true, force: true })
+    await runGit({ dir: parent, env }, ['init', '--initial-branch', input.defaultBranch, repoPath])
+    await runGit({ dir: repoPath, env }, ['remote', 'add', 'origin', remoteUrl])
+  }
+}
+
+export async function startConnect(input: ConnectInput): Promise<ConnectStatus> {
+  process.env.BENTOBOARD_STATE_DIR = input.stateDir
+
+  const repoPath = path.join(input.stateDir, 'users', input.login, 'repo')
+  const remoteUrl = `${input.gitlabUrl.replace(/\/+$/, '')}/${input.projectPath.replace(/^\/+|\/+$/g, '')}.git`
+  let stage: ConnectStage = 'cloning'
+
+  const record = (next: ConnectStage, error?: string): ConnectStatus => {
+    stage = next
+    const status: ConnectStatus = { stage: next, project: input.projectPath }
+    if (error !== undefined) status.error = error
+    statuses.set(input.login, status)
+    return status
+  }
+
+  record('cloning')
+
+  try {
+    await cloneOrInit(input, repoPath, remoteUrl)
+
+    record('listing')
+    const repo: GitRepo = { dir: repoPath, env: makeGitEnv(input.token) }
+    const committed = await hasCommit(repo)
+    const entries: TreeEntry[] = committed ? await listTree(repo, 'HEAD', '') : []
+    const present = new Set(entries.filter((entry) => entry.type === 'tree').map((entry) => entry.path))
+    const missing = FOLDERS.filter((folder) => !present.has(folder))
+
+    record('preparing')
+    if (missing.length > 0) {
+      if (committed) await runGit(repo, ['checkout', 'HEAD', '--', '.'])
+      for (const folder of missing) {
+        await mkdir(path.join(repoPath, folder), { recursive: true })
+        await writeFile(path.join(repoPath, folder, '.gitkeep'), '')
+      }
+      await commitPaths(repo, missing.map((folder) => `${folder}/.gitkeep`), 'chore: add workspace folders')
+    }
+
+    record('publishing')
+    await pushBranch(repo, input.defaultBranch)
+    await new AuthStore(input.stateDir).saveConnection(input.login, {
+      gitlabProjectId: input.projectId,
+      projectPath: input.projectPath,
+      defaultBranch: input.defaultBranch,
+      repoPath,
+      gitlabToken: input.token,
+    })
+
+    return record('done')
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return record('failed', `${stage}: ${message}`)
+  }
+}
