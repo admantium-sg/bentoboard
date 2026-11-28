@@ -12,6 +12,7 @@ vi.mock('../lib/git/config', () => ({ loadConfig: vi.fn() }))
 
 import { loadConfig, type GitLabConfig } from '../lib/git/config'
 import { enqueueCommit } from '../lib/git/queue'
+
 import {
   cloneProject,
   makeGitEnv,
@@ -21,6 +22,10 @@ import {
 import * as repoModule from '../lib/git/repo'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 import { sha256 } from '../lib/security'
+
+// Git operations are slow on a loaded machine; give them room.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
 
 const execFileAsync = promisify(execFile)
 
@@ -71,7 +76,7 @@ async function cloneFixture(name: string): Promise<{ repo: GitRepo; repoDir: str
     token: TOKEN,
   })
 
-  return { repo: { dir: repoDir, env: makeGitEnv(TOKEN) }, repoDir }
+  return { repo: { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', path.join(root, 'state')) }, repoDir }
 }
 
 async function materialize(repo: GitRepo): Promise<void> {

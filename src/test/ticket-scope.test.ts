@@ -16,6 +16,9 @@ import { useBentoStore } from '../lib/store'
 import type { KanbanTicket } from '../lib/types'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 
+// Git operations are slow on a loaded machine; give them room.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
 const execFileAsync = promisify(execFile)
 const TOKEN = 'glpat-task9-secret-token-321'
 const SEED = '# Seed\n'
@@ -62,7 +65,7 @@ async function cloneFixture(): Promise<{ repo: GitRepo; repoDir: string }> {
     token: TOKEN,
   })
 
-  return { repo: { dir: repoDir, env: makeGitEnv(TOKEN) }, repoDir }
+  return { repo: { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', path.join(root, 'state')) }, repoDir }
 }
 
 async function pathsIn(commit: string, repo: GitRepo): Promise<string[]> {

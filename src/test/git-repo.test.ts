@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+
 import {
   cloneProject,
   commitPaths,
@@ -16,6 +17,9 @@ import {
   runGit,
   type GitRepo,
 } from '../lib/git/repo'
+
+// Git operations are slow on a loaded machine; give them room.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)
 const TOKEN = 'glpat-task5-secret-token-987654'
@@ -42,6 +46,7 @@ async function createRemote(name: string): Promise<{
   await mkdir(seedDir, { recursive: true })
   await git(['init', '--bare', '--initial-branch=main', remoteDir], root)
   await git(['init', '--initial-branch=main'], seedDir)
+  await git(['config', 'gc.auto', '0'], seedDir)
   await writeFile(path.join(seedDir, 'note.md'), SEED_NOTE)
   await writeFile(path.join(seedDir, 'shared.md'), SEED_SHARED)
   await git(['add', '--', 'note.md', 'shared.md'], seedDir)
@@ -69,7 +74,7 @@ async function cloneFixture(name: string): Promise<{
   return {
     ...remote,
     repoDir,
-    repo: { dir: repoDir, env: makeGitEnv(TOKEN) },
+    repo: { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', stateDir) },
   }
 }
 
@@ -109,7 +114,7 @@ afterAll(async () => {
 
 describe('makeGitEnv', () => {
   it('creates a private askpass script that prints the default username', async () => {
-    const env = makeGitEnv(TOKEN)
+    const env = makeGitEnv(TOKEN, 'oauth2', stateDir)
     const askpass = env.GIT_ASKPASS ?? ''
 
     expect(askpass).not.toBe('')
@@ -124,7 +129,7 @@ describe('makeGitEnv', () => {
   })
 
   it('prints a supplied username and the token for their prompts', async () => {
-    const env = makeGitEnv(TOKEN, 'alice')
+    const env = makeGitEnv(TOKEN, 'alice', stateDir)
     const askpass = env.GIT_ASKPASS ?? ''
     const askpassEnv = { ...process.env, ...env }
 

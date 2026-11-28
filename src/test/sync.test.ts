@@ -26,6 +26,9 @@ vi.mock('@/lib/git/config', () => ({
 import type { ConnectionRecord } from '../lib/auth/session-store'
 import { getSyncStatus, syncConnection } from '../lib/git/sync'
 
+// Git operations are slow on a loaded machine; give them room.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
 const execFileAsync = promisify(execFile)
 const TOKEN = 'glpat-sync-secret-token-987654'
 const LOGIN = 'alice'

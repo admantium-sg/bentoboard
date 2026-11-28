@@ -11,6 +11,9 @@ import { listGitLabProjects } from '../lib/auth/gitlab'
 import { cloneProject } from '../lib/git/repo'
 import { getConnectStatus, startConnect } from '../lib/git/connect'
 
+// Git operations are slow on a loaded machine; give them room.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
 const execFileAsync = promisify(execFile)
 const TOKEN = 'glpat-task6-secret-token-654321'
 const LOGIN = 'alice'

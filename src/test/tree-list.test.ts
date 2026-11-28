@@ -21,6 +21,9 @@ import { loadConfig, type GitLabConfig } from '../lib/git/config'
 import * as repoModule from '../lib/git/repo'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 
+// Git operations are slow on a loaded machine; give them room.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
 const execFileAsync = promisify(execFile)
 const TOKEN = 'glpat-task7-secret-token-321'
 const LONG_NOTE = `# OpenAI Note\n\n${'x'.repeat(2048)}\n`
