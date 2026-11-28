@@ -40,11 +40,12 @@ export async function GET(request: NextRequest) {
       redirectUri: new URL('/api/auth/gitlab/callback', config.appOrigin).toString(),
       baseUrl: config.gitlabUrl,
     })
+    const existing = await store.getConnection(user.login)
     await store.saveConnection(user.login, {
-      gitlabProjectId: 0,
-      projectPath: '',
-      defaultBranch: '',
-      repoPath: '',
+      gitlabProjectId: existing?.gitlabProjectId ?? 0,
+      projectPath: existing?.projectPath ?? '',
+      defaultBranch: existing?.defaultBranch ?? '',
+      repoPath: existing?.repoPath ?? '',
       gitlabToken: token,
     })
     const response = NextResponse.redirect(new URL('/connect', request.url), { status: 302 })

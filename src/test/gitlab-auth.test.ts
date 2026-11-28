@@ -360,6 +360,31 @@ describe('GitLab authorization routes', () => {
     })
     expect(vi.mocked(fetchImpl).mock.calls).toHaveLength(1)
   })
+
+  it('preserves the chosen project when a GitLab token is refreshed', async () => {
+    vi.stubGlobal('fetch', gitlabFetchMock())
+    const existing: ConnectionRecord = {
+      gitlabProjectId: 42,
+      projectPath: 'alice/site',
+      defaultBranch: 'main',
+      repoPath: join(stateDir, 'users', 'alice', 'repo'),
+      gitlabToken: 'old-token',
+    }
+    await store.saveConnection(expectedProfile.login, existing)
+    const session = await signedIn()
+    const state = await store.createState()
+
+    const response = await gitlabCallbackRoute.GET(request(
+      `/api/auth/gitlab/callback?code=code-1&state=${state}`,
+      `bb_oauth_state=${state}; bb_session=${session}`
+    ))
+
+    expect(response.status).toBe(302)
+    await expect(store.getConnection(expectedProfile.login)).resolves.toEqual({
+      ...existing,
+      gitlabToken: 'gitlab_token_1',
+    })
+  })
 })
 
 describe('GitLab project routes', () => {
