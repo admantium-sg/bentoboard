@@ -115,7 +115,8 @@ function gitlabFetchMock(): typeof fetch {
       })
       return jsonResponse({ access_token: 'gitlab_token_1', token_type: 'bearer' })
     }
-    if (url === `${GITLAB_URL}/api/v4/projects`) {
+    if (url.startsWith(`${GITLAB_URL}/api/v4/projects?`)) {
+      expect(url).toBe(`${GITLAB_URL}/api/v4/projects?per_page=100&page=1`)
       expect(init?.headers).toMatchObject({ Authorization: 'Bearer gitlab_token_1' })
       return jsonResponse(projects)
     }
@@ -235,8 +236,37 @@ describe('GitLab OAuth helpers', () => {
     expect(listed).toEqual(projects)
     const calls = vi.mocked(fetchImpl).mock.calls
     expect(calls).toHaveLength(1)
-    expect(String(calls[0][0])).toBe(`${GITLAB_URL}/api/v4/projects`)
+    expect(String(calls[0][0])).toBe(`${GITLAB_URL}/api/v4/projects?per_page=100&page=1`)
     expect(calls[0][1]?.headers).toMatchObject({ Authorization: 'Bearer gitlab_token_1' })
+  })
+
+  it('follows GitLab project pagination to find a project on page two', async () => {
+    const fetchImpl: typeof fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('page=1')) {
+        return new Response(JSON.stringify([projects[0]]), {
+          status: 200,
+          headers: { 'content-type': 'application/json', 'x-next-page': '2' },
+        })
+      }
+      if (url.endsWith('page=2')) {
+        const second = { ...projects[0], id: 43, path_with_namespace: 'alice/second', name: 'Second' }
+        return new Response(JSON.stringify([second]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      throw new Error(`Unexpected URL ${url}`)
+    })
+
+    const listed = await listGitLabProjects({
+      token: 'gitlab_token_1',
+      baseUrl: GITLAB_URL,
+      fetchImpl,
+    })
+
+    expect(listed.map((project) => project.id)).toEqual([42, 43])
+    expect(String(vi.mocked(fetchImpl).mock.calls[1][0])).toBe(`${GITLAB_URL}/api/v4/projects?per_page=100&page=2`)
   })
 })
 
@@ -405,7 +435,7 @@ describe('GitLab project routes', () => {
 
     expect(response.status).toBe(200)
     expect(body).toEqual(projects)
-    expect(String(vi.mocked(fetchImpl).mock.calls[0][0])).toBe(`${GITLAB_URL}/api/v4/projects`)
+    expect(String(vi.mocked(fetchImpl).mock.calls[0][0])).toBe(`${GITLAB_URL}/api/v4/projects?per_page=100&page=1`)
   })
 
   it('starts a connection only for a project the token can list', async () => {

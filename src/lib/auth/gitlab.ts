@@ -89,20 +89,33 @@ export async function listGitLabProjects(input: {
   fetchImpl?: typeof fetch
 }): Promise<GitLabProject[]> {
   const fetchImpl = input.fetchImpl ?? fetch
-  const response = await fetchImpl(`${input.baseUrl.replace(/\/$/, '')}${PROJECTS_PATH}`, {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${input.token}`,
-    },
-  })
-  if (!response.ok) throw new Error('GitLab project list failed')
+  const endpoint = `${input.baseUrl.replace(/\/$/, '')}${PROJECTS_PATH}`
+  const projects: GitLabProject[] = []
+  let page = 1
 
-  const payload: unknown = await response.json()
-  if (!Array.isArray(payload)) throw new Error('GitLab project list is not an array')
+  while (true) {
+    const response = await fetchImpl(`${endpoint}?per_page=100&page=${page}`, {
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${input.token}`,
+      },
+    })
+    if (!response.ok) throw new Error('GitLab project list failed')
 
-  return payload.map((item: unknown) => {
-    const project = parseProject(item)
-    if (project === null) throw new Error('Invalid GitLab project')
-    return project
-  })
+    const payload: unknown = await response.json()
+    if (!Array.isArray(payload)) throw new Error('GitLab project list is not an array')
+
+    for (const item of payload) {
+      const project = parseProject(item)
+      if (project === null) throw new Error('Invalid GitLab project')
+      projects.push(project)
+    }
+
+    const next = response.headers.get('x-next-page')
+    if (next === null || next === '') break
+    page = Number(next)
+    if (!Number.isInteger(page) || page <= 0) throw new Error('Invalid GitLab project pagination')
+  }
+
+  return projects
 }
