@@ -7,6 +7,7 @@ import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
 import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
 import { PHASES, isPhase } from '@/lib/phases'
+import { ticketDirectoryExists, ticketFiles } from '@/lib/git/ticket-source'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { UnsafePathError, gitPathFor, isSafeSegment, safeChild, unsafePathStatus } from '@/lib/path-guard'
 import { parseTicketMarkdown, ticketIdFromFilename } from '@/lib/parsers/ticketParser'
@@ -35,29 +36,6 @@ function phasePath(base: string, phase: string): string {
   return safeChild(base, phase)
 }
 
-function readTickets(dir: string, project: string, phase: KanbanPhase): TicketWithHash[] {
-  const tickets: TicketWithHash[] = []
-  if (!fs.existsSync(dir)) return tickets
-
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (!entry.name.endsWith('.md') || entry.isSymbolicLink() || !entry.isFile()) continue
-    const filePath = path.join(dir, entry.name)
-    try {
-      const stats = fs.statSync(filePath)
-      const content = fs.readFileSync(filePath, 'utf-8')
-      const parsed = parseTicketMarkdown(content, filePath, {
-        phase,
-        project,
-        modifiedAt: stats.mtime.toISOString(),
-      })
-      if (parsed.ticket) tickets.push({ ...parsed.ticket, hash: sha256(content) })
-    } catch (error) {
-      console.error('Failed to parse ticket:', entry.name, error)
-    }
-  }
-  return tickets
-}
-
 /**
  * List tickets by project and optional phase.
  * GET /api/kanban/tickets?project=...&phase=...
@@ -73,13 +51,27 @@ export async function GET(request: NextRequest) {
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const base = projectPath(workspaceRoot, project)
-    if (!fs.existsSync(base)) {
+    if (!(await ticketDirectoryExists(workspaceRoot, `kanban/${project}`))) {
       return NextResponse.json({ project, phase, tickets: [], message: 'Project not found' })
     }
 
     const phases: readonly KanbanPhase[] = phase ? [phase] : PHASES
-    const tickets = phases.flatMap((p) => readTickets(phasePath(base, p), project, p))
+    const files = await ticketFiles(workspaceRoot, `kanban/${project}`)
+    const tickets: TicketWithHash[] = files.flatMap((file) => {
+      const filePhase = file.relativePath.split('/')[0]
+      if (!isPhase(filePhase) || !phases.includes(filePhase)) return []
+      try {
+        const parsed = parseTicketMarkdown(file.content, `kanban/${project}/${file.relativePath}`, {
+          phase: filePhase,
+          project,
+          modifiedAt: file.modifiedAt,
+        })
+        return parsed.ticket ? [{ ...parsed.ticket, hash: sha256(file.content) }] : []
+      } catch {
+        console.error('Failed to parse ticket:', file.relativePath)
+        return []
+      }
+    })
     tickets.sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime())
 
     return NextResponse.json({ project, phase, tickets })

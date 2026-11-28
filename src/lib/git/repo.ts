@@ -113,16 +113,29 @@ function parseTreeLine(line: string): TreeEntry {
   return { mode, type, oid, size, path: entryPath }
 }
 
-export async function listTree(
+async function listTreeEntries(
   repo: GitRepo,
   treeish: string,
-  treePath: string
+  treePath: string,
+  recursive: boolean
 ): Promise<TreeEntry[]> {
-  const args = ['ls-tree', '-l', treeish]
+  const args = ['ls-tree', ...(recursive ? ['-r'] : []), '-l', treeish]
   if (treePath !== '') args.push('--', treePath)
 
   const output = await runGit(repo, args)
   return output.split('\n').filter((line) => line !== '').map(parseTreeLine)
+}
+
+export function listTree(repo: GitRepo, treeish: string, treePath: string): Promise<TreeEntry[]> {
+  return listTreeEntries(repo, treeish, treePath, false)
+}
+
+export function listTreeRecursive(
+  repo: GitRepo,
+  treeish: string,
+  treePath: string
+): Promise<TreeEntry[]> {
+  return listTreeEntries(repo, treeish, treePath, true)
 }
 
 export async function readBlob(repo: GitRepo, oid: string): Promise<string> {

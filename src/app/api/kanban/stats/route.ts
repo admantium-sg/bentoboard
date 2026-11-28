@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
-import fs from 'fs'
-import path from 'path'
-
-import { PHASES } from '@/lib/phases'
-import { isSafeSegment, safeChild, unsafePathStatus } from '@/lib/path-guard'
+import { PHASES, isPhase } from '@/lib/phases'
+import { ticketDirectoryExists, ticketFiles, type TicketFile } from '@/lib/git/ticket-source'
+import { isSafeSegment, unsafePathStatus } from '@/lib/path-guard'
 import { parseTicketMarkdown } from '@/lib/parsers/ticketParser'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
@@ -20,7 +18,7 @@ interface Stats {
 /**
  * Calculate statistics for a project
  */
-function calculateProjectStats(projectPath: string, project: string): Stats {
+function calculateProjectStats(files: TicketFile[], project: string): Stats {
   const stats: Stats = {
     total: 0,
     byPhase: {},
@@ -30,37 +28,29 @@ function calculateProjectStats(projectPath: string, project: string): Stats {
     averageTaskCompletion: 0,
   }
 
-  for (const phase of PHASES) {
-    stats.byPhase[phase] = 0
-    const phasePath = safeChild(projectPath, phase)
+  for (const phase of PHASES) stats.byPhase[phase] = 0
 
-    if (!fs.existsSync(phasePath)) continue
+  for (const file of files) {
+    const phase = file.relativePath.split('/')[0]
+    if (!isPhase(phase)) continue
 
-    const files = fs.readdirSync(phasePath, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && !entry.isSymbolicLink() && entry.name.endsWith('.md'))
-      .map((entry) => entry.name)
+    stats.total++
+    stats.byPhase[phase]++
 
-    for (const file of files) {
-      stats.total++
-      stats.byPhase[phase]++
+    try {
+      const parsed = parseTicketMarkdown(file.content, `kanban/${project}/${file.relativePath}`, { phase, project })
+      if (!parsed.ticket) continue
 
-      const filePath = path.join(phasePath, file)
-      try {
-        const content = fs.readFileSync(filePath, 'utf-8')
-        const parsed = parseTicketMarkdown(content, filePath, { phase, project })
-        if (!parsed.ticket) continue
+      const ticket = parsed.ticket
+      stats.totalTasks += ticket.tasks.length
+      stats.completedTasks += ticket.tasks.filter((task) => task.checked).length
 
-        const ticket = parsed.ticket
-        stats.totalTasks += ticket.tasks.length
-        stats.completedTasks += ticket.tasks.filter((task) => task.checked).length
-
-        const priority = ticket.priority?.toLowerCase()
-        if (priority !== undefined && stats.byPriority[priority] !== undefined) {
-          stats.byPriority[priority]++
-        }
-      } catch {
-        // Skip files that can't be read
+      const priority = ticket.priority?.toLowerCase()
+      if (priority !== undefined && stats.byPriority[priority] !== undefined) {
+        stats.byPriority[priority]++
       }
+    } catch {
+      // Skip files that can't be read
     }
   }
 
@@ -86,16 +76,15 @@ export async function GET(request: NextRequest) {
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const projectPath = safeChild(path.join(workspaceRoot, 'kanban'), project)
 
-    if (!fs.existsSync(projectPath)) {
+    if (!(await ticketDirectoryExists(workspaceRoot, `kanban/${project}`))) {
       return NextResponse.json(
         { error: 'Project not found', project },
         { status: 404 }
       )
     }
 
-    const stats = calculateProjectStats(projectPath, project)
+    const stats = calculateProjectStats(await ticketFiles(workspaceRoot, `kanban/${project}`), project)
 
     return NextResponse.json({
       project,

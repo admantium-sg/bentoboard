@@ -1,38 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
-import fs from 'fs'
-import path from 'path'
-
-import { PHASES } from '@/lib/phases'
+import { isPhase } from '@/lib/phases'
+import { ticketFiles } from '@/lib/git/ticket-source'
 import { sha256 } from '@/lib/security'
-import { isSafeSegment, safeChild, unsafePathStatus } from '@/lib/path-guard'
+import { isSafeSegment, unsafePathStatus } from '@/lib/path-guard'
 import { parseTicketMarkdown, ticketIdFromFilename } from '@/lib/parsers/ticketParser'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
-import type { KanbanPhase, KanbanTicket } from '@/lib/types'
-
-interface TicketHit {
-  filePath: string
-  phase: KanbanPhase
-  project: string
-}
-
-function findTicketFile(workspaceRoot: string, project: string, ticketId: string): TicketHit | null {
-  const base = safeChild(path.join(workspaceRoot, 'kanban'), project)
-  if (!fs.existsSync(base)) return null
-
-  for (const phase of PHASES) {
-    const phasePath = safeChild(base, phase)
-    if (!fs.existsSync(phasePath)) continue
-
-    for (const file of fs.readdirSync(phasePath, { withFileTypes: true })) {
-      if (!file.isFile() || file.isSymbolicLink() || !file.name.endsWith('.md')) continue
-      if (ticketIdFromFilename(file.name) === ticketId) {
-        return { filePath: path.join(phasePath, file.name), phase, project }
-      }
-    }
-  }
-  return null
-}
+import type { KanbanTicket } from '@/lib/types'
 
 /**
  * Get one ticket and its content hash.
@@ -50,17 +24,20 @@ export async function GET(
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const hit = findTicketFile(workspaceRoot, project, id)
-    if (!hit) {
+    const files = await ticketFiles(workspaceRoot, `kanban/${project}`)
+    const hit = files.flatMap((file) => {
+      const phase = file.relativePath.split('/')[0]
+      return isPhase(phase) && ticketIdFromFilename(file.filename) === id ? [{ file, phase }] : []
+    })[0]
+    if (hit === undefined) {
       return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
     }
 
-    const content = fs.readFileSync(hit.filePath, 'utf-8')
-    const stats = fs.statSync(hit.filePath)
-    const parsed = parseTicketMarkdown(content, hit.filePath, {
+    const content = hit.file.content
+    const parsed = parseTicketMarkdown(content, `kanban/${project}/${hit.file.relativePath}`, {
       phase: hit.phase,
-      project: hit.project,
-      modifiedAt: stats.mtime.toISOString(),
+      project,
+      modifiedAt: hit.file.modifiedAt,
     })
     if (!parsed.ticket) return NextResponse.json({ error: 'Invalid ticket content' }, { status: 500 })
 
