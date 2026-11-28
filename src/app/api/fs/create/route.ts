@@ -7,6 +7,7 @@ import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
 import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject } from '@/lib/security'
+import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { gitPathFor, realInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
@@ -23,6 +24,9 @@ export async function POST(request: NextRequest) {
     const { path: filePath, content = '' } = body
     if (typeof filePath !== 'string' || typeof content !== 'string') {
       return NextResponse.json({ error: 'path and content must be strings' }, { status: 400 })
+    }
+    if (Buffer.byteLength(content, 'utf8') > MAX_FILE_SIZE) {
+      return NextResponse.json({ error: 'Content too large', maxSize: MAX_FILE_SIZE }, { status: 400 })
     }
 
     const workspaceRoot = await workspaceForRequest(request)
