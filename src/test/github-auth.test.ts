@@ -91,7 +91,7 @@ beforeAll(async () => {
   delete process.env.BENTOBOARD_AUTH_USER
   delete process.env.BENTOBOARD_AUTH_PASSWORD
 
-  store = new AuthStore(stateDir)
+  store = authStore(loadConfig())
 })
 
 beforeEach(() => {
@@ -179,6 +179,19 @@ describe('GitHub sign-in', () => {
     expect(stateCookie.path).toBe('/')
     expect(stateCookie.maxAge).toBe(10 * 60)
     await expect(store.consumeState(stateCookie.value)).resolves.toBe(true)
+  })
+
+  it('refuses to overwrite a pending GitLab state', async () => {
+    const gitlabState = await store.createState()
+
+    const response = await authorizeRoute.GET(
+      gitlabRequest('/api/auth/github', `bb_oauth_state=${gitlabState}`)
+    )
+
+    expect(response.status).toBe(409)
+    expect(response.cookies.get('bb_oauth_state')).toBeUndefined()
+    expect(response.headers.get('location')).toBeNull()
+    await expect(store.consumeState(gitlabState)).resolves.toBe(true)
   })
 
   it('marks the state cookie Secure in production', async () => {

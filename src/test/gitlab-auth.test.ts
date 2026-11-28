@@ -291,6 +291,41 @@ describe('GitLab authorization routes', () => {
     await expect(store.getConnection(expectedProfile.login)).resolves.toBeNull()
   })
 
+  it('clears the state cookie when the GitLab token exchange fails', async () => {
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
+      expect(String(input)).toBe(`${GITLAB_URL}/oauth/token`)
+      return jsonResponse({ error: 'temporarily_unavailable' }, 503)
+    })
+    vi.stubGlobal('fetch', fetchImpl)
+    const state = await store.createState()
+    const session = await signedIn()
+
+    const response = await gitlabCallbackRoute.GET(request(
+      `/api/auth/gitlab/callback?code=code-1&state=${state}`,
+      `bb_oauth_state=${state}; bb_session=${session}`
+    ))
+
+    expect(response.status).toBe(302)
+    expect(new URL(response.headers.get('location') ?? '').search).toBe('?auth=error')
+    expect(response.cookies.get('bb_oauth_state')?.maxAge).toBe(0)
+    await expect(store.getConnection(expectedProfile.login)).resolves.toBeNull()
+  })
+
+  it('clears the state cookie when the state was already consumed', async () => {
+    const state = await store.createState()
+    const session = await signedIn()
+    await expect(store.consumeState(state)).resolves.toBe(true)
+
+    const response = await gitlabCallbackRoute.GET(request(
+      `/api/auth/gitlab/callback?code=code-1&state=${state}`,
+      `bb_oauth_state=${state}; bb_session=${session}`
+    ))
+
+    expect(response.status).toBe(302)
+    expect(new URL(response.headers.get('location') ?? '').search).toBe('?auth=error')
+    expect(response.cookies.get('bb_oauth_state')?.maxAge).toBe(0)
+  })
+
   it('stores the encrypted token only for a signed-in user', async () => {
     const fetchImpl = gitlabFetchMock()
     vi.stubGlobal('fetch', fetchImpl)

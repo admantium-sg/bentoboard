@@ -9,8 +9,10 @@ import {
 import { fetchGitLabToken } from '@/lib/auth/gitlab'
 import { loadConfig } from '@/lib/git/config'
 
-function authError(request: NextRequest) {
-  return NextResponse.redirect(new URL('/?auth=error', request.url), { status: 302 })
+function authError(request: NextRequest, clearState = false) {
+  const response = NextResponse.redirect(new URL('/?auth=error', request.url), { status: 302 })
+  if (clearState) response.cookies.set(STATE_COOKIE, '', authCookie(0))
+  return response
 }
 
 export async function GET(request: NextRequest) {
@@ -27,8 +29,8 @@ export async function GET(request: NextRequest) {
   const store = authStore(config)
   const session = request.cookies.get(SESSION_COOKIE)?.value
   const user = session === undefined ? null : await store.userForToken(session)
-  if (user === null) return authError(request)
-  if (!(await store.consumeState(state))) return authError(request)
+  if (user === null) return authError(request, true)
+  if (!(await store.consumeState(state))) return authError(request, true)
 
   try {
     const token = await fetchGitLabToken({
@@ -49,6 +51,6 @@ export async function GET(request: NextRequest) {
     response.cookies.set(STATE_COOKIE, '', authCookie(0))
     return response
   } catch {
-    return authError(request)
+    return authError(request, true)
   }
 }
