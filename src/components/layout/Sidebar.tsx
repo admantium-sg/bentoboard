@@ -55,7 +55,7 @@ function isSyncStatus(value: unknown): value is SyncStatus {
 export function Sidebar() {
   const pathname = usePathname()
   const router = useRouter()
-  const { sidebarCollapsed, setSidebarCollapsed, projects, selectedProject, setSelectedProject } = useBentoStore()
+  const { sidebarCollapsed, setSidebarCollapsed, projects, setSelectedProject } = useBentoStore()
   const { theme, cycle } = useThemeStore()
   const [isWorkspaceDialogOpen, setIsWorkspaceDialogOpen] = useState(false)
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null)

@@ -10,13 +10,6 @@ import { Button } from '@/components/ui/Button'
 import { Plus, FileText } from 'lucide-react'
 import Link from 'next/link'
 
-interface InboxDoc {
-  path: string
-  title: string
-  content?: string
-  modifiedAt: string
-}
-
 export default function InboxPage() {
   const { docs, setDocs } = useBentoStore()
   const [isLoading, setIsLoading] = useState(true)

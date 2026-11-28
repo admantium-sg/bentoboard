@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { formatRelativeTime, getDocPreview } from '@/lib/utils'
-import { FileText, Search, FolderOpen, ChevronRight, ChevronDown, Plus, FolderPlus, FilePlus } from 'lucide-react'
+import { FileText, Search, FolderOpen, ChevronRight, ChevronDown, FolderPlus, FilePlus } from 'lucide-react'
 import Link from 'next/link'
 
 interface ResearchProject {
@@ -229,7 +229,6 @@ export default function ResearchPage() {
         <div className="space-y-4">
           {projects.map((project) => {
             const isExpanded = expandedProjects.has(project.slug)
-            const previewDoc = project.docs[0]
 
             return (
               <div key={project.slug} className="glass-card overflow-hidden">

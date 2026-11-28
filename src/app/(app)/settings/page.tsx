@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { cn } from '@/lib/utils'
 import { useThemeStore } from '@/lib/theme'
 import { WORKSPACE_CHOICE_KEY } from '@/lib/workspace-client'
 import { useBentoStore } from '@/lib/store'
@@ -32,9 +31,6 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false)
   const { theme, setTheme } = useThemeStore()
   const { projects, setProjects } = useBentoStore()
-  const isDark = theme === 'dark'
-  const isForest = theme === 'forest'
-
   const [isWorkspaceDialogOpen, setIsWorkspaceDialogOpen] = useState(false)
   const [currentWorkspacePath, setCurrentWorkspacePath] = useState<string>('')
   const [workspaceDirectories, setWorkspaceDirectories] = useState<DirectoryItem[]>([])

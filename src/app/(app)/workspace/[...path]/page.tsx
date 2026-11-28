@@ -9,7 +9,7 @@ import { JsonViewer } from '@/components/ui/JsonViewer'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { deletePaths, formatRelativeTime } from '@/lib/utils'
-import { FileText, FolderOpen, ChevronRight, Plus, FolderPlus, FilePlus, Trash2, MoreVertical, X, Circle, Check, RotateCcw } from 'lucide-react'
+import { FileText, FolderOpen, ChevronRight, FolderPlus, FilePlus, Trash2, X, Circle, Check, RotateCcw } from 'lucide-react'
 
 interface FileNode {
   name: string

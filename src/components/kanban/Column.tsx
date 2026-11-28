@@ -3,7 +3,6 @@
 import { useDroppable } from '@dnd-kit/core'
 import type { KanbanPhase, KanbanTicket } from '@/lib/types'
 import { TicketCard } from './TicketCard'
-import { GripVertical } from 'lucide-react'
 
 interface ColumnProps {
   phase: KanbanPhase

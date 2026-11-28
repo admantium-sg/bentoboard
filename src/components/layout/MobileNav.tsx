@@ -2,7 +2,6 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useBentoStore } from '@/lib/store'
 import { Inbox, FileText, FolderOpen } from 'lucide-react'
 
 const TABS = [

@@ -29,9 +29,6 @@ export function TicketCard({ ticket }: TicketCardProps) {
   const completedAC = ticket.acceptanceCriteria?.filter((ac) => ac.startsWith('[x]') || ac.startsWith('[X]')).length || 0
   const acCompletionPercent = totalAC > 0 ? (completedAC / totalAC) * 100 : 0
 
-  // Get current phase from history if available
-  const currentPhase = ticket.phaseHistory?.[ticket.phaseHistory.length - 1]?.phase || ticket.phase
-
   return (
     <div
       ref={setNodeRef}

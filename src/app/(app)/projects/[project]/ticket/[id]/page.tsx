@@ -5,8 +5,7 @@ import { useParams } from 'next/navigation'
 import { useBentoStore } from '@/lib/store'
 import { Button } from '@/components/ui/Button'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
-import { addPhaseHistoryEntry } from '@/lib/serializers/ticketSerializer'
-import type { KanbanTicket, KanbanPhase } from '@/lib/types'
+import type { KanbanTicket } from '@/lib/types'
 import { ChevronLeft, Check, RotateCcw } from 'lucide-react'
 import Link from 'next/link'
 import ReactMarkdown from 'react-markdown'
@@ -126,22 +125,6 @@ export default function TicketDetailPage() {
       showError(saveError instanceof Error ? saveError.message : 'Failed to save')
     } finally {
       setIsSaving(false)
-    }
-  }
-
-  async function handlePhaseChange(newPhase: KanbanPhase) {
-    try {
-      const res = await fetch(`/api/kanban/ticket/${project}/${ticketId}/phase`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phase: newPhase }),
-      })
-
-      if (!res.ok) throw new Error('Failed to update phase')
-
-      upsertTicket(addPhaseHistoryEntry(ticket, newPhase))
-    } catch (phaseError) {
-      showError(phaseError instanceof Error ? phaseError.message : 'Failed to update phase')
     }
   }
 

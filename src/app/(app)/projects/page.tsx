@@ -3,12 +3,11 @@
 import { useMemo, useState, useEffect } from 'react'
 import { useBentoStore } from '@/lib/store'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { formatRelativeTime } from '@/lib/utils'
 import Link from 'next/link'
 import { ArrowRight, FolderOpen, Layers, Activity } from 'lucide-react'
 
 export default function ProjectsPage() {
-  const { projects, agentStatus, selectedProject, setSelectedProject } = useBentoStore()
+  const { projects, selectedProject, setSelectedProject } = useBentoStore()
   const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {

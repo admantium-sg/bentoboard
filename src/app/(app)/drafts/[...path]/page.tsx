@@ -56,7 +56,7 @@ export default function DocEditorPage() {
 
     fetchDoc()
     return () => controller.abort()
-  }, [path, showError])
+  }, [path, encodedPath, showError])
 
   useEffect(() => {
     if (!path) return
