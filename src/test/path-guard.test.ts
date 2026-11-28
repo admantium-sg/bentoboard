@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { UnsafePathError, realInside, resolveInside, sha256 } from '../lib/path-guard'
+import { UnsafePathError, isSafeSegment, realInside, resolveInside, safeChild, sha256 } from '../lib/path-guard'
 
 describe('path guard', () => {
   let tempDir: string
@@ -19,6 +19,21 @@ describe('path guard', () => {
 
   afterEach(() => {
     fs.rmSync(tempDir, { recursive: true, force: true })
+  })
+
+  it('accepts git-safe project names with underscores and dots', () => {
+    expect(isSafeSegment('ai_agent_sandboxes')).toBe(true)
+    expect(isSafeSegment('project.v1')).toBe(true)
+
+    const project = path.join(root, 'ai_agent_sandboxes')
+    fs.mkdirSync(project)
+    expect(safeChild(root, 'ai_agent_sandboxes')).toBe(project)
+  })
+
+  it('still rejects traversal segments and path separators', () => {
+    for (const segment of ['..', '.', 'a/b', 'a\\b', '/', '', 'a b']) {
+      expect(isSafeSegment(segment)).toBe(false)
+    }
   })
 
   it('rejects a sibling directory with the workspace prefix', () => {
