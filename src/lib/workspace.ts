@@ -17,15 +17,7 @@ export function validateWorkspace(): string {
   const workspacePath = process.env[ENV_VAR]
 
   if (!workspacePath) {
-    const fallback = path.resolve('/tmp/workspace')
-    const defaultPath = [
-      path.resolve(process.cwd(), 'content', 'research'),
-      fallback,
-    ].find((candidate) => fs.existsSync(candidate)) ?? fallback
-
-    console.warn(`${ENV_VAR} not set, using bundled content at ${defaultPath}`)
-    if (!fs.existsSync(defaultPath)) fs.mkdirSync(defaultPath, { recursive: true })
-    return defaultPath
+    throw new Error(`Missing required environment variable: ${ENV_VAR}`)
   }
 
   // Resolve to absolute path

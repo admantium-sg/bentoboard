@@ -32,16 +32,10 @@ describe('workspace path', () => {
     expect(getWorkspacePath()).toBe(override)
   })
 
-  it('uses bundled research content when the env var is unset', () => {
+  it('refuses a shared fallback when the env var is unset', () => {
     const source = path.join(root, 'content', 'research')
     fs.mkdirSync(source, { recursive: true })
 
-    expect(getWorkspacePath()).toBe(source)
-  })
-
-  it('falls back to /tmp/workspace when no content source exists', () => {
-    fs.mkdirSync('/tmp/workspace', { recursive: true })
-
-    expect(getWorkspacePath()).toBe('/tmp/workspace')
+    expect(() => getWorkspacePath()).toThrow(/BENTOBOARD_WORKSPACE_FOLDER/)
   })
 })
