@@ -1,21 +1,22 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
-import { getWorkspacePath } from '@/lib/workspace'
-const getStatusDir = () => `${getWorkspacePath()}/status`
+import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
 /**
  * Get agent status
  * GET /api/status
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const workspaceRoot = await workspaceForRequest(request)
+    const getStatusDir = () => `${workspaceRoot}/status`
     if (!fs.existsSync(getStatusDir())) {
       return NextResponse.json({
         statuses: [],
-        workspace: getWorkspacePath(),
+        workspace: workspaceRoot,
         message: 'Status directory not found',
       })
     }
@@ -61,9 +62,12 @@ export async function GET() {
 
     return NextResponse.json({
       statuses,
-      workspace: getWorkspacePath(),
+      workspace: workspaceRoot,
     })
   } catch (error) {
+    if (error instanceof HttpError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error('Error in /api/status:', error)
     return NextResponse.json(
       { error: 'Internal server error' },

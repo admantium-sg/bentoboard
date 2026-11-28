@@ -3,9 +3,9 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
-import { getWorkspacePath } from '@/lib/workspace'
 import { readJsonObject } from '@/lib/security'
 import { realInside, unsafePathStatus } from '@/lib/path-guard'
+import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
 /** Extensions treated as text (non-binary) — same allowlist as docs/list */
 const TEXT_EXTENSIONS = new Set(['.md', '.txt'])
@@ -1041,7 +1041,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'price must be a string' }, { status: 400 })
     }
 
-    const workspaceRoot = getWorkspacePath()
+    const workspaceRoot = await workspaceForRequest(request)
     const fullPath = realInside(workspaceRoot, relativePath)
 
     if (!fs.existsSync(fullPath)) {
@@ -1079,6 +1079,9 @@ export async function POST(request: NextRequest) {
       },
     })
   } catch (error) {
+    if (error instanceof HttpError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     console.error('Error in /api/fs/export/tabloid:', error)

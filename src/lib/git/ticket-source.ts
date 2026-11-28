@@ -68,3 +68,45 @@ export async function ticketDirectoryExists(workspaceRoot: string, relativeDir: 
     return false
   }
 }
+
+/** List the immediate subdirectory names of a workspace-relative directory. */
+export async function subdirectoryNames(
+  workspaceRoot: string,
+  relativeDir: string
+): Promise<string[]> {
+  if (loadConfig().kind === 'local') {
+    const dir = path.join(workspaceRoot, relativeDir)
+    if (!fs.existsSync(dir)) return []
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && !entry.isSymbolicLink())
+      .map((entry) => entry.name)
+  }
+
+  const repo = gitRepo(workspaceRoot)
+  try {
+    const output = await runGit(repo, ['ls-tree', `HEAD:${relativeDir}`])
+    return output
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => line.slice(line.indexOf('\t') + 1))
+      .filter((name) => !name.includes('/'))
+  } catch {
+    return []
+  }
+}
+
+/** Count ticket files per phase folder under a workspace-relative directory. */
+export async function phaseTicketCounts(
+  workspaceRoot: string,
+  relativeDir: string
+): Promise<Record<string, number>> {
+  const files = await ticketFiles(workspaceRoot, relativeDir)
+  const counts: Record<string, number> = {}
+  for (const file of files) {
+    const phase = file.relativePath.split('/')[0]
+    if (phase === undefined || phase === '') continue
+    counts[phase] = (counts[phase] ?? 0) + 1
+  }
+  return counts
+}

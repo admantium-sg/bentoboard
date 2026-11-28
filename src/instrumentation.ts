@@ -25,6 +25,8 @@ async function syncAll(stateDir: string, store: AuthStore): Promise<void> {
 }
 
 export async function register() {
+  // loadConfig throws on a missing required variable, so a misconfigured local
+  // deployment fails here at boot instead of serving errors per request.
   const config = loadConfig()
   if (config.kind !== 'gitlab') return
   if (Reflect.get(globalThis, PUSH_LOOP_FLAG) === true) return

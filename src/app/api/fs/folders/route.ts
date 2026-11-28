@@ -3,9 +3,7 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
-import { getWorkspacePath } from '@/lib/workspace'
-
-const getWorkspace = () => getWorkspacePath()
+import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
 /**
  * List all folders in the workspace (excluding specified ones)
@@ -13,18 +11,19 @@ const getWorkspace = () => getWorkspacePath()
  */
 export async function GET(request: NextRequest) {
   try {
+    const workspaceRoot = await workspaceForRequest(request)
     const { searchParams } = new URL(request.url)
     const exclude = searchParams.get('exclude')?.split(',') || ['kanban']
 
-    if (!fs.existsSync(getWorkspace())) {
+    if (!fs.existsSync(workspaceRoot)) {
       return NextResponse.json({
         folders: [],
-        workspace: getWorkspace(),
+        workspace: workspaceRoot,
         message: 'Workspace not found',
       })
     }
 
-    const entries = fs.readdirSync(getWorkspace(), { withFileTypes: true })
+    const entries = fs.readdirSync(workspaceRoot, { withFileTypes: true })
     const folders = entries
       .filter((entry) => {
         if (!entry.isDirectory()) return false
@@ -34,7 +33,7 @@ export async function GET(request: NextRequest) {
         return true
       })
       .map((entry) => {
-        const folderPath = path.join(getWorkspace(), entry.name)
+        const folderPath = path.join(workspaceRoot, entry.name)
         const stats = fs.statSync(folderPath)
         return {
           name: entry.name,
@@ -50,10 +49,13 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       folders,
-      workspace: getWorkspace(),
+      workspace: workspaceRoot,
       count: folders.length,
     })
   } catch (error) {
+    if (error instanceof HttpError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error('Error in /api/fs/folders:', error)
     return NextResponse.json(
       { error: 'Internal server error' },
