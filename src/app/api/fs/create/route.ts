@@ -13,16 +13,16 @@ import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 /**
  * Create a new file without overwriting an existing one.
  * POST /api/fs/create
- * Body: { path, content?, extension? }
+ * Body: { path, content? }
  */
 export async function POST(request: NextRequest) {
   try {
     const body = await readJsonObject(request)
     if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
 
-    const { path: filePath, content = '', extension = '.md' } = body
-    if (typeof filePath !== 'string' || typeof content !== 'string' || typeof extension !== 'string') {
-      return NextResponse.json({ error: 'path, content and extension must be strings' }, { status: 400 })
+    const { path: filePath, content = '' } = body
+    if (typeof filePath !== 'string' || typeof content !== 'string') {
+      return NextResponse.json({ error: 'path and content must be strings' }, { status: 400 })
     }
 
     const workspaceRoot = await workspaceForRequest(request)
