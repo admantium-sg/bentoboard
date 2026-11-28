@@ -57,6 +57,10 @@ export function realInside(root: string, relative: string): string {
   return assertInside(realRoot, realTarget, 'symlink-escape')
 }
 
+export function gitPathFor(root: string, fullPath: string): string {
+  return path.relative(fs.realpathSync(root), fullPath).split(path.sep).join('/')
+}
+
 export function sha256(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex')
 }

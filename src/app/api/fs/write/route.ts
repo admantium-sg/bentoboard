@@ -4,10 +4,10 @@ import fs from 'fs'
 import path from 'path'
 
 import { loadConfig } from '@/lib/git/config'
-import { enqueueCommit } from '@/lib/git/queue'
-import { runGit, type GitRepo } from '@/lib/git/repo'
+import { runSerialized } from '@/lib/git/queue'
+import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject, sha256 } from '@/lib/security'
-import { realInside, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
+import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
@@ -18,13 +18,6 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
  * Body: { path, content, expectedHash }
  */
 export async function POST(request: NextRequest) {
-  let repo: GitRepo | null = null
-  let gitPath = ''
-  let fullPath: string | undefined
-  let tempPath: string | undefined
-  let existed = false
-  let mutating = false
-
   try {
     const body = await readJsonObject(request)
     if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
@@ -43,49 +36,61 @@ export async function POST(request: NextRequest) {
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    repo = loadConfig().kind === 'gitlab' ? { dir: workspaceRoot, env: process.env } : null
-    fullPath = realInside(workspaceRoot, relativePath)
-    gitPath = path.relative(path.resolve(workspaceRoot), fullPath).split(path.sep).join('/')
-    if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
-    const currentContent = fs.existsSync(fullPath) ? fs.readFileSync(fullPath, 'utf-8') : ''
-    const currentHash = sha256(currentContent)
-    if (currentHash !== expected) {
-      return NextResponse.json({
-        error: 'Conflict detected',
-        message: 'File has been modified since you started editing',
-        currentHash,
-      }, { status: 409 })
-    }
+    const repo: GitRepo | null = loadConfig().kind === 'gitlab'
+      ? { dir: workspaceRoot, env: process.env }
+      : null
+    const fullPath = realInside(workspaceRoot, relativePath)
+    const gitPath = gitPathFor(workspaceRoot, fullPath)
 
-    existed = fs.existsSync(fullPath)
-    const parentDir = path.dirname(fullPath)
-    tempPath = uuidTempPath(parentDir, relativePath)
-    mutating = true
-    fs.writeFileSync(tempPath, content, 'utf-8')
-    const stats = fs.statSync(tempPath)
-    fs.renameSync(tempPath, fullPath)
-    tempPath = undefined
+    return await runSerialized(async () => {
+      let tempPath: string | undefined
+      let existed = false
+      let mutating = false
+      try {
+        if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
+        const currentContent = fs.existsSync(fullPath) ? fs.readFileSync(fullPath, 'utf-8') : ''
+        const currentHash = sha256(currentContent)
+        if (currentHash !== expected) {
+          return NextResponse.json({
+            error: 'Conflict detected',
+            message: 'File has been modified since you started editing',
+            currentHash,
+          }, { status: 409 })
+        }
 
-    if (repo !== null) {
-      const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
-      const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
-      if (changed.length > 0) await enqueueCommit(repo, changed, `fs: write ${relativePath}`)
-    }
+        existed = fs.existsSync(fullPath)
+        const parentDir = path.dirname(fullPath)
+        tempPath = uuidTempPath(parentDir, relativePath)
+        mutating = true
+        fs.writeFileSync(tempPath, content, 'utf-8')
+        const stats = fs.statSync(tempPath)
+        fs.renameSync(tempPath, fullPath)
+        tempPath = undefined
 
-    return NextResponse.json({
-      success: true,
-      path: relativePath,
-      hash: sha256(content),
-      modifiedAt: stats.mtime.toISOString(),
-      size: stats.size,
+        if (repo !== null) {
+          const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
+          const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
+          if (changed.length > 0) await commitPaths(repo, changed, `fs: write ${relativePath}`)
+        }
+
+        return NextResponse.json({
+          success: true,
+          path: relativePath,
+          hash: sha256(content),
+          modifiedAt: stats.mtime.toISOString(),
+          size: stats.size,
+        })
+      } catch (error) {
+        if (tempPath !== undefined) fs.rmSync(tempPath, { force: true })
+        if (mutating && repo !== null) {
+          await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')
+          if (existed) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
+          else fs.rmSync(fullPath, { force: true })
+        }
+        throw error
+      }
     })
   } catch (error) {
-    if (tempPath !== undefined) fs.rmSync(tempPath, { force: true })
-    if (mutating && repo !== null && fullPath !== undefined) {
-      await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')
-      if (existed) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
-      else fs.rmSync(fullPath, { force: true })
-    }
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {

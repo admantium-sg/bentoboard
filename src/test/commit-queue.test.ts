@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import fs from 'fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -18,10 +18,18 @@ import {
   runGit,
   type GitRepo,
 } from '../lib/git/repo'
+import * as repoModule from '../lib/git/repo'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 import { sha256 } from '../lib/security'
 
 const execFileAsync = promisify(execFile)
+
+function deferred<T = void>() {
+  let resolve: (value: T) => void = () => {}
+  const promise = new Promise<T>((done) => { resolve = done })
+  return { promise, resolve }
+}
+
 const TOKEN = 'glpat-task8-secret-token-654'
 const SEED_NOTE = '# Seed\n'
 
@@ -85,6 +93,12 @@ function bodyRequest(url: string, method: 'POST' | 'DELETE', body: unknown): Nex
 
 function docsRequest(docPath: string, body: unknown): NextRequest {
   return bodyRequest(`/api/docs/${docPath}`, 'POST', body)
+}
+
+function getRequest(url: string): NextRequest {
+  return new NextRequest(`http://localhost${url}`, {
+    headers: { cookie: 'bb_session=token' },
+  })
 }
 
 beforeAll(async () => {
@@ -239,6 +253,136 @@ describe('mutating routes in GitLab mode', () => {
     expect(await pathsIn('HEAD', repo)).toEqual(['note.md'])
     expect(await pathsIn('HEAD^', repo)).toEqual(['inbox/folder/.gitkeep'])
     expect(await pathsIn('HEAD^^', repo)).toEqual(['drafts/new.md'])
+  })
+
+  it('does not let a second write erase the first write to the same path', async () => {
+    const { repo, repoDir } = await cloneFixture('route-write-race')
+    activeRepoDir = repoDir
+    await materialize(repo)
+
+    const firstWritten = deferred()
+    let checkouts = 0
+    let statusSeen = false
+    const realRunGit = repoModule.runGit
+    const gitSpy = vi.spyOn(repoModule, 'runGit').mockImplementation((gitRepo, args) => {
+      if (args[0] === 'checkout' && args[3] === 'note.md') {
+        checkouts += 1
+        if (checkouts === 2) return firstWritten.promise.then(() => realRunGit(gitRepo, args))
+      }
+      if (args[0] === 'status' && !statusSeen) {
+        statusSeen = true
+        firstWritten.resolve()
+      }
+      return realRunGit(gitRepo, args)
+    })
+
+    let first: Response
+    let second: Response
+    try {
+      [first, second] = await Promise.all([
+        writeRoute.POST(bodyRequest('/api/fs/write', 'POST', {
+          path: 'note.md',
+          content: 'first\n',
+          expectedHash: sha256(SEED_NOTE),
+        })),
+        writeRoute.POST(bodyRequest('/api/fs/write', 'POST', {
+          path: 'note.md',
+          content: 'second\n',
+          expectedHash: sha256(SEED_NOTE),
+        })),
+      ])
+    } finally {
+      gitSpy.mockRestore()
+    }
+
+    expect(first.status).toBe(200)
+    expect(second.status).toBe(409)
+    expect(await readFile(path.join(repoDir, 'note.md'), 'utf8')).toBe('first\n')
+    expect((await runGit(repo, ['rev-list', '--count', 'HEAD'])).trim()).toBe('2')
+    expect(await pathsIn('HEAD', repo)).toEqual(['note.md'])
+    expect(await runGit(repo, ['show', 'HEAD:note.md'])).toBe('first\n')
+  })
+
+  it('keeps the winner when a create loses an EEXIST race', async () => {
+    const { repo, repoDir } = await cloneFixture('route-create-race')
+    activeRepoDir = repoDir
+    await materialize(repo)
+
+    const winner = await createRoute.POST(bodyRequest('/api/fs/create', 'POST', {
+      path: 'race.md',
+      content: '# Winner\n',
+    }))
+    expect(winner.status).toBe(200)
+
+    const target = path.join(repoDir, 'race.md')
+    const realExists = fs.existsSync
+    const existsSpy = vi.spyOn(fs, 'existsSync').mockImplementation((candidate) => (
+      candidate === target ? false : realExists(candidate)
+    ))
+    const writeSpy = vi.spyOn(fs, 'writeFileSync').mockImplementationOnce(() => {
+      throw new Error('EEXIST')
+    })
+
+    try {
+      const loser = await createRoute.POST(bodyRequest('/api/fs/create', 'POST', {
+        path: 'race.md',
+        content: '# Loser\n',
+      }))
+      expect(loser.status).toBe(500)
+    } finally {
+      existsSpy.mockRestore()
+      writeSpy.mockRestore()
+    }
+
+    expect(await readFile(target, 'utf8')).toBe('# Winner\n')
+    expect(await runGit(repo, ['show', 'HEAD:race.md'])).toBe('# Winner\n')
+    expect((await runGit(repo, ['rev-list', '--count', 'HEAD'])).trim()).toBe('2')
+  })
+
+  it('commits through a workspace reached by a symlinked parent', async () => {
+    const { repo, repoDir } = await cloneFixture('route-symlink')
+    const linkedParent = path.join(root, 'linked')
+    await symlink(root, linkedParent, 'dir')
+    const linkedRepoDir = path.join(linkedParent, path.basename(repoDir))
+    activeRepoDir = linkedRepoDir
+    await runGit({ ...repo, dir: linkedRepoDir }, ['checkout', 'HEAD', '--', '.'])
+
+    const response = await writeRoute.POST(bodyRequest('/api/fs/write', 'POST', {
+      path: 'note.md',
+      content: '# Linked\n',
+      expectedHash: sha256(SEED_NOTE),
+    }))
+
+    expect(response.status).toBe(200)
+    expect(await readFile(path.join(repoDir, 'note.md'), 'utf8')).toBe('# Linked\n')
+    expect(await pathsIn('HEAD', repo)).toEqual(['note.md'])
+    expect(await runGit(repo, ['show', 'HEAD:note.md'])).toBe('# Linked\n')
+  })
+
+  it('reads docs without resetting the working tree', async () => {
+    const { repo, repoDir } = await cloneFixture('route-get')
+    activeRepoDir = repoDir
+    await materialize(repo)
+
+    await writeFile(path.join(repoDir, 'note.md'), '# Local edit\n')
+    const edited = await docsRoute.GET(getRequest('/api/docs/note.md'), {
+      params: Promise.resolve({ path: ['note.md'] }),
+    })
+    const editedBody = await edited.json()
+
+    expect(edited.status).toBe(200)
+    expect(editedBody.content).toBe('# Local edit\n')
+    expect(await readFile(path.join(repoDir, 'note.md'), 'utf8')).toBe('# Local edit\n')
+
+    fs.rmSync(path.join(repoDir, 'note.md'))
+    const committed = await docsRoute.GET(getRequest('/api/docs/note.md'), {
+      params: Promise.resolve({ path: ['note.md'] }),
+    })
+    const committedBody = await committed.json()
+
+    expect(committed.status).toBe(200)
+    expect(committedBody.content).toBe(SEED_NOTE)
+    expect(fs.existsSync(path.join(repoDir, 'note.md'))).toBe(false)
   })
 
   it('restores only the touched path when a write fails after changing it', async () => {
