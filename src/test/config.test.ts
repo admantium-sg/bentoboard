@@ -103,6 +103,12 @@ describe('loadConfig', () => {
     })
   })
 
+  it('uses the default push interval when the value is blank', () => {
+    expect(loadConfig({ ...gitLabEnv(), BENTOBOARD_PUSH_INTERVAL_MS: '' })).toMatchObject({
+      pushIntervalMs: 300000,
+    })
+  })
+
   it('rejects a non-positive push interval', () => {
     expect(() => loadConfig({ ...gitLabEnv(), BENTOBOARD_PUSH_INTERVAL_MS: '0' })).toThrow(
       'BENTOBOARD_PUSH_INTERVAL_MS'

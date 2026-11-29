@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { authStore, SESSION_COOKIE } from '@/lib/auth/github'
 import { listGitLabProjects } from '@/lib/auth/gitlab'
 import { loadConfig } from '@/lib/git/config'
-import { getConnectStatus, startConnect } from '@/lib/git/connect'
+import { getConnectStatus, isConnecting, startConnect } from '@/lib/git/connect'
 
 function unauthorized() {
   return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -38,6 +38,9 @@ export async function POST(request: NextRequest) {
   if (connection === null) {
     return NextResponse.json({ error: 'GitLab authorization required' }, { status: 409 })
   }
+  if (isConnecting(user.login)) {
+    return NextResponse.json({ error: 'A connect job is already running' }, { status: 409 })
+  }
 
   try {
     const projects = await listGitLabProjects({
@@ -57,7 +60,7 @@ export async function POST(request: NextRequest) {
       token: connection.gitlabToken,
       stateDir: config.stateDir,
       gitlabUrl: config.gitlabUrl,
-    })
+    }, store)
   } catch {
     return NextResponse.json({ error: 'Could not list GitLab projects' }, { status: 502 })
   }

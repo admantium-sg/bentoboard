@@ -35,6 +35,11 @@ type ConnectInput = {
 
 const FOLDERS = ['kanban', 'research', 'inbox', 'drafts'] as const
 const statuses = new Map<string, ConnectStatus>()
+const activeLogins = new Set<string>()
+
+export function isConnecting(login: string): boolean {
+  return activeLogins.has(login)
+}
 
 export function getConnectStatus(login: string): ConnectStatus {
   return statuses.get(login) ?? { stage: 'failed', error: 'No connect job started' }
@@ -86,7 +91,14 @@ async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: str
   }
 }
 
-export async function startConnect(input: ConnectInput): Promise<ConnectStatus> {
+export async function startConnect(
+  input: ConnectInput,
+  store: AuthStore = new AuthStore(input.stateDir)
+): Promise<ConnectStatus> {
+  if (activeLogins.has(input.login)) {
+    return { stage: 'failed', error: 'A connect job is already running' }
+  }
+  activeLogins.add(input.login)
   process.env.BENTOBOARD_STATE_DIR = input.stateDir
 
   const repoPath = path.join(input.stateDir, 'users', input.login, 'repo')
@@ -127,7 +139,7 @@ export async function startConnect(input: ConnectInput): Promise<ConnectStatus> 
 
     record('publishing')
     await pushBranch(repo, input.defaultBranch)
-    await new AuthStore(input.stateDir).saveConnection(input.login, {
+    await store.saveConnectionDetails(input.login, {
       gitlabProjectId: input.projectId,
       projectPath: input.projectPath,
       defaultBranch: input.defaultBranch,
@@ -139,5 +151,7 @@ export async function startConnect(input: ConnectInput): Promise<ConnectStatus> 
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return record('failed', `${stage}: ${message}`)
+  } finally {
+    activeLogins.delete(input.login)
   }
 }

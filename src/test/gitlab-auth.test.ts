@@ -10,9 +10,10 @@ vi.mock('server-only', () => ({}))
 vi.mock('../lib/git/connect', () => ({
   startConnect: vi.fn(async () => ({ stage: 'cloning' })),
   getConnectStatus: vi.fn(() => ({ stage: 'cloning' })),
+  isConnecting: vi.fn(() => false),
 }))
 
-import { startConnect, getConnectStatus } from '../lib/git/connect'
+import { startConnect, getConnectStatus, isConnecting } from '../lib/git/connect'
 import { authStore } from '../lib/auth/github'
 import { fetchGitLabToken, gitlabAuthorizeUrl, listGitLabProjects } from '../lib/auth/gitlab'
 import { AuthStore, type ConnectionRecord, type UserProfile } from '../lib/auth/session-store'
@@ -162,6 +163,7 @@ beforeEach(() => {
   vi.restoreAllMocks()
   vi.mocked(startConnect).mockClear()
   vi.mocked(getConnectStatus).mockClear()
+  vi.mocked(isConnecting).mockClear()
   process.env.BENTOBOARD_MODE = 'gitlab'
 })
 
@@ -328,6 +330,18 @@ describe('GitLab authorization routes', () => {
     await expect(store.getConnection(expectedProfile.login)).resolves.toBeNull()
   })
 
+  it('clears the state cookie when the OAuth state does not match', async () => {
+    const state = await store.createState()
+    const session = await signedIn()
+
+    const response = await gitlabCallbackRoute.GET(request(
+      `/api/auth/gitlab/callback?code=code-1&state=other`,
+      `bb_oauth_state=${state}; bb_session=${session}`
+    ))
+
+    expect(response.cookies.get('bb_oauth_state')?.maxAge).toBe(0)
+  })
+
   it('clears the state cookie when the GitLab token exchange fails', async () => {
     const fetchImpl = vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
       expect(String(input)).toBe(`${GITLAB_URL}/oauth/token`)
@@ -458,7 +472,7 @@ describe('GitLab project routes', () => {
 
     expect(accepted.status).toBe(202)
     expect(body).toEqual({ stage: 'cloning' })
-    expect(vi.mocked(startConnect)).toHaveBeenCalledWith({
+    expect(vi.mocked(startConnect).mock.calls[0][0]).toEqual({
       login: 'alice',
       projectId: 42,
       projectPath: 'alice/site',
@@ -467,6 +481,21 @@ describe('GitLab project routes', () => {
       stateDir,
       gitlabUrl: GITLAB_URL,
     })
+    expect(vi.mocked(startConnect).mock.calls[0][1]).toBeInstanceOf(AuthStore)
+  })
+
+  it('refuses a second connect while one is running', async () => {
+    vi.mocked(isConnecting).mockReturnValueOnce(true)
+    const session = await signedIn()
+    await store.saveConnection(expectedProfile.login, pendingConnection('gitlab_token_1'))
+
+    const response = await connectRoute.POST(request('/api/gitlab/connect', `bb_session=${session}`, {
+      method: 'POST',
+      body: JSON.stringify({ projectId: 42 }),
+    }))
+
+    expect(response.status).toBe(409)
+    expect(vi.mocked(startConnect)).not.toHaveBeenCalled()
   })
 
   it('does not report a connection until a project is picked', async () => {

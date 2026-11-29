@@ -8,8 +8,8 @@ import {
 } from 'node:crypto'
 import {
   chmod,
+  link,
   mkdir,
-  open,
   readFile,
   rename,
   unlink,
@@ -183,28 +183,34 @@ async function loadKey(stateDir: string): Promise<Buffer> {
 
   try {
     const key = await readFile(keyPath)
-    if (key.length !== KEY_BYTES) throw new Error('Invalid auth store key')
-    await chmod(keyPath, FILE_MODE)
-    return key
+    if (key.length === KEY_BYTES) {
+      await chmod(keyPath, FILE_MODE)
+      return key
+    }
+    if (key.length !== 0) throw new Error('Invalid auth store key')
+    // An empty key holds no encrypted data, so an interrupted first write can be retried.
+    await unlink(keyPath)
   } catch (error) {
     if (errorCode(error) !== 'ENOENT') throw error
   }
 
   const key = randomBytes(KEY_BYTES)
+  const tempPath = path.join(stateDir, `.secret.${randomBytes(8).toString('hex')}.tmp`)
   try {
-    const handle = await open(keyPath, 'wx', FILE_MODE)
+    await writeFile(tempPath, key, { mode: FILE_MODE })
     try {
-      await handle.writeFile(key)
-    } finally {
-      await handle.close()
+      await link(tempPath, keyPath)
+    } catch (error) {
+      if (errorCode(error) !== 'EEXIST') throw error
+      await unlink(tempPath).catch(() => {})
+      const existing = await readFile(keyPath)
+      if (existing.length !== KEY_BYTES) throw new Error('Invalid auth store key')
+      await chmod(keyPath, FILE_MODE)
+      return existing
     }
     return key
-  } catch (error) {
-    if (errorCode(error) !== 'EEXIST') throw error
-    const existing = await readFile(keyPath)
-    if (existing.length !== KEY_BYTES) throw new Error('Invalid auth store key')
-    await chmod(keyPath, FILE_MODE)
-    return existing
+  } finally {
+    await unlink(tempPath).catch(() => {})
   }
 }
 
@@ -333,6 +339,35 @@ export class AuthStore {
       const auth = await this.readAuth()
       const { gitlabToken, ...details } = connection
       auth.connections[login] = { ...details, token: encryptToken(gitlabToken, key) }
+      await this.writeAuth(auth)
+    })
+  }
+
+  setGitLabToken(login: string, token: string): Promise<void> {
+    return this.serialize(async () => {
+      const key = await this.keyPromise
+      const auth = await this.readAuth()
+      const existing = auth.connections[login]
+      auth.connections[login] = {
+        gitlabProjectId: existing?.gitlabProjectId ?? 0,
+        projectPath: existing?.projectPath ?? '',
+        defaultBranch: existing?.defaultBranch ?? '',
+        repoPath: existing?.repoPath ?? '',
+        token: encryptToken(token, key),
+      }
+      await this.writeAuth(auth)
+    })
+  }
+
+  saveConnectionDetails(login: string, connection: ConnectionRecord): Promise<void> {
+    return this.serialize(async () => {
+      const key = await this.keyPromise
+      const auth = await this.readAuth()
+      const { gitlabToken, ...details } = connection
+      auth.connections[login] = {
+        ...details,
+        token: auth.connections[login]?.token ?? encryptToken(gitlabToken, key),
+      }
       await this.writeAuth(auth)
     })
   }

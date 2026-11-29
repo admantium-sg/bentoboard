@@ -5,6 +5,13 @@ import { loadConfig } from './lib/git/config'
 const STATIC_ASSET = /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|mjs|map|woff2?|ttf)$/i
 const GITLAB_PUBLIC_PATHS = new Set(['/', '/api/me', '/api/logout'])
 
+function crossSiteWrite(request: NextRequest, allowedOrigin: string): boolean {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase())) return false
+  if (request.headers.get('sec-fetch-site') === 'cross-site') return true
+  const origin = request.headers.get('origin')
+  return origin !== null && origin !== allowedOrigin
+}
+
 function equalSecret(a: string, b: string): boolean {
   if (a.length !== b.length) return false
   let difference = 0
@@ -18,9 +25,7 @@ export function proxy(request: NextRequest) {
 
   if (process.env.BENTOBOARD_MODE === 'gitlab') {
     const config = loadConfig()
-    const method = request.method.toUpperCase()
-    if (config.kind === 'gitlab' && !['GET', 'HEAD', 'OPTIONS'].includes(method)
-      && request.headers.get('origin') !== config.appOrigin) {
+    if (config.kind === 'gitlab' && crossSiteWrite(request, config.appOrigin)) {
       return new NextResponse('Invalid origin', { status: 403 })
     }
     if (GITLAB_PUBLIC_PATHS.has(pathname) || pathname.startsWith('/api/auth/github')) {
@@ -28,6 +33,10 @@ export function proxy(request: NextRequest) {
     }
     if (request.cookies.has('bb_session')) return NextResponse.next()
     return NextResponse.redirect(new URL('/', request.url), { status: 302 })
+  }
+
+  if (crossSiteWrite(request, request.nextUrl.origin)) {
+    return new NextResponse('Invalid origin', { status: 403 })
   }
 
   const user = process.env.BENTOBOARD_AUTH_USER

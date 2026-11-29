@@ -292,6 +292,12 @@ describe('session routes', () => {
     expect(body).toMatchObject({ user: expectedProfile, connected: false })
   })
 
+  it('clears the OAuth state cookie on logout', async () => {
+    const response = await logoutRoute.POST(gitlabRequest('/api/logout'))
+
+    expect(response.cookies.get('bb_oauth_state')?.maxAge).toBe(0)
+  })
+
   it('deletes the session and clears the cookie on logout', async () => {
     await store.upsertUser(expectedProfile)
     const token = await store.createSession(expectedProfile.login)
@@ -339,6 +345,28 @@ describe('route guard', () => {
     expect(proxy(write).status).toBe(403)
   })
 
+  it('refuses a cross-site state-changing request even with a matching origin', () => {
+    const crossSite = new NextRequest('http://localhost/api/logout', {
+      method: 'POST',
+      headers: {
+        cookie: 'bb_session=token',
+        origin: 'https://bentoboard.example',
+        'sec-fetch-site': 'cross-site',
+      },
+    })
+
+    expect(proxy(crossSite).status).toBe(403)
+  })
+
+  it('admits a state-changing request without origin headers from a CLI client', () => {
+    const cli = new NextRequest('http://localhost/api/logout', {
+      method: 'POST',
+      headers: { cookie: 'bb_session=token' },
+    })
+
+    expect(proxy(cli).status).toBe(200)
+  })
+
   it('admits a state-changing request from the configured origin in gitlab mode', () => {
     const sameOrigin = new NextRequest('http://localhost/api/logout', {
       method: 'POST',
@@ -346,6 +374,25 @@ describe('route guard', () => {
     })
 
     expect(proxy(sameOrigin).status).toBe(200)
+  })
+
+  it('refuses a cross-site write in local mode', () => {
+    vi.stubEnv('BENTOBOARD_MODE', 'local')
+    vi.stubEnv('BENTOBOARD_WORKSPACE_FOLDER', '/tmp')
+    vi.stubEnv('BENTOBOARD_AUTH_USER', 'user')
+    vi.stubEnv('BENTOBOARD_AUTH_PASSWORD', 'pass')
+    const authorization = `Basic ${Buffer.from('user:pass').toString('base64')}`
+    const crossSite = new NextRequest('http://localhost:3333/api/fs/write', {
+      method: 'POST',
+      headers: { authorization, 'sec-fetch-site': 'cross-site' },
+    })
+    const cli = new NextRequest('http://localhost:3333/api/fs/write', {
+      method: 'POST',
+      headers: { authorization },
+    })
+
+    expect(proxy(crossSite).status).toBe(403)
+    expect(proxy(cli).status).toBe(200)
   })
 
   it('keeps safe requests from other origins on the state check', () => {

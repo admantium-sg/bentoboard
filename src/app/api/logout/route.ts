@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
-import { authCookie, authStore, SESSION_COOKIE } from '@/lib/auth/github'
+import { authCookie, authStore, SESSION_COOKIE, STATE_COOKIE } from '@/lib/auth/github'
 import { loadConfig } from '@/lib/git/config'
 
 export async function POST(request: NextRequest) {
@@ -14,5 +14,6 @@ export async function POST(request: NextRequest) {
 
   const response = NextResponse.redirect(new URL('/', request.url), { status: 302 })
   response.cookies.set(SESSION_COOKIE, '', authCookie(0))
+  response.cookies.set(STATE_COOKIE, '', authCookie(0))
   return response
 }

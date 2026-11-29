@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get('code')
   const cookieState = request.cookies.get(STATE_COOKIE)?.value
   if (state === null || code === null || cookieState === undefined || state !== cookieState) {
-    return authError(request)
+    return authError(request, true)
   }
 
   const store = authStore(config)
@@ -40,14 +40,7 @@ export async function GET(request: NextRequest) {
       redirectUri: new URL('/api/auth/gitlab/callback', config.appOrigin).toString(),
       baseUrl: config.gitlabUrl,
     })
-    const existing = await store.getConnection(user.login)
-    await store.saveConnection(user.login, {
-      gitlabProjectId: existing?.gitlabProjectId ?? 0,
-      projectPath: existing?.projectPath ?? '',
-      defaultBranch: existing?.defaultBranch ?? '',
-      repoPath: existing?.repoPath ?? '',
-      gitlabToken: token,
-    })
+    await store.setGitLabToken(user.login, token)
     const response = NextResponse.redirect(new URL('/connect', request.url), { status: 302 })
     response.cookies.set(STATE_COOKIE, '', authCookie(0))
     return response

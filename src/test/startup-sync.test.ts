@@ -64,4 +64,21 @@ describe('startup reconciliation', () => {
     expect(mocks.syncConnection).toHaveBeenCalledTimes(1)
     expect(mocks.syncConnection).toHaveBeenCalledWith(connection)
   })
+
+  it('arms the push timer while the boot sync is still running', async () => {
+    let releaseBootSync = () => {}
+    mocks.syncConnection.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseBootSync = () => resolve({ lastResult: 'ok' })
+    }))
+
+    const registering = register()
+    try {
+      await vi.waitFor(() => expect(mocks.syncConnection).toHaveBeenCalledTimes(1))
+      vi.advanceTimersByTime(300000)
+      await vi.waitFor(() => expect(mocks.syncConnection).toHaveBeenCalledTimes(2))
+    } finally {
+      releaseBootSync()
+      await registering
+    }
+  })
 })

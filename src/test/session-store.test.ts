@@ -131,6 +131,49 @@ describe('AuthStore', () => {
     expect((await stat(keyPath)).mode & 0o777).toBe(0o600)
   })
 
+  it('recovers from an empty key left by an interrupted first write', async () => {
+    await writeFile(join(stateDir, 'secret.key'), '')
+    const fresh = new AuthStore(stateDir, () => now)
+
+    await fresh.saveConnection(alice.login, connection)
+
+    expect((await readFile(join(stateDir, 'secret.key'))).length).toBe(32)
+    await expect(fresh.getConnection(alice.login)).resolves.toEqual(connection)
+  })
+
+  it('keeps a refreshed GitLab token when connection details are saved', async () => {
+    await store.saveConnection(alice.login, connection)
+
+    await Promise.all([
+      store.setGitLabToken(alice.login, 'glpat-refreshed'),
+      store.saveConnectionDetails(alice.login, {
+        ...connection,
+        projectPath: 'team/renamed',
+        gitlabToken: connection.gitlabToken,
+      }),
+    ])
+
+    await expect(store.getConnection(alice.login)).resolves.toMatchObject({
+      projectPath: 'team/renamed',
+      gitlabToken: 'glpat-refreshed',
+    })
+  })
+
+  it('never exposes a partially written secret key to a second store', async () => {
+    const freshDir = await mkdtemp(join(tmpdir(), 'bentoboard-key-'))
+    const first = new AuthStore(freshDir, () => now)
+    const second = new AuthStore(freshDir, () => now)
+
+    try {
+      await expect(Promise.all([
+        first.saveConnection(alice.login, connection),
+        second.saveConnection(alice.login, connection),
+      ])).resolves.toEqual([undefined, undefined])
+    } finally {
+      await rm(freshDir, { recursive: true, force: true })
+    }
+  })
+
   it('round-trips an encrypted connection', async () => {
     await store.upsertUser(alice)
     await store.saveConnection(alice.login, connection)
