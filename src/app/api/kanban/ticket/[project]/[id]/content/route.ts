@@ -95,12 +95,12 @@ export async function POST(
     const repo: GitRepo | null = loadConfig().kind === 'github'
       ? { dir: workspaceRoot, env: process.env }
       : null
-    const found = await findTicketContent(workspaceRoot, project, id)
-    if (found === null) return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
-
-    const gitPath = gitPathFor(workspaceRoot, found.filePath)
-
+    let gitPath = ''
     return await runSerialized(workspaceRoot, async () => {
+      const found = await findTicketContent(workspaceRoot, project, id)
+      if (found === null) return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
+      gitPath = gitPathFor(workspaceRoot, found.filePath)
+
       let mutating = false
       try {
         const currentContent = found.content

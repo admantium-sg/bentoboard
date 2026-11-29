@@ -46,6 +46,7 @@ let createRoute: typeof import('../app/api/fs/create/route')
 let mkdirRoute: typeof import('../app/api/fs/mkdir/route')
 let deleteRoute: typeof import('../app/api/fs/delete/route')
 let docsRoute: typeof import('../app/api/docs/[...path]/route')
+let contentRoute: typeof import('../app/api/kanban/ticket/[project]/[id]/content/route')
 
 async function git(args: string[], cwd: string): Promise<string> {
   const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
@@ -116,6 +117,7 @@ beforeAll(async () => {
   mkdirRoute = await import('../app/api/fs/mkdir/route')
   deleteRoute = await import('../app/api/fs/delete/route')
   docsRoute = await import('../app/api/docs/[...path]/route')
+  contentRoute = await import('../app/api/kanban/ticket/[project]/[id]/content/route')
 })
 
 afterAll(async () => {
@@ -319,6 +321,27 @@ describe('mutating routes in GitHub mode', () => {
 
     expect(response.status).toBe(409)
     expect(await readFile(path.join(repoDir, 'note.md'), 'utf8')).toBe('# External draft\n')
+  })
+
+  it('keeps one winner when two ticket saves share a hash', async () => {
+    const { repo, repoDir } = await cloneFixture('route-ticket-race')
+    activeRepoDir = repoDir
+    await materialize(repo)
+
+    const ticketDir = path.join(repoDir, 'kanban', 'demo', 'backlog')
+    await mkdir(ticketDir, { recursive: true })
+    const initial = '# DEMO-001 One\n'
+    await writeFile(path.join(ticketDir, 'DEMO-001-one.md'), initial)
+    const params = { params: Promise.resolve({ project: 'demo', id: 'DEMO-001' }) }
+
+    const [first, second] = await Promise.all(['first\n', 'second\n'].map((content) =>
+      contentRoute.POST(bodyRequest('/api/kanban/ticket/demo/DEMO-001/content', 'POST', {
+        content,
+        expectedHash: sha256(initial),
+      }), params)
+    ))
+
+    expect([first.status, second.status].sort()).toEqual([200, 409])
   })
 
   it('keeps the winner when a create loses an EEXIST race', async () => {

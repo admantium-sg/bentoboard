@@ -114,6 +114,7 @@ export default function WorkspacePage() {
   // Fetch leave tracker entries
   useEffect(() => {
     async function fetchLeaveEntries() {
+      setModifiedFile(null)
       try {
         const res = await fetch('/api/leave-tracker/scan', { method: 'POST' })
         if (!res.ok) return
