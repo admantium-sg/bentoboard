@@ -35,7 +35,7 @@ variable throws at startup, so a misconfigured deployment fails at boot rather t
 request.
 
 Configuration requires `BENTOBOARD_GITHUB_CLIENT_ID`, `BENTOBOARD_GITHUB_CLIENT_SECRET`
-and `BENTOBOARD_APP_ORIGIN`. Optional: `BENTOBOARD_STATE_DIR` (default `$HOME/.bentoboard`, so `HOME` is required when it is unset),
+and `BENTOBOARD_APP_ORIGIN`. Optional: `BENTOBOARD_STATE_DIR` (default `$BENTOBOARD_ROOT_DIR/.bentoboard`, so `BENTOBOARD_ROOT_DIR` is required when it is unset),
 `BENTOBOARD_PUSH_INTERVAL_MS` (default 300000 = 5 minutes), `BENTOBOARD_GIT_AUTHOR_NAME`
 and `BENTOBOARD_GIT_AUTHOR_EMAIL`. GitHub REST calls use `https://api.github.com`; git
 remotes use `https://github.com/<owner>/<repo>.git`.
@@ -353,7 +353,7 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 
 ## 11. Tests and checks
 
-`npm run test:run` runs 29 test files (190 tests). The suites cover:
+`npm run test:run` runs 29 test files (194 tests). The suites cover:
 
 - the path guard (traversal, absolute paths, NUL bytes, symlink escapes, safe segments);
 - configuration loading and startup validation;

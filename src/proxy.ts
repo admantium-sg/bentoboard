@@ -24,7 +24,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.next()
   }
   if (request.cookies.has('bb_session')) return NextResponse.next()
-  return NextResponse.redirect(new URL('/', request.url), { status: 302 })
+  return NextResponse.redirect(new URL('/', config.appOrigin), { status: 302 })
 }
 
 export const config = {

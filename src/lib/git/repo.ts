@@ -30,7 +30,7 @@ export interface TreeEntry {
 export function makeGitEnv(
   token: string,
   username = 'x-access-token',
-  stateDir = process.env.BENTOBOARD_STATE_DIR ?? path.join(process.env.HOME ?? tmpdir(), '.bentoboard')
+  stateDir = process.env.BENTOBOARD_STATE_DIR ?? path.join(process.env.BENTOBOARD_ROOT_DIR ?? tmpdir(), '.bentoboard')
 ): NodeJS.ProcessEnv {
   const askpassPath = path.join(stateDir, 'askpass.sh')
 

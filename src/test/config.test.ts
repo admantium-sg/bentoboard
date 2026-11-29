@@ -7,7 +7,7 @@ function githubEnv(): NodeJS.ProcessEnv {
     BENTOBOARD_GITHUB_CLIENT_ID: 'github-client',
     BENTOBOARD_GITHUB_CLIENT_SECRET: 'github-secret',
     BENTOBOARD_APP_ORIGIN: 'https://bentoboard.example',
-    HOME: '/home/test',
+    BENTOBOARD_ROOT_DIR: '/home/test',
   }
 }
 
@@ -24,6 +24,13 @@ describe('loadConfig', () => {
     delete env.BENTOBOARD_GITHUB_CLIENT_SECRET
 
     expect(() => loadConfig(env)).toThrow('BENTOBOARD_GITHUB_CLIENT_SECRET')
+  })
+
+  it('names BENTOBOARD_ROOT_DIR when the state dir is unset', () => {
+    const env = githubEnv()
+    delete env.BENTOBOARD_ROOT_DIR
+
+    expect(() => loadConfig(env)).toThrow('BENTOBOARD_ROOT_DIR')
   })
 
   it('uses documented defaults for a valid config', () => {

@@ -241,6 +241,22 @@ describe('GitHub callback', () => {
     expect(retry.status).toBe(302)
   })
 
+  it('redirects to the configured origin, not the internal request host', async () => {
+    const fetchImpl = githubFetchMock()
+    vi.stubGlobal('fetch', fetchImpl)
+    const state = await store.createState()
+    const internal = new NextRequest(
+      `http://0.0.0.0:3000/api/auth/github/callback?code=code-1&state=${state}`,
+      { headers: { cookie: `bb_oauth_state=${state}` } }
+    )
+
+    const response = await callbackRoute.GET(internal)
+    const location = new URL(response.headers.get('location') ?? '')
+
+    expect(location.origin).toBe('https://bentoboard.example')
+    expect(location.pathname).toBe('/connect')
+  })
+
   it('sets a session cookie and redirects to the app for a fresh matching state', async () => {
     const fetchImpl = githubFetchMock()
     vi.stubGlobal('fetch', fetchImpl)
@@ -283,6 +299,14 @@ describe('session routes', () => {
     expect(body).toMatchObject({ user: expectedProfile, connected: false })
   })
 
+  it('redirects logout to the configured origin', async () => {
+    const response = await logoutRoute.POST(new NextRequest('http://0.0.0.0:3000/api/logout', {
+      method: 'POST',
+    }))
+
+    expect(new URL(response.headers.get('location') ?? '').origin).toBe('https://bentoboard.example')
+  })
+
   it('clears the OAuth state cookie on logout', async () => {
     const response = await logoutRoute.POST(githubRequest('/api/logout'))
 
@@ -303,6 +327,12 @@ describe('session routes', () => {
 })
 
 describe('route guard', () => {
+  it('sends an unauthenticated visitor to the configured origin', () => {
+    const response = proxy(new NextRequest('http://0.0.0.0:3000/inbox'))
+
+    expect(new URL(response.headers.get('location') ?? '').origin).toBe('https://bentoboard.example')
+  })
+
   it('sends a visitor without a session to the landing page in github mode', () => {
     const response = proxy(githubRequest('/inbox'))
 

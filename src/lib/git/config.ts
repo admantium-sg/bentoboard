@@ -39,7 +39,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     appOrigin: required(env, 'BENTOBOARD_APP_ORIGIN'),
     githubClientId: required(env, 'BENTOBOARD_GITHUB_CLIENT_ID'),
     githubClientSecret: required(env, 'BENTOBOARD_GITHUB_CLIENT_SECRET'),
-    stateDir: optional(env, 'BENTOBOARD_STATE_DIR') ?? path.join(required(env, 'HOME'), '.bentoboard'),
+    stateDir: optional(env, 'BENTOBOARD_STATE_DIR') ?? path.join(required(env, 'BENTOBOARD_ROOT_DIR'), '.bentoboard'),
     pushIntervalMs: pushIntervalMs(env),
   }
 }

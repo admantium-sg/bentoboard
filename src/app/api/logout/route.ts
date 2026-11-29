@@ -10,7 +10,7 @@ export async function POST(request: NextRequest) {
     await authStore(config).deleteSession(token)
   }
 
-  const response = NextResponse.redirect(new URL('/', request.url), { status: 302 })
+  const response = NextResponse.redirect(new URL('/', config.appOrigin), { status: 302 })
   response.cookies.set(SESSION_COOKIE, '', authCookie(0))
   response.cookies.set(STATE_COOKIE, '', authCookie(0))
   return response
