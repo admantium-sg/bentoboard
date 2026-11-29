@@ -1,0 +1,400 @@
+# BentoBoard — Feature Specification
+
+Describes what the current source code does. Written from the code, not from intent.
+Companion documents: `README.md` (setup and scripts), `.audit/ledger.md` (audit findings,
+including the gaps listed at the end of this file).
+
+---
+
+## 1. What the app is
+
+BentoBoard is a kanban board and workspace browser whose data lives as plain files in a
+git repository. There are two ways to run it:
+
+| Mode | `BENTOBOARD_MODE` | Data lives in | Auth |
+|---|---|---|---|
+| **Local** | `local` (default) | a folder on the server (`BENTOBOARD_WORKSPACE_FOLDER`) | HTTP Basic, required |
+| **GitLab** | `gitlab` | a GitLab project cloned onto the server | GitHub sign-in + GitLab authorization |
+
+In both modes the workspace root holds four folders, each a workspace:
+
+| Folder | Purpose |
+|---|---|
+| `kanban/` | one folder per project, one folder per phase, one `.md` file per ticket |
+| `research/` | research documents, grouped by project folder |
+| `inbox/` | quick capture, items waiting for a decision |
+| `drafts/` | documents being written |
+
+Everything the user changes becomes a git commit in GitLab mode.
+
+---
+
+## 2. Modes and startup
+
+### 2.1 Configuration (`src/lib/git/config.ts`)
+
+Configuration is read from environment variables through `loadConfig()`. A missing required
+variable throws at startup, so a misconfigured deployment fails at boot rather than per
+request.
+
+Local mode requires `BENTOBOARD_WORKSPACE_FOLDER`, `BENTOBOARD_AUTH_USER` and
+`BENTOBOARD_AUTH_PASSWORD`: it serves the workspace over the network, so it refuses to
+start without credentials.
+
+GitLab mode requires `BENTOBOARD_GITHUB_CLIENT_ID`, `BENTOBOARD_GITHUB_CLIENT_SECRET`,
+`BENTOBOARD_GITLAB_CLIENT_ID`, `BENTOBOARD_GITLAB_CLIENT_SECRET` and
+`BENTOBOARD_APP_ORIGIN`. Optional: `BENTOBOARD_GITLAB_URL` (default `https://gitlab.com`),
+`BENTOBOARD_STATE_DIR` (default `~/.bentoboard`), `BENTOBOARD_PUSH_INTERVAL_MS` (default
+300000 = 5 minutes).
+
+### 2.2 Workspace validation (`src/lib/workspace.ts`)
+
+`validateWorkspace()` resolves the configured folder to an absolute path, creates it if it
+does not exist, and checks that it is a directory with read and write permission. It throws
+a message naming the offending variable if any check fails. The result is cached per
+(configured path, working directory) pair.
+
+### 2.3 Startup (`src/instrumentation.ts`)
+
+On boot in GitLab mode the app reads the users directory in the state dir, and for every
+login with a stored connection runs one sync. It then starts a timer that repeats the sync
+every `BENTOBOARD_PUSH_INTERVAL_MS`. A global flag prevents a second loop from starting.
+
+### 2.4 Request guard (`src/proxy.ts`)
+
+Runs on every request except static assets.
+
+**Local mode.** Requests must carry HTTP Basic credentials; the comparison is
+constant-time and a wrong or malformed credential produces the same 401.
+
+**GitLab mode.** Two rules:
+
+1. *Origin check.* Any method other than GET, HEAD or OPTIONS must come from
+   `BENTOBOARD_APP_ORIGIN`, otherwise 403. This blocks cross-site writes.
+2. *Session check.* `/`, `/api/me`, `/api/logout` and `/api/auth/github*` are public. Every
+   other path needs a `bb_session` cookie, otherwise the browser is redirected to `/`.
+
+### 2.5 Workspace resolution per request (`src/lib/workspace-request.ts`)
+
+Every file and kanban route asks `workspaceForRequest(request)` where the workspace root is:
+
+- local mode: the configured folder;
+- GitLab mode: the `repoPath` of the connected GitLab project for the signed-in user.
+
+A missing session is 401, a missing connection is 409.
+
+---
+
+## 3. Authentication and connection (GitLab mode)
+
+### 3.1 GitHub sign-in
+
+`GET /api/auth/github` creates a one-time state token (10 minute lifetime), stores it as
+the `bb_oauth_state` cookie and redirects to GitHub's authorize endpoint with the
+`read:user` scope. If a sign-in is already pending, it returns 409 instead of starting a
+second one.
+
+`GET /api/auth/github/callback` verifies that the returned state matches the cookie and has
+not been consumed, exchanges the code for a token, fetches the GitHub profile, stores the
+user, creates a 7-day session and redirects to `/connect`. Any failure redirects to
+`/?auth=error`.
+
+A GitHub user id may not be moved to a different login name; that is rejected.
+
+### 3.2 GitLab authorization
+
+`GET /api/auth/gitlab` runs the same state dance and redirects to GitLab's authorize
+endpoint with the `read_api read_repository write_repository` scope.
+
+`GET /api/auth/gitlab/callback` requires an existing session, exchanges the code for a
+GitLab access token and stores it (encrypted) against the user's login, keeping any
+project details already stored.
+
+### 3.3 Session storage (`src/lib/auth/session-store.ts`)
+
+All auth state lives in one JSON file, `.bb-auth.json`, in the state directory, written with
+mode `0600` through a temp file and a rename so a crash cannot truncate it.
+
+- **Sessions and states are hashed** with SHA-256 before being stored; the raw token only
+  ever exists in the cookie.
+- **The GitLab token is encrypted** with AES-256-GCM using a 32-byte key in `secret.key`
+  (mode `0600`) in the same directory. The key is created on first use; if it already
+  exists it is reused.
+- **Writes are serialized** through a promise chain inside the store, so two requests
+  cannot interleave read-modify-write cycles.
+- The file is re-read and validated on every operation; a malformed file throws
+  `Invalid auth store`.
+
+Session lifetime is 7 days; OAuth state lifetime is 10 minutes.
+
+### 3.4 Connecting a project (`/connect`)
+
+`GET /api/gitlab/projects` lists the user's GitLab projects (paginated 100 at a time, using
+the `x-next-page` header).
+
+`POST /api/gitlab/connect` takes a project id, re-checks it against that list, and starts
+the connect job in the background, returning 202.
+
+`GET /api/gitlab/connect/status` reports the job's stage: `cloning`, `listing`,
+`preparing`, `publishing`, `done` or `failed` (with the error message).
+
+The connect job (`src/lib/git/connect.ts`):
+
+1. **cloning** — clones the project into `<stateDir>/users/<login>/repo`, shallow and
+   single-branch. If the directory already exists and points at the same remote it is
+   reused; if it points elsewhere it is renamed to `<repo>.previous-<uuid>`.
+2. **listing** — reads the tree at HEAD to see which of the four folders exist.
+3. **preparing** — creates the missing folders with a `.gitkeep` file each and commits them
+   as `chore: add workspace folders`.
+4. **publishing** — pushes the branch to GitLab.
+5. **done** — stores the connection (project id, path, branch, repo path, encrypted token).
+
+If the remote has no branches at all, the app initialises an empty git repository in the
+target folder and adds the remote instead.
+
+The `/connect` page polls the status every 500 ms while a job runs and offers a retry
+button on failure. It shows a "Connect GitLab" button when GitLab is not authorized yet
+and a "Sign in again" link when the session is gone.
+
+---
+
+## 4. Filesystem API
+
+All paths are relative to the workspace root and are checked before use.
+
+### 4.1 Path guard (`src/lib/path-guard.ts`)
+
+- A path may not be absolute, contain a NUL byte, or contain a `..` segment.
+- A single path segment (project names, phase names) must match
+  `^[A-Za-z0-9._-]+$` and may not be `.` or `..`.
+- After resolution the path must still be inside the root.
+- For existing paths the real path (after following symlinks) must also be inside the
+  root, which catches a symlink pointing out of the workspace.
+- The workspace root itself can never be deleted.
+
+A rejected path gives 400, or 403 for a symlink escape.
+
+### 4.2 Endpoints
+
+| Method | Route | Behaviour |
+|---|---|---|
+| GET | `/api/fs/ls?path=` | Lists one directory. Hidden entries (dot-files, `.git`, `node_modules`) and symlinks are skipped. Directories come before files, each group sorted by name. A `.json` file returns its own metadata. |
+| GET | `/api/fs/read?path=` | Returns a file's content, its SHA-256 hash, size and modification time. Files over 5 MB are refused. |
+| POST | `/api/fs/write` | Writes `{path, content, expectedHash}`. Writes to a temp file and renames it over the target. If the current file's hash differs from `expectedHash`, the write is refused with 409 and the current hash is returned. |
+| POST | `/api/fs/create` | Creates `{path, content?}`. Refuses to overwrite: an existing file gives 409. Content over 5 MB is refused. |
+| POST | `/api/fs/mkdir` | Creates a directory. An existing path gives 409. |
+| DELETE | `/api/fs/delete` | Deletes a file or a directory and everything under it. The workspace root cannot be deleted. |
+All writes go through one shared queue, so two requests never fight over the git index.
+In GitLab mode each write is also committed with a message naming the path.
+
+---
+
+## 5. Documents API
+
+| Method | Route | Behaviour |
+|---|---|---|
+| GET | `/api/docs/list` | Lists `.md` and `.txt` documents with their title, category (first path segment), project (parent folder) and modification time. `?category=name` filters by top-level folder. |
+| GET | `/api/docs/[...path]` | Returns a document's content, SHA-256 hash, title (first `# ` heading, else the file name) and modification time. |
+| POST | `/api/docs/[...path]` | Writes a document. `expectedHash` is optional: for a new file it may be omitted, for an existing file it is required and a mismatch gives 409. |
+
+In GitLab mode a document that is not on disk is read from `HEAD` so files that only exist
+in the repository can still be opened.
+
+---
+
+## 6. Kanban API
+
+### 6.1 Phases
+
+The eight phases, in board order: `backlog`, `to-do`, `in-progress`, `in-review`,
+`pull-request`, `blocked`, `cancelled`, `done`.
+
+### 6.2 Ticket file format
+
+A ticket is a markdown file at `kanban/<project>/<phase>/<ACRONYM>-<NNN>-<slug>.md`. The
+file name gives the ticket id (`DASH-019`), the acronym and the number. An optional symbol
+(`⏳`, `⏸`, `❌`) may sit between the number and the slug. A file whose name does not follow
+this pattern is not a ticket and never reaches the board.
+
+The parser reads these sections:
+
+| Heading | Becomes |
+|---|---|
+| `## Description` | description text |
+| `## Tasks` | task list with checked state |
+| `## Acceptance Criteria` | acceptance criteria with their checked state |
+| `## Questions & Assumption Check` | ticked items become assumptions, unticked become questions |
+| `## Metadata` | key/value pairs; a `priority` key sets the priority |
+| `## Phase History` | table rows of phase, date, notes |
+| `## Attempts` | table rows of number, phase, question, attempts, resolution |
+
+The serializer writes the same sections back out.
+
+### 6.3 Endpoints
+
+| Method | Route | Behaviour |
+|---|---|---|
+| GET | `/api/kanban/projects` | Lists the folders under `kanban/` (excluding `sessions`) with a generated name, acronym and colour, the ticket count per phase and the total. |
+| GET | `/api/kanban/tickets?project=&phase=` | Lists the tickets of one project, optionally one phase, newest first, each with its content hash. |
+| POST | `/api/kanban/tickets` | Creates a ticket with `{project, title, phase}`. Picks the acronym from existing files (or from the project name), takes the next free number, and writes a template file. Refuses to overwrite. |
+| GET | `/api/kanban/ticket/[project]/[id]` | Returns one ticket with its hash. |
+| GET | `/api/kanban/ticket/[project]/[id]/content` | Returns a ticket's raw markdown and hash, for the editor. |
+| POST | `/api/kanban/ticket/[project]/[id]/content` | Writes a ticket's markdown after a hash check; a mismatch gives 409. |
+| POST | `/api/kanban/ticket/[project]/[id]/phase` | Moves a ticket to another phase: appends a row to its Phase History table and moves the file to the new phase folder. Refuses if a file with that name already exists in the target phase (409). |
+| GET | `/api/kanban/stats?project=` | Returns totals, counts per phase, task completion, priority counts and the average task completion percentage. |
+
+### 6.4 The board
+
+- Eight columns, one per phase, each with a colour and a ticket count.
+- Tickets are dragged between columns with `@dnd-kit`. On drop the app calls the phase
+  endpoint and only then updates the local state; if the call fails, the card goes back to
+  where it was and an error popup appears.
+- The blocked column is outlined in red; cancelled tickets are struck through and dimmed.
+- Each card shows the id, optional symbol, title, description, a task progress bar with
+  the first five tasks, an acceptance criteria bar with the first three criteria, the
+  first three questions, the last three phase history entries, the priority badge and the
+  modification date.
+- **New Ticket** creates a ticket in `backlog` and refreshes the board.
+
+### 6.5 Ticket detail page
+
+Shows the id, phase, symbol, task count, the rendered markdown, and the full phase history
+table. **Edit** switches to a plain textarea; **Save** posts the content with the hash
+that was loaded, and a 409 shows "Ticket changed since you started editing".
+
+---
+
+## 7. Leave tracker
+
+A small tracker for "have I dealt with this file yet". State lives in `.leave-db.jsonl` in
+the workspace root, one JSON object per line, written through a temp file and a rename.
+
+Each entry has a path, a status (`open`, `done`, `modified`), the file's MD5, and the
+timestamps and MD5 recorded when it was marked done.
+
+| Method | Route | Behaviour |
+|---|---|---|
+| POST | `/api/leave-tracker/scan` | Walks the workspace, hashes every tracked file (`.md`, `.txt`, `.pdf`, `.json`, `.yaml`, `.yml`, skipping `node_modules`, `.git` and the database itself) and returns the current state of each. A file marked done whose content changed comes back as `modified`. |
+| GET | `/api/leave-tracker/entries?path=` | Returns the entry for one path. |
+| POST | `/api/leave-tracker/entries` | `{action: 'done' \| 'open' \| 'keep-done', path}` changes the status and records the new hash. |
+
+In the file browser each file shows a status icon: an empty circle (open), a tick (done) or
+a circular arrow (modified). Opening a folder with a modified file shows a dialog offering
+**Reopen** or **Keep Done**. The document editor has a **Mark Done** button.
+
+---
+
+## 8. Status page
+
+`GET /api/status` reads the JSON files in `<workspace>/status/` and normalises them: it
+accepts both camelCase and snake_case field names, falls back to the file name for the agent
+name and to `unknown` for the state, and sorts by modification time, newest first.
+
+The `/status` page shows one card per agent with a coloured dot, the agent name, its
+current task, a progress bar, its blockers and the last update time. States are labelled:
+Active, Transitioning, Blocked, Error, Idle, Completed.
+
+---
+
+## 9. User interface
+
+### 9.1 Layout
+
+- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox, Drafts and
+  Boards.
+- The sidebar can be collapsed to icons; the main area's padding follows the sidebar width.
+- The sidebar shows: a workspace selector, links to the four workspace folders, Inbox,
+  Drafts and Research, a Boards link, a list of the projects found in `kanban/`, Settings,
+  a collapse toggle, a theme cycle button and — in GitLab mode — the git sync status line
+  (`git: <branch> · <result>`).
+
+### 9.2 Pages
+
+| Route | What it does |
+|---|---|
+| `/` | Landing page with "Sign in with GitHub" in GitLab mode; redirects to `/inbox` in local mode. |
+| `/inbox` | Lists inbox items with preview and time; **New File** creates `inbox/<slug>.md`. |
+| `/drafts` | Lists documents grouped by category, with a search box over title, path, project and preview. |
+| `/drafts/[...path]` | Document editor: rendered markdown, an edit mode, Save and Cancel, a **Mark Done** button, and a back link labelled with the top-level folder. |
+| `/research` | Groups research documents by project folder, collapsible, with a search box; **New Folder** and **New File** create items under `research/`. |
+| `/projects` | One card per project with colour, acronym, ticket counts per phase and total. |
+| `/projects/[project]` | The kanban board for one project. |
+| `/projects/[project]/ticket/[id]` | Ticket detail and editor. |
+| `/workspace` | The workspace root: folders and files as cards. |
+| `/workspace/[...path]` | One folder: breadcrumb, folders and files, multi-select with checkboxes, delete, new folder, new file. |
+| `/status` | Agent status cards. |
+| `/settings` | List of projects and a five-way theme picker. |
+| `/connect` | GitLab project picker and connect progress (GitLab mode). |
+
+### 9.3 File browser behaviours
+
+- Files and folders are listed in separate groups, folders first.
+- Each item can be selected with a checkbox; "select all" per group; **Escape** clears the
+  selection.
+- **Delete Files** deletes the selection or one item, after a confirmation dialog.
+- A `.md` file opens in the document editor, a `.json` file opens in a read-only JSON
+  viewer with a copy button, anything else links nowhere.
+- **New File** creates a markdown file and navigates to it; **New Folder** creates a
+  directory.
+- Folder and file names are stripped to letters, digits, dashes and underscores before
+  being sent.
+
+### 9.4 Themes
+
+Five themes — Light, Dark, Forest, Desert and Mountain — defined as CSS custom properties in
+`src/app/globals.css`. The theme is stored in `localStorage` under `bb-theme`, applied as
+`data-theme` on `<html>`, and set by an inline script in the document head so there is no
+flash on load. The sidebar cycles through the themes; Settings offers all five at once.
+
+### 9.5 Shared UI components
+
+`Button` (five variants, three sizes, loading state), `Dialog` (Escape to close, click
+outside to close, body scroll locked while open), `EmptyState`, `ErrorPopup`, `PageHeader`,
+`AutoSaveIndicator` and its `useAutoSave` hook, `JsonViewer`.
+
+### 9.6 Client state (`src/lib/store.ts`)
+
+A Zustand store holds the projects, the ticket map keyed by `project/id`, the document
+list, the agent status list, the selected project, the sidebar collapsed flag and the
+loading flag. The document editor and the ticket detail page keep their edit buffers in
+local component state.
+
+---
+
+## 10. Known gaps in the current code
+
+The findings from the audit in `.audit/ledger.md` were worked through. What is left:
+
+1. **The dev server binds to all interfaces.** `npm run dev` listens on `0.0.0.0:3333`, so
+   the Basic credentials travel over plain HTTP on the local network. Change the host in
+   `package.json` to `127.0.0.1` if the app should not be reachable from other machines.
+2. **The leave tracker hashes a file the first time it sees it.** After that it compares
+   size and modification time, so an unchanged file is not read again. A file that is
+   rewritten with the same size and the same modification time is missed.
+
+---
+
+## 11. Tests and checks
+
+`npm run test:run` runs 34 test files (202 tests). The suites cover:
+
+- the path guard (traversal, absolute paths, NUL bytes, symlink escapes, safe segments);
+- configuration loading and startup validation;
+- the session store (hashing, encryption, serialization, TTLs);
+- GitHub and GitLab OAuth helpers, against a stubbed fetch;
+- the git layer: repository helpers, the commit queue, the sync loop, connect against real
+  local git remotes;
+- ticket parsing and serialising, ticket lookup and ticket scoping;
+- the leave tracker and its durability;
+- the workspace path validator and the per-request workspace resolution;
+- the API routes: file creation, file size limits, the tree listing;
+- the React surfaces: the sidebar links, the workspace root page, the workspace bulk
+  delete, the loading screen, the document editor URLs, the ticket page;
+- the fixes: the connected repository reaches the working tree, a connection without a
+  repository path is refused, two tickets created at once get different numbers, files
+  that are not tickets stay off the board, a phase move keeps the file and escapes the
+  note, and the leave tracker database stays out of the repository.
+
+`npm run lint`, `npm run typecheck` and `npm run build` are clean. CI runs lint,
+typecheck, tests with a 30% coverage threshold, and the build; a second workflow fails on
+high or critical `npm audit` findings.
