@@ -26,6 +26,8 @@ function jsonRequest(url: string, body: unknown): NextRequest {
 
 beforeAll(async () => {
   previousWorkspace = process.env.BENTOBOARD_WORKSPACE_FOLDER
+  process.env.BENTOBOARD_AUTH_USER = 'test-user'
+  process.env.BENTOBOARD_AUTH_PASSWORD = 'test-password'
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'file-size-'))
   process.env.BENTOBOARD_WORKSPACE_FOLDER = workspace
   writeRoute = await import('../app/api/fs/write/route')

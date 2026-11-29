@@ -27,6 +27,8 @@ function request(url: string, body: unknown): NextRequest {
 
 beforeAll(async () => {
   previousWorkspace = process.env.BENTOBOARD_WORKSPACE_FOLDER
+  process.env.BENTOBOARD_AUTH_USER = 'test-user'
+  process.env.BENTOBOARD_AUTH_PASSWORD = 'test-password'
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'ticket-lookup-'))
   process.env.BENTOBOARD_WORKSPACE_FOLDER = workspace
   ticketPath = path.join(workspace, 'kanban', PROJECT, 'backlog', 'DEMO-001-one.md')

@@ -48,14 +48,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   if (mode === 'local') {
     const workspaceFolder = required(env, 'BENTOBOARD_WORKSPACE_FOLDER')
-    const authUser = optional(env, 'BENTOBOARD_AUTH_USER')
-    const authPassword = optional(env, 'BENTOBOARD_AUTH_PASSWORD')
+    // Local mode serves the workspace over the network, so it always needs credentials.
+    const authUser = required(env, 'BENTOBOARD_AUTH_USER')
+    const authPassword = required(env, 'BENTOBOARD_AUTH_PASSWORD')
 
     return {
       kind: 'local',
       workspaceFolder,
-      ...(authUser === undefined ? {} : { authUser }),
-      ...(authPassword === undefined ? {} : { authPassword }),
+      authUser,
+      authPassword,
     }
   }
 

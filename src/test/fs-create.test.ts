@@ -20,6 +20,8 @@ function post(body: unknown): Promise<Response> {
 
 beforeAll(async () => {
   previousWorkspace = process.env.BENTOBOARD_WORKSPACE_FOLDER
+  process.env.BENTOBOARD_AUTH_USER = 'test-user'
+  process.env.BENTOBOARD_AUTH_PASSWORD = 'test-password'
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-create-'))
   process.env.BENTOBOARD_WORKSPACE_FOLDER = workspace
   createRoute = await import('../app/api/fs/create/route')

@@ -65,7 +65,7 @@ BENTOBOARD_AUTH_USER=your-user
 BENTOBOARD_AUTH_PASSWORD=your-password
 ```
 
-`BENTOBOARD_WORKSPACE_FOLDER` sets the folder that the server reads and writes in local mode. Set it to an absolute path that the server can access. The variable is required: when it is unset, BentoBoard refuses to start and says so. The standalone build does not include bundled study content. `BENTOBOARD_AUTH_USER` and `BENTOBOARD_AUTH_PASSWORD` set the app credentials.
+`BENTOBOARD_WORKSPACE_FOLDER` sets the folder that the server reads and writes in local mode. Set it to an absolute path that the server can access. The variable is required: when it is unset, BentoBoard refuses to start and says so. `BENTOBOARD_AUTH_USER` and `BENTOBOARD_AUTH_PASSWORD` are the app credentials. They are required as well: local mode serves the workspace over the network, so it refuses to start without them. The standalone build does not include bundled study content.
 
 ### Development
 

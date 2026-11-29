@@ -20,22 +20,6 @@ describe('loadConfig', () => {
       NODE_ENV: 'test',
       BENTOBOARD_MODE: 'local',
       BENTOBOARD_WORKSPACE_FOLDER: '/tmp/ws',
-    })
-
-    expect(config).toEqual({ kind: 'local', workspaceFolder: '/tmp/ws' })
-  })
-
-  it('defaults to local mode when BENTOBOARD_MODE is unset', () => {
-    const config = loadConfig({ NODE_ENV: 'test', BENTOBOARD_WORKSPACE_FOLDER: '/tmp/ws' })
-
-    expect(config).toEqual({ kind: 'local', workspaceFolder: '/tmp/ws' })
-  })
-
-  it('keeps optional local auth credentials', () => {
-    const config = loadConfig({
-      NODE_ENV: 'test',
-      BENTOBOARD_MODE: 'local',
-      BENTOBOARD_WORKSPACE_FOLDER: '/tmp/ws',
       BENTOBOARD_AUTH_USER: 'admin',
       BENTOBOARD_AUTH_PASSWORD: 'secret',
     })
@@ -46,6 +30,34 @@ describe('loadConfig', () => {
       authUser: 'admin',
       authPassword: 'secret',
     })
+  })
+
+  it('defaults to local mode when BENTOBOARD_MODE is unset', () => {
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      BENTOBOARD_WORKSPACE_FOLDER: '/tmp/ws',
+      BENTOBOARD_AUTH_USER: 'admin',
+      BENTOBOARD_AUTH_PASSWORD: 'secret',
+    })
+
+    expect(config).toMatchObject({ kind: 'local', workspaceFolder: '/tmp/ws' })
+  })
+
+  it('names BENTOBOARD_AUTH_USER when local mode has no credentials', () => {
+    expect(() => loadConfig({
+      NODE_ENV: 'test',
+      BENTOBOARD_MODE: 'local',
+      BENTOBOARD_WORKSPACE_FOLDER: '/tmp/ws',
+    })).toThrow('BENTOBOARD_AUTH_USER')
+  })
+
+  it('names BENTOBOARD_AUTH_PASSWORD when local mode has no password', () => {
+    expect(() => loadConfig({
+      NODE_ENV: 'test',
+      BENTOBOARD_MODE: 'local',
+      BENTOBOARD_WORKSPACE_FOLDER: '/tmp/ws',
+      BENTOBOARD_AUTH_USER: 'admin',
+    })).toThrow('BENTOBOARD_AUTH_PASSWORD')
   })
 
   it('names BENTOBOARD_WORKSPACE_FOLDER when local mode has no folder', () => {

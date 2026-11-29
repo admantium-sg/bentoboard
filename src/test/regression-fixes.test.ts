@@ -65,6 +65,8 @@ describe('create route size limit', () => {
   beforeEach(async () => {
     workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'bb-create-limit-'))
     process.env.BENTOBOARD_WORKSPACE_FOLDER = workspace
+    process.env.BENTOBOARD_AUTH_USER = 'test-user'
+    process.env.BENTOBOARD_AUTH_PASSWORD = 'test-password'
     createRoute = await import('../app/api/fs/create/route')
   })
 
