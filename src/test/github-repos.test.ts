@@ -249,6 +249,35 @@ describe('GitHub repository routes', () => {
 })
 
 describe('connect page', () => {
+  it('shows the connect error from the status endpoint next to the stage', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === '/api/github/repos') return jsonResponse([{
+        id: repository.id,
+        fullName: repository.full_name,
+        name: repository.name,
+        defaultBranch: repository.default_branch,
+        htmlUrl: repository.html_url,
+      }])
+      if (url === '/api/github/connect') return jsonResponse({ stage: 'cloning' }, 202)
+      if (url === '/api/github/connect/status') {
+        return jsonResponse({
+          stage: 'failed',
+          project: 'alice/site',
+          error: 'cloning: spawn git ENOENT',
+        })
+      }
+      throw new Error(`Unexpected fetch to ${url}`)
+    }))
+
+    render(createElement(ConnectPage))
+    await waitFor(() => expect(screen.getByText('alice/site')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /Site/ }))
+
+    await waitFor(() => expect(screen.getByText(/spawn git ENOENT/)).toBeTruthy(), { timeout: 3000 })
+    expect(screen.queryByText('Connection failed')).toBeNull()
+  })
+
   it('lists repositories and polls until the job is done', async () => {
     let polls = 0
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {

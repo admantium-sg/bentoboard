@@ -97,7 +97,12 @@ export default function ConnectPage() {
       setStage(current)
       if (current === 'done' || current === 'failed') {
         if (pollRef.current !== null) window.clearInterval(pollRef.current)
-        if (current === 'failed') setError('Connection failed')
+        if (current === 'failed') {
+          const message = isRecord(status) && typeof status.error === 'string' && status.error !== ''
+            ? status.error
+            : 'Connection failed'
+          setError(message)
+        }
       }
     }, 500)
   }
@@ -145,10 +150,25 @@ export default function ConnectPage() {
         <div role="status" aria-label={`Stage: ${stage}`} className="flex items-center gap-2 text-[14px] mt-6">
           <span aria-hidden="true" className={`w-5 h-5 border-2 rounded-full ${stageSpinnerClass}`} />
           <span>{`Stage: ${stage}`}</span>
+          {error !== null && (
+            <span role="alert" className="text-[13px]" style={{ color: 'var(--error)' }}>
+              {error}
+            </span>
+          )}
+          {error !== null && selectedId !== null && (
+            <button
+              type="button"
+              onClick={() => { void connect(selectedId) }}
+              className="rounded-xl px-3 py-1.5 text-[13px]"
+              style={{ background: 'var(--accent)', color: 'var(--bg-base)' }}
+            >
+              Retry
+            </button>
+          )}
         </div>
       )}
 
-      {error !== null && (
+      {stage === null && error !== null && (
         <div role="alert" className="mt-6">
           <p className="text-[14px]">{error}</p>
           {selectedId !== null && (

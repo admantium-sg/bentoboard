@@ -151,6 +151,7 @@ export async function startConnect(
     return record('done')
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
+    console.error(`Connect job failed for ${input.login}: ${stage}: ${message}`)
     return record('failed', `${stage}: ${message}`)
   } finally {
     activeLogins.delete(input.login)
