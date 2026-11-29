@@ -14,7 +14,7 @@ git repository. There are two ways to run it:
 | Mode | `BENTOBOARD_MODE` | Data lives in | Auth |
 |---|---|---|---|
 | **Local** | `local` (default) | a folder on the server (`BENTOBOARD_WORKSPACE_FOLDER`) | HTTP Basic, required |
-| **GitLab** | `gitlab` | a GitLab project cloned onto the server | GitHub sign-in + GitLab authorization |
+| **GitHub** | `github` | a GitHub repository cloned onto the server | one GitHub sign-in with `repo` access |
 
 In both modes the workspace root holds four folders, each a workspace:
 
@@ -25,7 +25,7 @@ In both modes the workspace root holds four folders, each a workspace:
 | `inbox/` | quick capture, items waiting for a decision |
 | `drafts/` | documents being written |
 
-Everything the user changes becomes a git commit in GitLab mode.
+Everything the user changes becomes a git commit in GitHub mode.
 
 ---
 
@@ -41,11 +41,11 @@ Local mode requires `BENTOBOARD_WORKSPACE_FOLDER`, `BENTOBOARD_AUTH_USER` and
 `BENTOBOARD_AUTH_PASSWORD`: it serves the workspace over the network, so it refuses to
 start without credentials.
 
-GitLab mode requires `BENTOBOARD_GITHUB_CLIENT_ID`, `BENTOBOARD_GITHUB_CLIENT_SECRET`,
-`BENTOBOARD_GITLAB_CLIENT_ID`, `BENTOBOARD_GITLAB_CLIENT_SECRET` and
-`BENTOBOARD_APP_ORIGIN`. Optional: `BENTOBOARD_GITLAB_URL` (default `https://gitlab.com`),
-`BENTOBOARD_STATE_DIR` (default `~/.bentoboard`), `BENTOBOARD_PUSH_INTERVAL_MS` (default
-300000 = 5 minutes).
+GitHub mode requires `BENTOBOARD_GITHUB_CLIENT_ID`, `BENTOBOARD_GITHUB_CLIENT_SECRET` and
+`BENTOBOARD_APP_ORIGIN`. Optional: `BENTOBOARD_GITHUB_URL` (API base, default
+`https://api.github.com`), `BENTOBOARD_STATE_DIR` (default `~/.bentoboard`),
+`BENTOBOARD_PUSH_INTERVAL_MS` (default 300000 = 5 minutes), `BENTOBOARD_GIT_AUTHOR_NAME`
+and `BENTOBOARD_GIT_AUTHOR_EMAIL`.
 
 ### 2.2 Workspace validation (`src/lib/workspace.ts`)
 
@@ -56,7 +56,7 @@ a message naming the offending variable if any check fails. The result is cached
 
 ### 2.3 Startup (`src/instrumentation.ts`)
 
-On boot in GitLab mode the app reads the users directory in the state dir, and for every
+On boot in GitHub mode the app reads the users directory in the state dir, and for every
 login with a stored connection runs one sync. It then starts a timer that repeats the sync
 every `BENTOBOARD_PUSH_INTERVAL_MS`. A global flag prevents a second loop from starting.
 
@@ -67,7 +67,7 @@ Runs on every request except static assets.
 **Local mode.** Requests must carry HTTP Basic credentials; the comparison is
 constant-time and a wrong or malformed credential produces the same 401.
 
-**GitLab mode.** Two rules:
+**GitHub mode.** Two rules:
 
 1. *Origin check.* Any method other than GET, HEAD or OPTIONS must come from
    `BENTOBOARD_APP_ORIGIN`, otherwise 403. This blocks cross-site writes.
@@ -79,36 +79,34 @@ constant-time and a wrong or malformed credential produces the same 401.
 Every file and kanban route asks `workspaceForRequest(request)` where the workspace root is:
 
 - local mode: the configured folder;
-- GitLab mode: the `repoPath` of the connected GitLab project for the signed-in user.
+- GitHub mode: the `repoPath` of the connected GitHub project for the signed-in user.
 
 A missing session is 401, a missing connection is 409.
 
 ---
 
-## 3. Authentication and connection (GitLab mode)
+## 3. Authentication and connection (GitHub mode)
 
 ### 3.1 GitHub sign-in
 
 `GET /api/auth/github` creates a one-time state token (10 minute lifetime), stores it as
 the `bb_oauth_state` cookie and redirects to GitHub's authorize endpoint with the
-`read:user` scope. If a sign-in is already pending, it returns 409 instead of starting a
+`repo read:user` scope. If a sign-in is already pending, it returns 409 instead of starting a
 second one.
 
 `GET /api/auth/github/callback` verifies that the returned state matches the cookie and has
 not been consumed, exchanges the code for a token, fetches the GitHub profile, stores the
-user, creates a 7-day session and redirects to `/connect`. Any failure redirects to
-`/?auth=error`.
+user and the encrypted token, creates a 7-day session and redirects to `/connect`. Any
+failure redirects to `/?auth=error`.
 
 A GitHub user id may not be moved to a different login name; that is rejected.
 
-### 3.2 GitLab authorization
+### 3.2 Repository listing
 
-`GET /api/auth/gitlab` runs the same state dance and redirects to GitLab's authorize
-endpoint with the `read_api read_repository write_repository` scope.
-
-`GET /api/auth/gitlab/callback` requires an existing session, exchanges the code for a
-GitLab access token and stores it (encrypted) against the user's login, keeping any
-project details already stored.
+`GET /api/github/repos` requires a session and a stored GitHub token. It calls GitHub's
+HTTPS `/user/repos` endpoint with a bearer token, 100 repositories per page, until a page
+has fewer than 100 entries. Each entry is returned as `{ id, fullName, name, defaultBranch,
+htmlUrl }`.
 
 ### 3.3 Session storage (`src/lib/auth/session-store.ts`)
 
@@ -117,7 +115,7 @@ mode `0600` through a temp file and a rename so a crash cannot truncate it.
 
 - **Sessions and states are hashed** with SHA-256 before being stored; the raw token only
   ever exists in the cookie.
-- **The GitLab token is encrypted** with AES-256-GCM using a 32-byte key in `secret.key`
+- **The GitHub token is encrypted** with AES-256-GCM using a 32-byte key in `secret.key`
   (mode `0600`) in the same directory. The key is created on first use; if it already
   exists it is reused.
 - **Writes are serialized** through a promise chain inside the store, so two requests
@@ -129,32 +127,33 @@ Session lifetime is 7 days; OAuth state lifetime is 10 minutes.
 
 ### 3.4 Connecting a project (`/connect`)
 
-`GET /api/gitlab/projects` lists the user's GitLab projects (paginated 100 at a time, using
-the `x-next-page` header).
+`GET /api/github/repos` lists the user's GitHub repositories (paginated 100 at a time).
 
-`POST /api/gitlab/connect` takes a project id, re-checks it against that list, and starts
+`POST /api/github/connect` takes a repository id, re-checks it against that list, and starts
 the connect job in the background, returning 202.
 
-`GET /api/gitlab/connect/status` reports the job's stage: `cloning`, `listing`,
+`GET /api/github/connect/status` reports the job's stage: `cloning`, `listing`,
 `preparing`, `publishing`, `done` or `failed` (with the error message).
 
 The connect job (`src/lib/git/connect.ts`):
 
-1. **cloning** — clones the project into `<stateDir>/users/<login>/repo`, shallow and
-   single-branch. If the directory already exists and points at the same remote it is
-   reused; if it points elsewhere it is renamed to `<repo>.previous-<uuid>`.
+1. **cloning** — clones `https://github.com/<owner>/<repo>.git` into
+   `<stateDir>/users/<login>/repo`, shallow and single-branch. The token is supplied through
+   an askpass script, never in the remote URL. If the directory already exists and points at
+   the same remote it is reused; if it points elsewhere it is renamed to
+   `<repo>.previous-<uuid>`.
 2. **listing** — reads the tree at HEAD to see which of the four folders exist.
 3. **preparing** — creates the missing folders with a `.gitkeep` file each and commits them
    as `chore: add workspace folders`.
-4. **publishing** — pushes the branch to GitLab.
+4. **publishing** — pushes the branch to GitHub.
 5. **done** — stores the connection (project id, path, branch, repo path, encrypted token).
 
 If the remote has no branches at all, the app initialises an empty git repository in the
 target folder and adds the remote instead.
 
 The `/connect` page polls the status every 500 ms while a job runs and offers a retry
-button on failure. It shows a "Connect GitLab" button when GitLab is not authorized yet
-and a "Sign in again" link when the session is gone.
+button on failure. It shows an "Authorize GitHub" button when no token is stored yet and a
+"Sign in again" link when the session is gone.
 
 ---
 
@@ -185,7 +184,7 @@ A rejected path gives 400, or 403 for a symlink escape.
 | POST | `/api/fs/mkdir` | Creates a directory. An existing path gives 409. |
 | DELETE | `/api/fs/delete` | Deletes a file or a directory and everything under it. The workspace root cannot be deleted. |
 All writes go through one shared queue, so two requests never fight over the git index.
-In GitLab mode each write is also committed with a message naming the path.
+In GitHub mode each write is also committed with a message naming the path.
 
 ---
 
@@ -197,7 +196,7 @@ In GitLab mode each write is also committed with a message naming the path.
 | GET | `/api/docs/[...path]` | Returns a document's content, SHA-256 hash, title (first `# ` heading, else the file name) and modification time. |
 | POST | `/api/docs/[...path]` | Writes a document. `expectedHash` is optional: for a new file it may be omitted, for an existing file it is required and a mismatch gives 409. |
 
-In GitLab mode a document that is not on disk is read from `HEAD` so files that only exist
+In GitHub mode a document that is not on disk is read from `HEAD` so files that only exist
 in the repository can still be opened.
 
 ---
@@ -305,14 +304,14 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 - The sidebar can be collapsed to icons; the main area's padding follows the sidebar width.
 - The sidebar shows: a workspace selector, links to the four workspace folders, Inbox,
   Drafts and Research, a Boards link, a list of the projects found in `kanban/`, Settings,
-  a collapse toggle, a theme cycle button and — in GitLab mode — the git sync status line
+  a collapse toggle, a theme cycle button and — in GitHub mode — the git sync status line
   (`git: <branch> · <result>`).
 
 ### 9.2 Pages
 
 | Route | What it does |
 |---|---|
-| `/` | Landing page with "Sign in with GitHub" in GitLab mode; redirects to `/inbox` in local mode. |
+| `/` | Landing page with "Sign in with GitHub" in GitHub mode; redirects to `/inbox` in local mode. |
 | `/inbox` | Lists inbox items with preview and time; **New File** creates `inbox/<slug>.md`. |
 | `/drafts` | Lists documents grouped by category, with a search box over title, path, project and preview. |
 | `/drafts/[...path]` | Document editor: rendered markdown, an edit mode, Save and Cancel, a **Mark Done** button, and a back link labelled with the top-level folder. |
@@ -324,7 +323,7 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 | `/workspace/[...path]` | One folder: breadcrumb, folders and files, multi-select with checkboxes, delete, new folder, new file. |
 | `/status` | Agent status cards. |
 | `/settings` | List of projects and a five-way theme picker. |
-| `/connect` | GitLab project picker and connect progress (GitLab mode). |
+| `/connect` | GitHub project picker and connect progress (GitHub mode). |
 
 ### 9.3 File browser behaviours
 
@@ -378,7 +377,7 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 - the path guard (traversal, absolute paths, NUL bytes, symlink escapes, safe segments);
 - configuration loading and startup validation;
 - the session store (hashing, encryption, serialization, TTLs);
-- GitHub and GitLab OAuth helpers, against a stubbed fetch;
+- GitHub and GitHub OAuth helpers, against a stubbed fetch;
 - the git layer: repository helpers, the commit queue, the sync loop, connect against real
   local git remotes;
 - ticket parsing and serialising, ticket lookup and ticket scoping;

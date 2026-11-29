@@ -4,10 +4,11 @@ BentoBoard is a kanban board with drag and drop, workspace-based project managem
 
 ## How BentoBoard uses your repository
 
-In GitLab mode, BentoBoard works on a GitLab repository that you own. You sign in with
-GitHub, authorize BentoBoard against GitLab, and choose one of your projects. BentoBoard
-clones that project and creates four folders at its root if they are missing: `kanban/`,
-`research/`, `inbox/` and `drafts/`.
+In GitHub mode, BentoBoard works on a GitHub repository that you own. You sign in with
+GitHub, grant the `repo` scope, and choose one of your repositories. BentoBoard clones that
+repository over HTTPS and creates four folders at its root if they are missing: `kanban/`,
+`research/`, `inbox/` and `drafts/`. The app uses the GitHub HTTPS API and the git CLI; it
+does not call the `gh` command.
 
 Each folder is a workspace. `kanban/` holds your boards, with one folder per project and
 one folder per phase. `research/` holds research documents. `inbox/` holds items you
@@ -18,11 +19,11 @@ board opens quickly even when the repository is large. A loading screen shows wh
 is ready. Deeper folders and file contents load when you open them.
 
 Every change you make in the app becomes one git commit. Commits accumulate on the server
-and BentoBoard pushes all of them to GitLab every five minutes. Nothing is pushed without
+and BentoBoard pushes all of them to GitHub every five minutes. Nothing is pushed without
 your authorization, and the history in your repository records every change.
 
 Run `npm run dev` with the local mode described in Configuration to work on a folder on
-your own machine without GitHub or GitLab.
+your own machine without GitHub.
 
 ## Features
 
@@ -66,6 +67,8 @@ BENTOBOARD_AUTH_PASSWORD=your-password
 ```
 
 `BENTOBOARD_WORKSPACE_FOLDER` sets the folder that the server reads and writes in local mode. Set it to an absolute path that the server can access. The variable is required: when it is unset, BentoBoard refuses to start and says so. `BENTOBOARD_AUTH_USER` and `BENTOBOARD_AUTH_PASSWORD` are the app credentials. They are required as well: local mode serves the workspace over the network, so it refuses to start without them. The standalone build does not include bundled study content.
+
+For GitHub mode set `BENTOBOARD_MODE=github`, `BENTOBOARD_APP_ORIGIN`, `BENTOBOARD_GITHUB_CLIENT_ID` and `BENTOBOARD_GITHUB_CLIENT_SECRET`. Register the callback URL `<origin>/api/auth/github/callback` in your GitHub OAuth app. Optional variables are `BENTOBOARD_GITHUB_URL` (API base, default `https://api.github.com`), `BENTOBOARD_STATE_DIR`, `BENTOBOARD_PUSH_INTERVAL_MS`, `BENTOBOARD_GIT_AUTHOR_NAME` and `BENTOBOARD_GIT_AUTHOR_EMAIL`. Local-mode workspace and Basic credential variables are ignored in GitHub mode.
 
 ### Development
 
