@@ -83,7 +83,6 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
         if (payload.project !== undefined) setRepoName(payload.project)
         if (payload.stage === 'done') setProgress((current) => Math.max(current, 1))
       } catch {
-        // Local mode has no connect job.
       }
     }
 
@@ -94,7 +93,6 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
         const payload: unknown = await response.json()
         if (!controller.signal.aborted && isSyncStatus(payload)) setSyncStatus(payload)
       } catch {
-        // Local mode has no sync status.
       }
     }
 
@@ -185,16 +183,10 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
             style={{ background: 'var(--glass-bg-flat)', border: '1px solid var(--border-subtle)' }}
           >
             <p className="text-[12px] font-medium mb-2" style={{ color: 'var(--text-muted)' }}>
-              Required Environment Variable
+              GitHub connection
             </p>
-            <code
-              className="text-[13px] block mb-3 font-mono"
-              style={{ color: 'var(--accent)' }}
-            >
-              BENTOBOARD_WORKSPACE_FOLDER=/path/to/workspace
-            </code>
             <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Make sure this variable is set and points to a valid, accessible directory.
+              Sign in with GitHub, grant repository access, and choose a repository on the connect page.
             </p>
           </div>
         </div>

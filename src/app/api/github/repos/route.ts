@@ -10,8 +10,6 @@ function unauthorized() {
 
 export async function GET(request: NextRequest) {
   const config = loadConfig()
-  if (config.kind !== 'github') return unauthorized()
-
   const session = request.cookies.get(SESSION_COOKIE)?.value
   if (session === undefined) return unauthorized()
 
@@ -27,7 +25,6 @@ export async function GET(request: NextRequest) {
   try {
     const repositories = await listGitHubRepositories({
       token: connection.githubToken,
-      baseUrl: config.githubUrl,
     })
     return NextResponse.json(repositories)
   } catch {

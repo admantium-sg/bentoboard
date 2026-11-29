@@ -25,6 +25,7 @@ let root: string
 let repoDir: string
 let savedStateDir: string | undefined
 let ticketsRoute: typeof import('../app/api/kanban/tickets/route')
+let contentRoute: typeof import('../app/api/kanban/ticket/[project]/[id]/content/route')
 let statsRoute: typeof import('../app/api/kanban/stats/route')
 let ticketRoute: typeof import('../app/api/kanban/ticket/[project]/[id]/route')
 
@@ -60,6 +61,7 @@ beforeAll(async () => {
   await cloneProject({ dir: repoDir, remoteUrl: `file://${remoteDir}`, branch: 'main', token: TOKEN })
 
   ticketsRoute = await import('../app/api/kanban/tickets/route')
+  contentRoute = await import('../app/api/kanban/ticket/[project]/[id]/content/route')
   statsRoute = await import('../app/api/kanban/stats/route')
   ticketRoute = await import('../app/api/kanban/ticket/[project]/[id]/route')
 })
@@ -77,7 +79,6 @@ beforeEach(() => {
     appOrigin: 'https://bentoboard.example',
     githubClientId: 'github-client',
     githubClientSecret: 'github-secret',
-    githubUrl: 'https://github.com',
     stateDir: path.join(root, 'state'),
     pushIntervalMs: 300000,
   }
@@ -99,6 +100,17 @@ describe('kanban reads without a checkout', () => {
       tickets: [{ id: 'DEMO-001', project: 'demo', phase: 'backlog' }],
     })
     expect(await readdir(repoDir)).toEqual(['.git'])
+  })
+
+  it('opens the content of a ticket that exists only in HEAD', async () => {
+    const response = await contentRoute.GET(
+      apiRequest('/api/kanban/ticket/demo/DEMO-001/content'),
+      { params: Promise.resolve({ project: 'demo', id: 'DEMO-001' }) }
+    )
+    const body: unknown = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body).toMatchObject({ id: 'DEMO-001', content: TICKET })
   })
 
   it('computes stats from HEAD when the working tree has no folders', async () => {

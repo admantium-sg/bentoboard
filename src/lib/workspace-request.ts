@@ -34,7 +34,6 @@ function sessionToken(request: Request): string | null {
 
 export async function workspaceForRequest(request: Request): Promise<string> {
   const config = loadConfig()
-  if (config.kind === 'local') return config.workspaceFolder
 
   const raw = sessionToken(request)
   if (raw === null) throw new HttpError(401, `Missing ${SESSION_COOKIE} cookie`)

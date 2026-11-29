@@ -6,10 +6,6 @@ import { getConnectStatus } from '@/lib/git/connect'
 
 export async function GET(request: NextRequest) {
   const config = loadConfig()
-  if (config.kind !== 'github') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
   const session = request.cookies.get(SESSION_COOKIE)?.value
   if (session === undefined) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })

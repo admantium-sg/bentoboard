@@ -81,20 +81,17 @@ async function signedIn(): Promise<string> {
 
 beforeAll(async () => {
   savedEnv = {}
-  for (const key of ['BENTOBOARD_MODE', 'BENTOBOARD_APP_ORIGIN', 'BENTOBOARD_GITHUB_CLIENT_ID',
-    'BENTOBOARD_GITHUB_CLIENT_SECRET', 'BENTOBOARD_GITHUB_URL', 'BENTOBOARD_STATE_DIR',
-    'BENTOBOARD_AUTH_USER', 'BENTOBOARD_AUTH_PASSWORD']) {
-    savedEnv[key] = process.env[key]
-  }
+  const keys = [
+    'BENTOBOARD_APP_ORIGIN', 'BENTOBOARD_GITHUB_CLIENT_ID',
+    'BENTOBOARD_GITHUB_CLIENT_SECRET', 'BENTOBOARD_STATE_DIR',
+    'BENTOBOARD_AUTH_USER', 'BENTOBOARD_AUTH_PASSWORD',
+  ]
+  for (const key of keys) savedEnv[key] = process.env[key]
   stateDir = await mkdtemp(join(tmpdir(), 'bentoboard-github-repos-'))
-  process.env.BENTOBOARD_MODE = 'github'
   process.env.BENTOBOARD_APP_ORIGIN = APP_ORIGIN
   process.env.BENTOBOARD_GITHUB_CLIENT_ID = 'github-client'
   process.env.BENTOBOARD_GITHUB_CLIENT_SECRET = 'github-secret'
-  process.env.BENTOBOARD_GITHUB_URL = GITHUB_URL
   process.env.BENTOBOARD_STATE_DIR = stateDir
-  delete process.env.BENTOBOARD_AUTH_USER
-  delete process.env.BENTOBOARD_AUTH_PASSWORD
   store = authStore(loadConfig())
 })
 
@@ -104,7 +101,6 @@ beforeEach(() => {
   vi.mocked(startConnect).mockClear()
   vi.mocked(getConnectStatus).mockClear()
   vi.mocked(isConnecting).mockClear()
-  process.env.BENTOBOARD_MODE = 'github'
 })
 
 afterEach(() => {
@@ -113,7 +109,6 @@ afterEach(() => {
 })
 
 afterAll(async () => {
-  process.env.BENTOBOARD_MODE = 'github'
   await store.saveConnection('alice', pendingConnection())
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) delete process.env[key]

@@ -15,8 +15,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export async function POST(request: NextRequest) {
   const config = loadConfig()
-  if (config.kind !== 'github') return unauthorized()
-
   const session = request.cookies.get(SESSION_COOKIE)?.value
   if (session === undefined) return unauthorized()
 
@@ -41,7 +39,6 @@ export async function POST(request: NextRequest) {
   try {
     const repositories = await listGitHubRepositories({
       token: connection.githubToken,
-      baseUrl: config.githubUrl,
     })
     const repository = repositories.find((item) => item.id === repoId)
     if (repository === undefined) {

@@ -1,8 +1,6 @@
 import 'server-only'
-import fs from 'node:fs'
 import path from 'node:path'
 
-import { loadConfig } from './config'
 import { isTicketFilename } from '../parsers/ticketParser'
 import { listTree, listTreeRecursive, readBlob, runGit, type GitRepo } from './repo'
 
@@ -13,35 +11,12 @@ export interface TicketFile {
   modifiedAt: string
 }
 
-function localTicketFiles(dir: string): TicketFile[] {
-  if (!fs.existsSync(dir)) return []
-
-  const files: TicketFile[] = []
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (!entry.isDirectory() || entry.isSymbolicLink()) continue
-    for (const file of fs.readdirSync(path.join(dir, entry.name), { withFileTypes: true })) {
-      if (!file.isFile() || file.isSymbolicLink() || !file.name.endsWith('.md')) continue
-      if (!isTicketFilename(file.name)) continue
-      const fullPath = path.join(dir, entry.name, file.name)
-      files.push({
-        relativePath: `${entry.name}/${file.name}`,
-        filename: file.name,
-        content: fs.readFileSync(fullPath, 'utf-8'),
-        modifiedAt: fs.statSync(fullPath).mtime.toISOString(),
-      })
-    }
-  }
-  return files
-}
-
 function gitRepo(workspaceRoot: string): GitRepo {
   return { dir: workspaceRoot, env: process.env }
 }
 
-/** List ticket markdown under a workspace-relative directory from HEAD or the working tree. */
+/** List ticket markdown under a workspace-relative directory from HEAD. */
 export async function ticketFiles(workspaceRoot: string, relativeDir: string): Promise<TicketFile[]> {
-  if (loadConfig().kind === 'local') return localTicketFiles(path.join(workspaceRoot, relativeDir))
-
   const repo = gitRepo(workspaceRoot)
   const fallbackTime = (await runGit(repo, ['log', '-1', '--format=%cI', 'HEAD'])).trim()
   const times = new Map<string, string>()
@@ -71,10 +46,8 @@ export async function ticketFiles(workspaceRoot: string, relativeDir: string): P
   return files
 }
 
-/** Check whether a directory exists in HEAD or on disk, without materializing it. */
+/** Check whether a directory exists in HEAD, without materializing it. */
 export async function ticketDirectoryExists(workspaceRoot: string, relativeDir: string): Promise<boolean> {
-  if (loadConfig().kind === 'local') return fs.existsSync(path.join(workspaceRoot, relativeDir))
-
   try {
     return (await listTree(gitRepo(workspaceRoot), 'HEAD', relativeDir)).length > 0
   } catch {
@@ -82,20 +55,11 @@ export async function ticketDirectoryExists(workspaceRoot: string, relativeDir: 
   }
 }
 
-/** List the immediate subdirectory names of a workspace-relative directory. */
+/** List the immediate subdirectory names from HEAD. */
 export async function subdirectoryNames(
   workspaceRoot: string,
   relativeDir: string
 ): Promise<string[]> {
-  if (loadConfig().kind === 'local') {
-    const dir = path.join(workspaceRoot, relativeDir)
-    if (!fs.existsSync(dir)) return []
-    return fs
-      .readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && !entry.isSymbolicLink())
-      .map((entry) => entry.name)
-  }
-
   const repo = gitRepo(workspaceRoot)
   try {
     const output = await runGit(repo, ['ls-tree', `HEAD:${relativeDir}`])
@@ -109,30 +73,14 @@ export async function subdirectoryNames(
   }
 }
 
-/** Count ticket files per phase folder under a workspace-relative directory. */
+/** Count ticket files per phase folder from HEAD. */
 export async function phaseTicketCounts(
   workspaceRoot: string,
   relativeDir: string
 ): Promise<Record<string, number>> {
   const counts: Record<string, number> = {}
-
-  if (loadConfig().kind === 'local') {
-    const dir = path.join(workspaceRoot, relativeDir)
-    if (!fs.existsSync(dir)) return counts
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (!entry.isDirectory() || entry.isSymbolicLink()) continue
-      let count = 0
-      for (const file of fs.readdirSync(path.join(dir, entry.name), { withFileTypes: true })) {
-        if (!file.isFile() || file.isSymbolicLink()) continue
-        if (!file.name.endsWith('.md') || !isTicketFilename(file.name)) continue
-        count++
-      }
-      counts[entry.name] = count
-    }
-    return counts
-  }
-
   const repo = gitRepo(workspaceRoot)
+
   for (const entry of await listTreeRecursive(repo, 'HEAD', relativeDir)) {
     if (entry.type !== 'blob' || entry.mode === '120000' || !entry.path.endsWith('.md')) continue
     const relativePath = entry.path.startsWith(`${relativeDir}/`)

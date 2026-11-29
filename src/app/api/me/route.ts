@@ -9,8 +9,6 @@ function unauthorized() {
 
 export async function GET(request: NextRequest) {
   const config = loadConfig()
-  if (config.kind !== 'github') return unauthorized()
-
   const token = request.cookies.get(SESSION_COOKIE)?.value
   if (token === undefined) return unauthorized()
 

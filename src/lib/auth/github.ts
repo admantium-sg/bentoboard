@@ -21,9 +21,6 @@ let sharedStore: AuthStore | undefined
 let sharedStateDir: string | undefined
 
 export function authStore(config: AppConfig = loadConfig()): AuthStore {
-  if (config.kind !== 'github') {
-    throw new Error('GitHub sign-in requires BENTOBOARD_MODE=github')
-  }
   if (sharedStore === undefined || sharedStateDir !== config.stateDir) {
     sharedStore = new AuthStore(config.stateDir)
     sharedStateDir = config.stateDir

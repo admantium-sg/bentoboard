@@ -41,7 +41,6 @@ beforeEach(async () => {
     appOrigin: 'https://bentoboard.example',
     githubClientId: 'github-client',
     githubClientSecret: 'github-secret',
-    githubUrl: 'https://github.com',
     stateDir,
     pushIntervalMs: 300000,
   })

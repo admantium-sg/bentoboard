@@ -18,8 +18,6 @@ function authError(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   const config = loadConfig()
-  if (config.kind !== 'github') return authError(request)
-
   const state = request.nextUrl.searchParams.get('state')
   const code = request.nextUrl.searchParams.get('code')
   const cookieState = request.cookies.get(STATE_COOKIE)?.value

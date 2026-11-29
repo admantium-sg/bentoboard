@@ -45,7 +45,6 @@ interface LsEntry {
 
 let root: string
 let repoDir: string
-let savedWorkspace: string | undefined
 let savedStateDir: string | undefined
 let docsRoute: typeof import('../app/api/docs/list/route')
 let lsRoute: typeof import('../app/api/fs/ls/route')
@@ -66,15 +65,11 @@ beforeAll(async () => {
   repoDir = path.join(root, 'repo')
   const remoteDir = path.join(root, 'remote.git')
   const seedDir = path.join(root, 'seed')
-  const localWorkspace = path.join(root, 'local')
   const stateDir = path.join(root, 'state')
 
-  savedWorkspace = process.env.BENTOBOARD_WORKSPACE_FOLDER
   savedStateDir = process.env.BENTOBOARD_STATE_DIR
-  process.env.BENTOBOARD_WORKSPACE_FOLDER = localWorkspace
   process.env.BENTOBOARD_STATE_DIR = stateDir
 
-  await mkdir(localWorkspace, { recursive: true })
   await mkdir(seedDir, { recursive: true })
   await git(['init', '--bare', '--initial-branch=main', remoteDir], root)
   await git(['init', '--initial-branch=main'], seedDir)
@@ -111,8 +106,6 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  if (savedWorkspace === undefined) delete process.env.BENTOBOARD_WORKSPACE_FOLDER
-  else process.env.BENTOBOARD_WORKSPACE_FOLDER = savedWorkspace
   if (savedStateDir === undefined) delete process.env.BENTOBOARD_STATE_DIR
   else process.env.BENTOBOARD_STATE_DIR = savedStateDir
   await rm(root, { recursive: true, force: true })
@@ -125,7 +118,6 @@ beforeEach(() => {
     appOrigin: 'https://bentoboard.example',
     githubClientId: 'github-client',
     githubClientSecret: 'github-secret',
-    githubUrl: 'https://github.com',
     stateDir: path.join(root, 'state'),
     pushIntervalMs: 300000,
   }

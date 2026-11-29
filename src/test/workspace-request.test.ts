@@ -17,7 +17,6 @@ const githubConfig: GitHubConfig = {
   appOrigin: 'https://bentoboard.example',
   githubClientId: 'github-client',
   githubClientSecret: 'github-secret',
-  githubUrl: 'https://github.com',
   stateDir: '/srv/bentoboard',
   pushIntervalMs: 300000,
 }
@@ -41,18 +40,6 @@ async function expectHttpError(result: Promise<string>, status: number): Promise
 describe('workspaceForRequest', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-  })
-
-  it('returns the configured folder in local mode without a cookie', async () => {
-    vi.mocked(loadConfig).mockReturnValue({ kind: 'local', workspaceFolder: '/tmp/local-ws' })
-
-    await expect(workspaceForRequest(requestWithCookie())).resolves.toBe('/tmp/local-ws')
-  })
-
-  it('ignores the session cookie in local mode', async () => {
-    vi.mocked(loadConfig).mockReturnValue({ kind: 'local', workspaceFolder: '/tmp/local-ws' })
-
-    await expect(workspaceForRequest(requestWithCookie('bb_session=token'))).resolves.toBe('/tmp/local-ws')
   })
 
   it('rejects a github request without a session with 401', async () => {

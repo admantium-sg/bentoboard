@@ -119,8 +119,12 @@ export default function WorkspacePage() {
         if (!res.ok) return
         const data = await res.json()
         setLeaveEntries(data.entries || [])
-        // Check for modified files and show dialog for the first one
-        const modified = (data.entries || []).find((e: LeaveEntry) => e.status === 'modified')
+        // Show the dialog for a modified file in the folder being opened.
+        const inFolder = (entry: LeaveEntry) =>
+          workspacePath === '' || entry.path.startsWith(`${workspacePath}/`)
+        const modified = (data.entries || []).find((e: LeaveEntry) =>
+          e.status === 'modified' && inFolder(e)
+        )
         if (modified) setModifiedFile(modified)
       } catch (err) {
         console.error('Failed to fetch leave entries:', err)

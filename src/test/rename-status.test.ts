@@ -85,7 +85,6 @@ beforeEach(() => {
     appOrigin: 'https://bentoboard.example',
     githubClientId: 'github-client',
     githubClientSecret: 'github-secret',
-    githubUrl: 'https://github.com',
     stateDir: path.join(root, 'state'),
     pushIntervalMs: 300000,
   }

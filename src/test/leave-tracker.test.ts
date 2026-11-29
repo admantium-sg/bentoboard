@@ -12,11 +12,9 @@ describe('leave-tracker', () => {
 
   beforeEach(() => {
     workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'bentoboard-leave-'))
-    process.env.BENTOBOARD_WORKSPACE_FOLDER = workspace
   })
 
   afterEach(() => {
-    delete process.env.BENTOBOARD_WORKSPACE_FOLDER
     fs.rmSync(workspace, { recursive: true, force: true })
   })
 

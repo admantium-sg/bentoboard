@@ -63,6 +63,13 @@ describe('AuthStore', () => {
     await expect(store.userForGitHubId('github-999')).resolves.toBeNull()
   })
 
+  it('refuses to attach an existing GitHub id to a different login', async () => {
+    await store.upsertUser(alice)
+
+    await expect(store.upsertUser({ ...alice, login: bob.login })).rejects.toThrow()
+    await expect(store.userForGitHubId(alice.id)).resolves.toEqual(alice)
+  })
+
   it('consumes an OAuth state only once', async () => {
     const state = await store.createState()
 
@@ -172,6 +179,23 @@ describe('AuthStore', () => {
     } finally {
       await rm(freshDir, { recursive: true, force: true })
     }
+  })
+
+  it('ignores connection records written by the previous backend', async () => {
+    await store.upsertUser(alice)
+    const filePath = join(stateDir, '.bb-auth.json')
+    const raw = JSON.parse(await readFile(filePath, 'utf8')) as Record<string, Record<string, unknown>>
+    raw.connections[alice.login] = {
+      gitlabProjectId: 7,
+      projectPath: 'alice/site',
+      defaultBranch: 'main',
+      repoPath: '/old/repo',
+      token: { ciphertext: 'x', iv: 'y', tag: 'z' },
+    }
+    await writeFile(filePath, JSON.stringify(raw))
+
+    await expect(store.getConnection(alice.login)).resolves.toBeNull()
+    await expect(store.userForGitHubId(alice.id)).resolves.toEqual(alice)
   })
 
   it('round-trips an encrypted connection', async () => {

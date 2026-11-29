@@ -34,16 +34,12 @@ const expectedProfile: UserProfile = {
 }
 
 const ENV_KEYS = [
-  'BENTOBOARD_MODE',
   'BENTOBOARD_APP_ORIGIN',
   'BENTOBOARD_GITHUB_CLIENT_ID',
   'BENTOBOARD_GITHUB_CLIENT_SECRET',
   'BENTOBOARD_GITHUB_CLIENT_ID',
   'BENTOBOARD_GITHUB_CLIENT_SECRET',
   'BENTOBOARD_STATE_DIR',
-  'BENTOBOARD_WORKSPACE_FOLDER',
-  'BENTOBOARD_AUTH_USER',
-  'BENTOBOARD_AUTH_PASSWORD',
 ]
 
 let stateDir: string
@@ -81,15 +77,12 @@ beforeAll(async () => {
   for (const key of ENV_KEYS) savedEnv[key] = process.env[key]
 
   stateDir = await mkdtemp(join(tmpdir(), 'bentoboard-github-auth-'))
-  process.env.BENTOBOARD_MODE = 'github'
   process.env.BENTOBOARD_APP_ORIGIN = 'https://bentoboard.example'
   process.env.BENTOBOARD_GITHUB_CLIENT_ID = 'github-client'
   process.env.BENTOBOARD_GITHUB_CLIENT_SECRET = 'github-secret'
   process.env.BENTOBOARD_GITHUB_CLIENT_ID = 'github-client'
   process.env.BENTOBOARD_GITHUB_CLIENT_SECRET = 'github-secret'
   process.env.BENTOBOARD_STATE_DIR = stateDir
-  delete process.env.BENTOBOARD_AUTH_USER
-  delete process.env.BENTOBOARD_AUTH_PASSWORD
 
   store = authStore(loadConfig())
 })
@@ -98,7 +91,6 @@ beforeEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
-  process.env.BENTOBOARD_MODE = 'github'
 })
 
 afterEach(() => {
@@ -115,7 +107,6 @@ afterAll(async () => {
     repoPath: join(stateDir, 'repo'),
     githubToken: 'flush',
   }
-  process.env.BENTOBOARD_MODE = 'github'
   await store.saveConnection('test-store', flushConnection)
   await authStore(loadConfig()).saveConnection('shared-store', flushConnection)
 
@@ -376,25 +367,6 @@ describe('route guard', () => {
     expect(proxy(sameOrigin).status).toBe(200)
   })
 
-  it('refuses a cross-site write in local mode', () => {
-    vi.stubEnv('BENTOBOARD_MODE', 'local')
-    vi.stubEnv('BENTOBOARD_WORKSPACE_FOLDER', '/tmp')
-    vi.stubEnv('BENTOBOARD_AUTH_USER', 'user')
-    vi.stubEnv('BENTOBOARD_AUTH_PASSWORD', 'pass')
-    const authorization = `Basic ${Buffer.from('user:pass').toString('base64')}`
-    const crossSite = new NextRequest('http://localhost:3333/api/fs/write', {
-      method: 'POST',
-      headers: { authorization, 'sec-fetch-site': 'cross-site' },
-    })
-    const cli = new NextRequest('http://localhost:3333/api/fs/write', {
-      method: 'POST',
-      headers: { authorization },
-    })
-
-    expect(proxy(crossSite).status).toBe(403)
-    expect(proxy(cli).status).toBe(200)
-  })
-
   it('keeps safe requests from other origins on the state check', () => {
     const callback = new NextRequest('http://localhost/api/auth/github/callback?code=1&state=2', {
       headers: { origin: 'https://evil.example' },
@@ -420,10 +392,4 @@ describe('landing page', () => {
     expect(screen.getByRole('link', { name: /sign in with github/i })).toBeTruthy()
   })
 
-  it('keeps the local mode redirect to /inbox', () => {
-    process.env.BENTOBOARD_MODE = 'local'
-    process.env.BENTOBOARD_WORKSPACE_FOLDER = stateDir
-
-    expect(() => Home()).toThrow()
-  })
 })

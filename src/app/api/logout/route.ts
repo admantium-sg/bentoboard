@@ -5,11 +5,9 @@ import { loadConfig } from '@/lib/git/config'
 
 export async function POST(request: NextRequest) {
   const config = loadConfig()
-  if (config.kind === 'github') {
-    const token = request.cookies.get(SESSION_COOKIE)?.value
-    if (token !== undefined) {
-      await authStore(config).deleteSession(token)
-    }
+  const token = request.cookies.get(SESSION_COOKIE)?.value
+  if (token !== undefined) {
+    await authStore(config).deleteSession(token)
   }
 
   const response = NextResponse.redirect(new URL('/', request.url), { status: 302 })

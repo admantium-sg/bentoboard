@@ -158,6 +158,16 @@ function parseMap<T>(
   return result
 }
 
+function parseConnections(value: unknown): Record<string, StoredConnection> {
+  if (!isRecord(value)) throw new Error('Invalid auth store')
+  const result: Record<string, StoredConnection> = {}
+  for (const [key, item] of Object.entries(value)) {
+    const parsed = parseConnection(item)
+    if (parsed !== null) result[key] = parsed
+  }
+  return result
+}
+
 function parseAuth(raw: string): StoredAuth {
   const parsed: unknown = JSON.parse(raw)
   if (!isRecord(parsed)) throw new Error('Invalid auth store')
@@ -166,7 +176,7 @@ function parseAuth(raw: string): StoredAuth {
     users: parseMap(parsed.users, parseProfile),
     sessions: parseMap(parsed.sessions, parseSession),
     states: parseMap(parsed.states, parseStateEntry),
-    connections: parseMap(parsed.connections, parseConnection),
+    connections: parseConnections(parsed.connections),
   }
 }
 
@@ -260,6 +270,12 @@ export class AuthStore {
       const existing = auth.users[profile.login]
       if (existing !== undefined && existing.id !== profile.id) {
         throw new Error(`GitHub id ${existing.id} already owns login ${profile.login}`)
+      }
+      const owner = Object.values(auth.users).find((user) =>
+        user.id === profile.id && user.login !== profile.login
+      )
+      if (owner !== undefined) {
+        throw new Error(`GitHub id ${profile.id} already owns login ${owner.login}`)
       }
       auth.users[profile.login] = profile
       await this.writeAuth(auth)

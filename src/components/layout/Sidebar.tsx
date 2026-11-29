@@ -68,7 +68,6 @@ export function Sidebar() {
         const payload: unknown = await response.json()
         if (isSyncStatus(payload)) setSyncStatus(payload)
       } catch {
-        // Local mode has no git status endpoint.
       }
     }
     void refresh()

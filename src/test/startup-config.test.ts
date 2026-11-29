@@ -3,11 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const root = process.cwd()
-const modeVariables = [
-  'BENTOBOARD_MODE',
-  'BENTOBOARD_WORKSPACE_FOLDER',
-  'BENTOBOARD_AUTH_USER',
-  'BENTOBOARD_AUTH_PASSWORD',
+const variables = [
   'BENTOBOARD_GITHUB_CLIENT_ID',
   'BENTOBOARD_GITHUB_CLIENT_SECRET',
   'BENTOBOARD_APP_ORIGIN',
@@ -15,7 +11,6 @@ const modeVariables = [
   'BENTOBOARD_PUSH_INTERVAL_MS',
   'BENTOBOARD_GIT_AUTHOR_NAME',
   'BENTOBOARD_GIT_AUTHOR_EMAIL',
-  'BENTOBOARD_GITHUB_URL',
 ]
 
 describe('startup configuration', () => {
@@ -27,14 +22,14 @@ describe('startup configuration', () => {
     expect(packageJson.scripts.start).toBe('node .next/standalone/server.js')
   })
 
-  it('lists every mode variable with a blank value', async () => {
+  it('lists every GitHub variable with a blank value', async () => {
     const envExample = await readFile(path.join(root, '.env.example'), 'utf8')
     const assignments = envExample.split('\n').flatMap((line) => {
       const match = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line)
       return match === null ? [] : [{ name: match[1], value: match[2] }]
     })
 
-    expect(assignments.map((assignment) => assignment.name).sort()).toEqual([...modeVariables].sort())
+    expect(assignments.map((assignment) => assignment.name).sort()).toEqual([...variables].sort())
     expect(assignments.filter((assignment) => assignment.value !== '')).toEqual([])
   })
 
@@ -44,19 +39,11 @@ describe('startup configuration', () => {
     expect(nextConfig).not.toContain('outputFileTracingIncludes')
   })
 
-  it('describes the required workspace folder without bundled content', async () => {
+  it('describes GitHub-backed workspaces without mentioning local mode', async () => {
     const readme = await readFile(path.join(root, 'README.md'), 'utf8')
 
-    expect(readme).not.toContain('Next includes those files in the standalone server output')
-    expect(readme).not.toContain('/tmp/workspace')
-    expect(readme).toContain('BENTOBOARD_WORKSPACE_FOLDER')
-  })
-
-  it('refuses to start in local mode without a workspace folder', async () => {
-    const { loadConfig } = await import('../lib/git/config')
-
-    expect(() => loadConfig({ NODE_ENV: 'test', BENTOBOARD_MODE: 'local' })).toThrow(
-      /BENTOBOARD_WORKSPACE_FOLDER/
-    )
+    expect(readme).not.toContain('BENTOBOARD_MODE')
+    expect(readme).not.toContain('BENTOBOARD_WORKSPACE_FOLDER')
+    expect(readme).not.toContain('HTTP Basic')
   })
 })

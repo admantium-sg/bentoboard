@@ -10,7 +10,28 @@ import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { gitPathFor, isSafeSegment, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { findTicketFile } from '@/lib/ticket-lookup'
+import { ticketFiles } from '@/lib/git/ticket-source'
+import { ticketIdFromFilename } from '@/lib/parsers/ticketParser'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+
+async function findTicketContent(
+  workspaceRoot: string,
+  project: string,
+  id: string
+): Promise<{ filePath: string; content: string } | null> {
+  const hit = findTicketFile(workspaceRoot, project, id)
+  if (hit !== null) {
+    return { filePath: hit.filePath, content: fs.readFileSync(hit.filePath, 'utf-8') }
+  }
+
+  const files = await ticketFiles(workspaceRoot, `kanban/${project}`)
+  const match = files.find((file) => ticketIdFromFilename(file.filename) === id)
+  if (match === undefined) return null
+  return {
+    filePath: path.join(workspaceRoot, 'kanban', project, match.relativePath),
+    content: match.content,
+  }
+}
 
 function normalizeId(rawId: string): string | null {
   const id = rawId.toUpperCase()
@@ -31,11 +52,10 @@ export async function GET(
     if (!isSafeSegment(project) || !id) return NextResponse.json({ error: 'Invalid project or ticket id' }, { status: 400 })
 
     const workspaceRoot = await workspaceForRequest(request)
-    const hit = findTicketFile(workspaceRoot, project, id)
-    if (!hit) return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
+    const found = await findTicketContent(workspaceRoot, project, id)
+    if (found === null) return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
 
-    const content = fs.readFileSync(hit.filePath, 'utf-8')
-    return NextResponse.json({ id, content, hash: sha256(content) })
+    return NextResponse.json({ id, content: found.content, hash: sha256(found.content) })
   } catch (error) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
@@ -75,15 +95,15 @@ export async function POST(
     const repo: GitRepo | null = loadConfig().kind === 'github'
       ? { dir: workspaceRoot, env: process.env }
       : null
-    const hit = findTicketFile(workspaceRoot, project, id)
-    if (!hit) return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
+    const found = await findTicketContent(workspaceRoot, project, id)
+    if (found === null) return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
 
-    const gitPath = gitPathFor(workspaceRoot, hit.filePath)
+    const gitPath = gitPathFor(workspaceRoot, found.filePath)
 
     return await runSerialized(workspaceRoot, async () => {
       let mutating = false
       try {
-        const currentContent = fs.readFileSync(hit.filePath, 'utf-8')
+        const currentContent = found.content
         const currentHash = sha256(currentContent)
         if (currentHash !== expectedHash) {
           return NextResponse.json({
@@ -93,12 +113,13 @@ export async function POST(
           }, { status: 409 })
         }
 
-        const tempPath = uuidTempPath(path.dirname(hit.filePath), path.basename(hit.filePath))
+        fs.mkdirSync(path.dirname(found.filePath), { recursive: true })
+        const tempPath = uuidTempPath(path.dirname(found.filePath), path.basename(found.filePath))
         mutating = true
         fs.writeFileSync(tempPath, content, 'utf-8')
-        fs.renameSync(tempPath, hit.filePath)
+        fs.renameSync(tempPath, found.filePath)
 
-        const stats = fs.statSync(hit.filePath)
+        const stats = fs.statSync(found.filePath)
         if (repo !== null) {
           const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
           const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))

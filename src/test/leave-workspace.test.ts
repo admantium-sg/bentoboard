@@ -11,9 +11,7 @@ import { loadConfig, type GitHubConfig } from '../lib/git/config'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 
 let root: string
-let localWorkspace: string
 let cloneDir: string
-let savedWorkspace: string | undefined
 let scanRoute: typeof import('../app/api/leave-tracker/scan/route')
 
 function apiRequest(): NextRequest {
@@ -25,20 +23,13 @@ function apiRequest(): NextRequest {
 
 beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), 'bentoboard-leave-workspace-'))
-  localWorkspace = path.join(root, 'local')
   cloneDir = path.join(root, 'clone')
-  await mkdir(localWorkspace, { recursive: true })
   await mkdir(cloneDir, { recursive: true })
-  await writeFile(path.join(localWorkspace, 'local-only.md'), '# Local\n')
   await writeFile(path.join(cloneDir, 'connected.md'), '# Connected\n')
-  savedWorkspace = process.env.BENTOBOARD_WORKSPACE_FOLDER
-  process.env.BENTOBOARD_WORKSPACE_FOLDER = localWorkspace
   scanRoute = await import('../app/api/leave-tracker/scan/route')
 })
 
 afterAll(async () => {
-  if (savedWorkspace === undefined) delete process.env.BENTOBOARD_WORKSPACE_FOLDER
-  else process.env.BENTOBOARD_WORKSPACE_FOLDER = savedWorkspace
   await rm(root, { recursive: true, force: true })
 })
 
@@ -49,7 +40,6 @@ beforeEach(() => {
     appOrigin: 'https://bentoboard.example',
     githubClientId: 'github-client',
     githubClientSecret: 'github-secret',
-    githubUrl: 'https://github.com',
     stateDir: path.join(root, 'state'),
     pushIntervalMs: 300000,
   }

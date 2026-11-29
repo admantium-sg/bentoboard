@@ -1,10 +1,7 @@
-import { redirect } from 'next/navigation'
-
 import { Landing } from '@/components/layout/Landing'
 
 export const dynamic = 'force-dynamic'
 
 export default function Home() {
-  if (process.env.BENTOBOARD_MODE === 'github') return <Landing />
-  redirect('/inbox')
+  return <Landing />
 }
