@@ -301,6 +301,8 @@ describe('connect page', () => {
 
     const button = screen.getByRole('button', { name: /Site/ })
     fireEvent.click(button)
+    expect(button.getAttribute('aria-pressed')).toBe('true')
     await waitFor(() => expect(screen.getByText('Stage: done')).toBeTruthy(), { timeout: 3000 })
+    expect(screen.getByRole('complementary', { name: 'Connection status' }).textContent).toContain('Stage: done')
   })
 })

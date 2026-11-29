@@ -108,12 +108,14 @@ export default function ConnectPage() {
   }
 
   return (
-    <main className="max-w-3xl">
+    <main className="max-w-5xl">
       <h1 className="text-[24px] font-semibold mb-2">Connect a repository</h1>
       <p className="text-[14px] mb-8 opacity-70">
-        Pick the GitHub project that will hold your four workspaces.
+        Pick the GitHub repository that will hold your four workspaces.
       </p>
 
+      <div className="grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
+        <section aria-label="Repositories">
       {loading && (
         <p role="status" className="flex items-center gap-2 text-[14px]">
           <span aria-hidden="true" className={`w-5 h-5 border-2 rounded-full ${spinnerClass}`} />
@@ -138,7 +140,10 @@ export default function ConnectPage() {
           key={repository.id}
           type="button"
           onClick={() => { void connect(repository.id) }}
-          className="block w-full text-left rounded-xl px-4 py-3 mb-2"
+          aria-pressed={selectedId === repository.id}
+          className={`block w-full text-left rounded-xl px-4 py-3 mb-2 transition-opacity hover:opacity-80 ${
+            selectedId === repository.id ? 'ring-2 ring-[var(--accent)]' : ''
+          }`}
           style={{ background: 'var(--glass-bg-flat)', border: '1px solid var(--border-subtle)' }}
         >
           <span className="block text-[15px] font-medium">{repository.name}</span>
@@ -146,12 +151,22 @@ export default function ConnectPage() {
         </button>
       ))}
 
-      {stage !== null && (
-        <div role="status" aria-label={`Stage: ${stage}`} className="flex items-center gap-2 text-[14px] mt-6">
+        </section>
+
+        <aside
+          aria-label="Connection status"
+          className="rounded-xl p-4 h-fit"
+          style={{ background: 'var(--glass-bg-flat)', border: '1px solid var(--border-subtle)' }}
+        >
+          {stage === null && error === null && (
+            <p className="text-[13px] opacity-70">Select a repository to connect.</p>
+          )}
+          {stage !== null && (
+        <div role="status" aria-label={`Stage: ${stage}`} className="flex flex-col gap-2 text-[14px]">
           <span aria-hidden="true" className={`w-5 h-5 border-2 rounded-full ${stageSpinnerClass}`} />
           <span>{`Stage: ${stage}`}</span>
           {error !== null && (
-            <span role="alert" className="text-[13px]" style={{ color: 'var(--error)' }}>
+            <span role="alert" className="text-[13px] break-words" style={{ color: 'var(--error)' }}>
               {error}
             </span>
           )}
@@ -168,8 +183,8 @@ export default function ConnectPage() {
         </div>
       )}
 
-      {stage === null && error !== null && (
-        <div role="alert" className="mt-6">
+          {stage === null && error !== null && (
+        <div role="alert">
           <p className="text-[14px]">{error}</p>
           {selectedId !== null && (
             <button
@@ -182,7 +197,9 @@ export default function ConnectPage() {
             </button>
           )}
         </div>
-      )}
+          )}
+        </aside>
+      </div>
     </main>
   )
 }

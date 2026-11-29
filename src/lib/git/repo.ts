@@ -57,13 +57,15 @@ function gitError(error: unknown): string {
 
 export async function runGit(repo: GitRepo, args: string[]): Promise<string> {
   try {
-    const { stdout } = await execFileAsync('git', args, {
+    const result = await execFileAsync('git', args, {
       cwd: repo.dir,
       env: { ...process.env, ...repo.env },
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
     })
-    return stdout
+    if (typeof result === 'string') return result
+    if (typeof result?.stdout === 'string') return result.stdout
+    throw new Error(`git failed: unexpected result from git ${args[0] ?? ''}: ${typeof result}`)
   } catch (error) {
     throw new Error(`git failed: ${gitError(error)}`)
   }
