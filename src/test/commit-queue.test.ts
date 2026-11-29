@@ -308,6 +308,22 @@ describe('mutating routes in GitLab mode', () => {
     expect(await runGit(repo, ['show', 'HEAD:note.md'])).toBe('first\n')
   })
 
+  it('does not discard an external edit when a stale hash conflicts', async () => {
+    const { repo, repoDir } = await cloneFixture('route-stale-external')
+    activeRepoDir = repoDir
+    await materialize(repo)
+    await writeFile(path.join(repoDir, 'note.md'), '# External draft\n')
+
+    const response = await writeRoute.POST(bodyRequest('/api/fs/write', 'POST', {
+      path: 'note.md',
+      content: '# New content\n',
+      expectedHash: sha256(SEED_NOTE),
+    }))
+
+    expect(response.status).toBe(409)
+    expect(await readFile(path.join(repoDir, 'note.md'), 'utf8')).toBe('# External draft\n')
+  })
+
   it('keeps the winner when a create loses an EEXIST race', async () => {
     const { repo, repoDir } = await cloneFixture('route-create-race')
     activeRepoDir = repoDir

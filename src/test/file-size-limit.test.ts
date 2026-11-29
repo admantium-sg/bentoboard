@@ -15,6 +15,7 @@ let previousWorkspace: string | undefined
 let writeRoute: typeof import('../app/api/fs/write/route')
 let readRoute: typeof import('../app/api/fs/read/route')
 let docsRoute: typeof import('../app/api/docs/[...path]/route')
+let contentRoute: typeof import('../app/api/kanban/ticket/[project]/[id]/content/route')
 
 function jsonRequest(url: string, body: unknown): NextRequest {
   return new NextRequest(url, {
@@ -33,6 +34,7 @@ beforeAll(async () => {
   writeRoute = await import('../app/api/fs/write/route')
   readRoute = await import('../app/api/fs/read/route')
   docsRoute = await import('../app/api/docs/[...path]/route')
+  contentRoute = await import('../app/api/kanban/ticket/[project]/[id]/content/route')
 })
 
 beforeEach(() => {
@@ -68,6 +70,42 @@ describe('file size limit', () => {
 
     expect(response.status).toBe(400)
     expect(await response.json()).toMatchObject({ error: 'File too large', maxSize: LIMIT })
+  })
+
+  it('checks the size of an oversized document before reading its content', async () => {
+    const target = path.join(workspace, 'oversized.md')
+    fs.writeFileSync(target, MULTIBYTE)
+    const readSpy = vi.spyOn(fs, 'readFileSync')
+
+    try {
+      const response = await docsRoute.GET(new NextRequest('http://localhost/api/docs/oversized.md'), {
+        params: Promise.resolve({ path: ['oversized.md'] }),
+      })
+      expect(response.status).toBe(400)
+      expect(readSpy).not.toHaveBeenCalledWith(target, 'utf-8')
+    } finally {
+      readSpy.mockRestore()
+    }
+  })
+
+  it('applies the limit to ticket content writes', async () => {
+    const ticketDir = path.join(workspace, 'kanban', 'demo', 'backlog')
+    fs.mkdirSync(ticketDir, { recursive: true })
+    const initial = '# Big ticket\n'
+    fs.writeFileSync(path.join(ticketDir, 'DEMO-001-big.md'), initial)
+    const hash = createHash('sha256').update(initial, 'utf8').digest('hex')
+
+    const response = await contentRoute.POST(
+      jsonRequest('http://localhost/api/kanban/ticket/demo/DEMO-001/content', {
+        content: MULTIBYTE,
+        expectedHash: hash,
+      }),
+      { params: Promise.resolve({ project: 'demo', id: 'DEMO-001' }) }
+    )
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ error: 'Content too large', maxSize: LIMIT })
+    expect(fs.readFileSync(path.join(ticketDir, 'DEMO-001-big.md'), 'utf8')).toBe(initial)
   })
 
   it('applies the limit to document reads and writes', async () => {

@@ -37,6 +37,10 @@ export async function GET(
     const fullPath = realInside(workspaceRoot, docPath)
     const gitPath = gitPathFor(workspaceRoot, fullPath)
     const onDisk = fs.existsSync(fullPath)
+    const stats = onDisk ? fs.statSync(fullPath) : null
+    if (stats !== null && (!stats.isFile() || stats.size > MAX_FILE_SIZE)) {
+      return NextResponse.json({ error: 'File too large', path: docPath, maxSize: MAX_FILE_SIZE }, { status: 400 })
+    }
     let content: string
     if (onDisk) {
       content = fs.readFileSync(fullPath, 'utf-8')
@@ -54,7 +58,6 @@ export async function GET(
       return NextResponse.json({ error: 'File too large', path: docPath, maxSize: MAX_FILE_SIZE }, { status: 400 })
     }
 
-    const stats = onDisk ? fs.statSync(fullPath) : null
     const firstLine = content.split('\n')[0]
     const title = firstLine.startsWith('# ') ? firstLine.slice(2).trim() : path.basename(docPath, '.md')
 
@@ -110,7 +113,6 @@ export async function POST(
       let existed = false
       let mutating = false
       try {
-        if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
         existed = fs.existsSync(fullPath)
         const currentContent = existed ? fs.readFileSync(fullPath, 'utf-8') : ''
         const currentHash = sha256(currentContent)

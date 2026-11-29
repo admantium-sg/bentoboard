@@ -71,26 +71,22 @@ export async function POST(
     const repo: GitRepo | null = loadConfig().kind === 'gitlab'
       ? { dir: workspaceRoot, env: process.env }
       : null
-    const ticketInfo = findTicketFile(workspaceRoot, project, id)
-    if (!ticketInfo) return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
-    if (ticketInfo.phase === phase) {
-      return NextResponse.json({ success: true, id, phase, message: 'Ticket already in this phase' })
-    }
-
-    const base = safeChild(path.join(workspaceRoot, 'kanban'), project)
-    const targetDir = safeChild(base, phase)
-    const targetPath = path.join(targetDir, path.basename(ticketInfo.filePath))
-    const oldGitPath = gitPathFor(workspaceRoot, ticketInfo.filePath)
-    const targetGitPath = gitPathFor(workspaceRoot, targetPath)
-
     return await runSerialized(workspaceRoot, async () => {
+      const ticketInfo = findTicketFile(workspaceRoot, project, id)
+      if (!ticketInfo) return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
+      if (ticketInfo.phase === phase) {
+        return NextResponse.json({ success: true, id, phase, message: 'Ticket already in this phase' })
+      }
+
+      const base = safeChild(path.join(workspaceRoot, 'kanban'), project)
+      const targetDir = safeChild(base, phase)
+      const targetPath = path.join(targetDir, path.basename(ticketInfo.filePath))
+      const oldGitPath = gitPathFor(workspaceRoot, ticketInfo.filePath)
+      const targetGitPath = gitPathFor(workspaceRoot, targetPath)
+
       let moved = false
       let tempPath: string | undefined
       try {
-        if (repo !== null) {
-          await runGit(repo, ['checkout', 'HEAD', '--', oldGitPath]).catch(() => '')
-          await runGit(repo, ['checkout', 'HEAD', '--', targetGitPath]).catch(() => '')
-        }
         try {
           fs.lstatSync(targetPath)
           return NextResponse.json({ error: 'Target ticket already exists', id }, { status: 409 })

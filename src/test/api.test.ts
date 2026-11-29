@@ -100,6 +100,37 @@ describe('API boundaries', () => {
     expect(fs.readFileSync(path.join(workspace, 'note.txt'), 'utf8')).toBe('from tab A')
   })
 
+  it('does not reuse the id of a ticket without a slug', async () => {
+    const backlog = path.join(workspace, 'kanban', 'demo', 'backlog')
+    fs.mkdirSync(backlog, { recursive: true })
+    fs.writeFileSync(path.join(backlog, 'DEMO-001.md'), '# DEMO-001 One')
+
+    const response = await ticketsRoute.POST(bodyRequest('http://localhost/api/kanban/tickets', 'POST', {
+      project: 'demo',
+      title: 'Two',
+    }))
+    const body: unknown = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body).toMatchObject({ ticket: { id: 'DEMO-002' } })
+  })
+
+  it('moves a ticket twice when both moves arrive together', async () => {
+    const base = path.join(workspace, 'kanban', 'demo')
+    fs.mkdirSync(path.join(base, 'backlog'), { recursive: true })
+    fs.writeFileSync(path.join(base, 'backlog', 'DEMO-003-three.md'), '# DEMO-003 Three')
+    const params = { params: Promise.resolve({ project: 'demo', id: 'DEMO-003' }) }
+
+    const [first, second] = await Promise.all(['done', 'to-do'].map((phase) =>
+      phaseRoute.POST(
+        bodyRequest('http://localhost/api/kanban/ticket/demo/DEMO-003/phase', 'POST', { phase }),
+        params
+      )
+    ))
+
+    expect([first.status, second.status].sort()).toEqual([200, 200])
+  })
+
   it('refuses a phase move onto an existing ticket', async () => {
     const base = path.join(workspace, 'kanban', 'demo')
     fs.mkdirSync(path.join(base, 'backlog'), { recursive: true })

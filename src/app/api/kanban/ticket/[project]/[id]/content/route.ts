@@ -3,6 +3,7 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
+import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
 import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
@@ -66,6 +67,9 @@ export async function POST(
     if (typeof content !== 'string' || typeof expectedHash !== 'string') {
       return NextResponse.json({ error: 'content and expectedHash are required' }, { status: 400 })
     }
+    if (Buffer.byteLength(content, 'utf8') > MAX_FILE_SIZE) {
+      return NextResponse.json({ error: 'Content too large', maxSize: MAX_FILE_SIZE }, { status: 400 })
+    }
 
     const workspaceRoot = await workspaceForRequest(request)
     const repo: GitRepo | null = loadConfig().kind === 'gitlab'
@@ -79,7 +83,6 @@ export async function POST(
     return await runSerialized(workspaceRoot, async () => {
       let mutating = false
       try {
-        if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
         const currentContent = fs.readFileSync(hit.filePath, 'utf-8')
         const currentHash = sha256(currentContent)
         if (currentHash !== expectedHash) {

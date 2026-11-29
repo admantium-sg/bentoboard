@@ -43,7 +43,17 @@ export async function ticketFiles(workspaceRoot: string, relativeDir: string): P
   if (loadConfig().kind === 'local') return localTicketFiles(path.join(workspaceRoot, relativeDir))
 
   const repo = gitRepo(workspaceRoot)
-  const modifiedAt = (await runGit(repo, ['log', '-1', '--format=%cI', 'HEAD'])).trim()
+  const fallbackTime = (await runGit(repo, ['log', '-1', '--format=%cI', 'HEAD'])).trim()
+  const times = new Map<string, string>()
+  let commitTime = ''
+  for (const line of (await runGit(repo, ['log', '--name-only', '--format=%cI', 'HEAD'])).split('\n')) {
+    const trimmed = line.trim()
+    if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
+      commitTime = trimmed
+    } else if (trimmed !== '' && commitTime !== '') {
+      times.set(trimmed, commitTime)
+    }
+  }
   const prefix = `${relativeDir}/`
   const files: TicketFile[] = []
 
@@ -55,7 +65,7 @@ export async function ticketFiles(workspaceRoot: string, relativeDir: string): P
       relativePath,
       filename: path.posix.basename(relativePath),
       content: await readBlob(repo, entry.oid),
-      modifiedAt,
+      modifiedAt: times.get(entry.path) ?? fallbackTime,
     })
   }
   return files

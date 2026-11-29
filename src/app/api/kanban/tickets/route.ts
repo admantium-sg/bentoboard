@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
         if (!fs.existsSync(dir)) continue
         for (const file of fs.readdirSync(dir, { withFileTypes: true })) {
           if (!file.isFile() || file.isSymbolicLink()) continue
-          const match = file.name.match(/^([A-Z]+)-(\d+)-/)
+          const match = file.name.replace(/\.md$/, '').match(/^([A-Z]+)-(\d+)(?:-|$)/)
           if (!match) continue
           acronym ??= match[1]
           maxNumber = Math.max(maxNumber, Number.parseInt(match[2], 10))
@@ -135,7 +135,6 @@ export async function POST(request: NextRequest) {
 
       let owned = false
       try {
-        if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
         if (fs.existsSync(target)) {
           return NextResponse.json({ error: 'Ticket already exists', path: `kanban/${project}/${phase}/${filename}` }, { status: 409 })
         }

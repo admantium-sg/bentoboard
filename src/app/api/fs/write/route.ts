@@ -46,7 +46,6 @@ export async function POST(request: NextRequest) {
       let existed = false
       let mutating = false
       try {
-        if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
         const currentContent = fs.existsSync(fullPath) ? fs.readFileSync(fullPath, 'utf-8') : ''
         const currentHash = sha256(currentContent)
         if (currentHash !== expected) {

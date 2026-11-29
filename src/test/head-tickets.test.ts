@@ -12,6 +12,7 @@ vi.mock('../lib/git/config', () => ({ loadConfig: vi.fn() }))
 import { loadConfig, type GitLabConfig } from '../lib/git/config'
 import { cloneProject } from '../lib/git/repo'
 import { setWorkspaceLookup } from '../lib/workspace-request'
+import { ticketFiles } from '../lib/git/ticket-source'
 
 // Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
@@ -109,6 +110,44 @@ describe('kanban reads without a checkout', () => {
     const data: unknown = await response.json()
     expect(data).toMatchObject({ project: 'demo', stats: { total: 1, byPhase: { backlog: 1 } } })
     expect(await readdir(repoDir)).toEqual(['.git'])
+  })
+
+  it('gives each ticket the time of its own last commit', async () => {
+    const localRoot = await mkdtemp(path.join(tmpdir(), 'bentoboard-ticket-times-'))
+    try {
+      const seedDir = path.join(localRoot, 'seed')
+      const remoteDir = path.join(localRoot, 'remote.git')
+      const cloneDir = path.join(localRoot, 'clone')
+      const ticketDir = path.join(seedDir, 'kanban', 'demo', 'backlog')
+      const commit = (date: string, message: string, cwd: string): Promise<{ stdout: string }> =>
+        execFileAsync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', message], {
+          cwd,
+          encoding: 'utf8',
+          env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+        })
+
+      await mkdir(ticketDir, { recursive: true })
+      await git(['init', '--bare', '--initial-branch=main', remoteDir], localRoot)
+      await git(['init', '--initial-branch=main'], seedDir)
+      await writeFile(path.join(ticketDir, 'DEMO-001-one.md'), TICKET, 'utf8')
+      await git(['add', '--', '.'], seedDir)
+      await commit('2026-01-01T00:00:00+00:00', 'first ticket', seedDir)
+      await writeFile(path.join(ticketDir, 'DEMO-002-two.md'), '# DEMO-002 Two\n', 'utf8')
+      await git(['add', '--', '.'], seedDir)
+      await commit('2026-02-01T00:00:00+00:00', 'second ticket', seedDir)
+      await git(['remote', 'add', 'origin', `file://${remoteDir}`], seedDir)
+      await git(['push', 'origin', 'main'], seedDir)
+      await cloneProject({ dir: cloneDir, remoteUrl: `file://${remoteDir}`, branch: 'main', token: TOKEN })
+      await git(['fetch', '--unshallow'], cloneDir)
+
+      const files = await ticketFiles(cloneDir, 'kanban/demo')
+      expect(files.map((file) => file.modifiedAt).sort()).toEqual([
+        '2026-01-01T00:00:00Z',
+        '2026-02-01T00:00:00Z',
+      ])
+    } finally {
+      await rm(localRoot, { recursive: true, force: true })
+    }
   })
 
   it('opens a ticket from HEAD when the working tree has no folders', async () => {
