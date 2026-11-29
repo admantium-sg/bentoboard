@@ -9,14 +9,11 @@ including the gaps listed at the end of this file).
 ## 1. What the app is
 
 BentoBoard is a kanban board and workspace browser whose data lives as plain files in a
-git repository. There are two ways to run it:
+GitHub repository. There is one mode: a user signs in with GitHub OAuth, grants `repo read:user`,
+and BentoBoard clones one chosen repository onto the server. There is no local workspace mode
+and no Basic authentication.
 
-| Mode | `BENTOBOARD_MODE` | Data lives in | Auth |
-|---|---|---|---|
-| **Local** | `local` (default) | a folder on the server (`BENTOBOARD_WORKSPACE_FOLDER`) | HTTP Basic, required |
-| **GitHub** | `github` | a GitHub repository cloned onto the server | one GitHub sign-in with `repo` access |
-
-In both modes the workspace root holds four folders, each a workspace:
+The workspace root holds four folders, each a workspace:
 
 | Folder | Purpose |
 |---|---|
@@ -25,11 +22,11 @@ In both modes the workspace root holds four folders, each a workspace:
 | `inbox/` | quick capture, items waiting for a decision |
 | `drafts/` | documents being written |
 
-Everything the user changes becomes a git commit in GitHub mode.
+Everything the user changes becomes a git commit.
 
 ---
 
-## 2. Modes and startup
+## 2. Startup and request guard
 
 ### 2.1 Configuration (`src/lib/git/config.ts`)
 
@@ -37,55 +34,35 @@ Configuration is read from environment variables through `loadConfig()`. A missi
 variable throws at startup, so a misconfigured deployment fails at boot rather than per
 request.
 
-Local mode requires `BENTOBOARD_WORKSPACE_FOLDER`, `BENTOBOARD_AUTH_USER` and
-`BENTOBOARD_AUTH_PASSWORD`: it serves the workspace over the network, so it refuses to
-start without credentials.
-
-GitHub mode requires `BENTOBOARD_GITHUB_CLIENT_ID`, `BENTOBOARD_GITHUB_CLIENT_SECRET` and
-`BENTOBOARD_APP_ORIGIN`. Optional: `BENTOBOARD_GITHUB_URL` (API base, default
-`https://api.github.com`), `BENTOBOARD_STATE_DIR` (default `~/.bentoboard`),
+Configuration requires `BENTOBOARD_GITHUB_CLIENT_ID`, `BENTOBOARD_GITHUB_CLIENT_SECRET`
+and `BENTOBOARD_APP_ORIGIN`. Optional: `BENTOBOARD_STATE_DIR` (default `$HOME/.bentoboard`, so `HOME` is required when it is unset),
 `BENTOBOARD_PUSH_INTERVAL_MS` (default 300000 = 5 minutes), `BENTOBOARD_GIT_AUTHOR_NAME`
-and `BENTOBOARD_GIT_AUTHOR_EMAIL`.
+and `BENTOBOARD_GIT_AUTHOR_EMAIL`. GitHub REST calls use `https://api.github.com`; git
+remotes use `https://github.com/<owner>/<repo>.git`.
 
-### 2.2 Workspace validation (`src/lib/workspace.ts`)
+### 2.2 Startup (`src/instrumentation.ts`)
 
-`validateWorkspace()` resolves the configured folder to an absolute path, creates it if it
-does not exist, and checks that it is a directory with read and write permission. It throws
-a message naming the offending variable if any check fails. The result is cached per
-(configured path, working directory) pair.
+On boot the app reads the users directory in the state dir, and for every login with a
+The app starts a timer that repeats the sync every `BENTOBOARD_PUSH_INTERVAL_MS`, then runs one sync for every login with a stored connection. A global flag prevents a second loop from starting.
 
-### 2.3 Startup (`src/instrumentation.ts`)
+### 2.3 Request guard (`src/proxy.ts`)
 
-On boot in GitHub mode the app reads the users directory in the state dir, and for every
-login with a stored connection runs one sync. It then starts a timer that repeats the sync
-every `BENTOBOARD_PUSH_INTERVAL_MS`. A global flag prevents a second loop from starting.
-
-### 2.4 Request guard (`src/proxy.ts`)
-
-Runs on every request except static assets.
-
-**Local mode.** Requests must carry HTTP Basic credentials; the comparison is
-constant-time and a wrong or malformed credential produces the same 401.
-
-**GitHub mode.** Two rules:
+Runs on every request except static assets. Two rules:
 
 1. *Origin check.* Any method other than GET, HEAD or OPTIONS must come from
-   `BENTOBOARD_APP_ORIGIN`, otherwise 403. This blocks cross-site writes.
+   `BENTOBOARD_APP_ORIGIN`, or carries `sec-fetch-site: cross-site`. This blocks cross-site writes.
 2. *Session check.* `/`, `/api/me`, `/api/logout` and `/api/auth/github*` are public. Every
    other path needs a `bb_session` cookie, otherwise the browser is redirected to `/`.
 
-### 2.5 Workspace resolution per request (`src/lib/workspace-request.ts`)
+### 2.4 Workspace resolution per request (`src/lib/workspace-request.ts`)
 
-Every file and kanban route asks `workspaceForRequest(request)` where the workspace root is:
-
-- local mode: the configured folder;
-- GitHub mode: the `repoPath` of the connected GitHub project for the signed-in user.
-
-A missing session is 401, a missing connection is 409.
+Every file and kanban route asks `workspaceForRequest(request)` for the `repoPath` of the
+connected GitHub repository for the signed-in user. A missing session is 401, a missing
+connection is 409.
 
 ---
 
-## 3. Authentication and connection (GitHub mode)
+## 3. Authentication and connection
 
 ### 3.1 GitHub sign-in
 
@@ -121,7 +98,8 @@ mode `0600` through a temp file and a rename so a crash cannot truncate it.
 - **Writes are serialized** through a promise chain inside the store, so two requests
   cannot interleave read-modify-write cycles.
 - The file is re-read and validated on every operation; a malformed file throws
-  `Invalid auth store`.
+  `Invalid auth store`. Connection records with an unrecognised shape are dropped, so an
+  older auth file does not block sign-in.
 
 Session lifetime is 7 days; OAuth state lifetime is 10 minutes.
 
@@ -183,8 +161,8 @@ A rejected path gives 400, or 403 for a symlink escape.
 | POST | `/api/fs/create` | Creates `{path, content?}`. Refuses to overwrite: an existing file gives 409. Content over 5 MB is refused. |
 | POST | `/api/fs/mkdir` | Creates a directory. An existing path gives 409. |
 | DELETE | `/api/fs/delete` | Deletes a file or a directory and everything under it. The workspace root cannot be deleted. |
-All writes go through one shared queue, so two requests never fight over the git index.
-In GitHub mode each write is also committed with a message naming the path.
+Writes to the same workspace go through one queue, so two requests never fight over its git
+index. Each write is also committed with a message naming the path.
 
 ---
 
@@ -192,8 +170,8 @@ In GitHub mode each write is also committed with a message naming the path.
 
 | Method | Route | Behaviour |
 |---|---|---|
-| GET | `/api/docs/list` | Lists `.md` and `.txt` documents with their title, category (first path segment), project (parent folder) and modification time. `?category=name` filters by top-level folder. |
-| GET | `/api/docs/[...path]` | Returns a document's content, SHA-256 hash, title (first `# ` heading, else the file name) and modification time. |
+| GET | `/api/docs/list` | Lists `.md` and `.txt` documents with their title, category (first path segment), project (parent folder) and the time of the repository's last commit. `?category=name` filters by top-level folder. |
+| GET | `/api/docs/[...path]` | Returns a document's content, SHA-256 hash, title (first `# ` heading, else the file name) and the time of the repository's last commit. |
 | POST | `/api/docs/[...path]` | Writes a document. `expectedHash` is optional: for a new file it may be omitted, for an existing file it is required and a mismatch gives 409. |
 
 In GitHub mode a document that is not on disk is read from `HEAD` so files that only exist
@@ -227,7 +205,7 @@ The parser reads these sections:
 | `## Phase History` | table rows of phase, date, notes |
 | `## Attempts` | table rows of number, phase, question, attempts, resolution |
 
-The serializer writes the same sections back out.
+The serializer changes in-memory tickets. Route handlers write the markdown files.
 
 ### 6.3 Endpoints
 
@@ -259,7 +237,8 @@ The serializer writes the same sections back out.
 
 Shows the id, phase, symbol, task count, the rendered markdown, and the full phase history
 table. **Edit** switches to a plain textarea; **Save** posts the content with the hash
-that was loaded, and a 409 shows "Ticket changed since you started editing".
+that was loaded, and a 409 shows "File has been modified since you started editing". Retrying uses the hash
+returned with the 409.
 
 ---
 
@@ -287,7 +266,8 @@ a circular arrow (modified). Opening a folder with a modified file shows a dialo
 
 `GET /api/status` reads the JSON files in `<workspace>/status/` and normalises them: it
 accepts both camelCase and snake_case field names, falls back to the file name for the agent
-name and to `unknown` for the state, and sorts by modification time, newest first.
+name and to `unknown` for the state, and sorts by the `updatedAt` field in each file, newest
+first. A file without that field uses the current time.
 
 The `/status` page shows one card per agent with a coloured dot, the agent name, its
 current task, a progress bar, its blockers and the last update time. States are labelled:
@@ -311,19 +291,19 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 
 | Route | What it does |
 |---|---|
-| `/` | Landing page with "Sign in with GitHub" in GitHub mode; redirects to `/inbox` in local mode. |
+| `/` | Landing page with "Sign in with GitHub". |
 | `/inbox` | Lists inbox items with preview and time; **New File** creates `inbox/<slug>.md`. |
 | `/drafts` | Lists documents grouped by category, with a search box over title, path, project and preview. |
 | `/drafts/[...path]` | Document editor: rendered markdown, an edit mode, Save and Cancel, a **Mark Done** button, and a back link labelled with the top-level folder. |
 | `/research` | Groups research documents by project folder, collapsible, with a search box; **New Folder** and **New File** create items under `research/`. |
-| `/projects` | One card per project with colour, acronym, ticket counts per phase and total. |
+| `/projects` | One card per project with colour, name, ticket counts per phase and total. |
 | `/projects/[project]` | The kanban board for one project. |
 | `/projects/[project]/ticket/[id]` | Ticket detail and editor. |
 | `/workspace` | The workspace root: folders and files as cards. |
 | `/workspace/[...path]` | One folder: breadcrumb, folders and files, multi-select with checkboxes, delete, new folder, new file. |
 | `/status` | Agent status cards. |
 | `/settings` | List of projects and a five-way theme picker. |
-| `/connect` | GitHub project picker and connect progress (GitHub mode). |
+| `/connect` | GitHub repository picker and connect progress. |
 
 ### 9.3 File browser behaviours
 
@@ -355,7 +335,7 @@ outside to close, body scroll locked while open), `EmptyState`, `ErrorPopup`, `P
 
 A Zustand store holds the projects, the ticket map keyed by `project/id`, the document
 list, the agent status list, the selected project, the sidebar collapsed flag and the
-loading flag. The document editor and the ticket detail page keep their edit buffers in
+last poll time. The document editor and the ticket detail page keep their edit buffers in
 local component state.
 
 ---
@@ -365,25 +345,25 @@ local component state.
 The findings from the audit in `.audit/ledger.md` were worked through. What is left:
 
 1. **The dev server binds to all interfaces.** `npm run dev` listens on `0.0.0.0:3333`, so
-   the Basic credentials travel over plain HTTP on the local network. Change the host in
-   `package.json` to `127.0.0.1` if the app should not be reachable from other machines.
+   the app is reachable from other machines. Change the host in `package.json` to
+   `127.0.0.1` if that is not wanted.
 
 ---
 
 ## 11. Tests and checks
 
-`npm run test:run` runs 34 test files (202 tests). The suites cover:
+`npm run test:run` runs 29 test files (189 tests). The suites cover:
 
 - the path guard (traversal, absolute paths, NUL bytes, symlink escapes, safe segments);
 - configuration loading and startup validation;
 - the session store (hashing, encryption, serialization, TTLs);
-- GitHub and GitHub OAuth helpers, against a stubbed fetch;
+- GitHub OAuth and repository helpers, against a stubbed fetch;
 - the git layer: repository helpers, the commit queue, the sync loop, connect against real
   local git remotes;
-- ticket parsing and serialising, ticket lookup and ticket scoping;
+- ticket parsing and serialising, and ticket scoping;
 - the leave tracker and its durability;
-- the workspace path validator and the per-request workspace resolution;
-- the API routes: file creation, file size limits, the tree listing;
+- per-request workspace resolution;
+- the API routes: the tree listing and GitHub repository listing;
 - the React surfaces: the sidebar links, the workspace root page, the workspace bulk
   delete, the loading screen, the document editor URLs, the ticket page;
 - the fixes: the connected repository reaches the working tree, a connection without a

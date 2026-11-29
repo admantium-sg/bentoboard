@@ -22,14 +22,11 @@ Every change you make in the app becomes one git commit. Commits accumulate on t
 and BentoBoard pushes all of them to GitHub every five minutes. Nothing is pushed without
 your authorization, and the history in your repository records every change.
 
-Run `npm run dev` with the local mode described in Configuration to work on a folder on
-your own machine without GitHub.
-
 ## Features
 
 - Drag and drop ticket management with @dnd-kit.
-- Workspace and file management with a configurable workspace folder.
-- Views for projects, ideas, drafts, tasks, inbox, research, and files.
+- Workspace and file management in a connected GitHub repository.
+- Views for boards, drafts, inbox, research, workspace folders, status and settings.
 - Markdown rendering with react-markdown and remark-gfm.
 - Client state with Zustand.
 
@@ -61,14 +58,14 @@ npm install
 Create `.env.local` in the project root, or copy `.env.example` and fill it in.
 
 ```env
-BENTOBOARD_WORKSPACE_FOLDER=/path/to/your/workspace
-BENTOBOARD_AUTH_USER=your-user
-BENTOBOARD_AUTH_PASSWORD=your-password
+BENTOBOARD_GITHUB_CLIENT_ID=your-client-id
+BENTOBOARD_GITHUB_CLIENT_SECRET=your-client-secret
+BENTOBOARD_APP_ORIGIN=http://localhost:3333
 ```
 
-`BENTOBOARD_WORKSPACE_FOLDER` sets the folder that the server reads and writes in local mode. Set it to an absolute path that the server can access. The variable is required: when it is unset, BentoBoard refuses to start and says so. `BENTOBOARD_AUTH_USER` and `BENTOBOARD_AUTH_PASSWORD` are the app credentials. They are required as well: local mode serves the workspace over the network, so it refuses to start without them. The standalone build does not include bundled study content.
+All three variables are required. `BENTOBOARD_APP_ORIGIN` is the URL you open in the browser. State-changing requests must use that origin. Register `<origin>/api/auth/github/callback` as the callback URL in your GitHub OAuth app. The app asks for `repo read:user`, so one sign-in grants both identity and repository access.
 
-For GitHub mode set `BENTOBOARD_MODE=github`, `BENTOBOARD_APP_ORIGIN`, `BENTOBOARD_GITHUB_CLIENT_ID` and `BENTOBOARD_GITHUB_CLIENT_SECRET`. Register the callback URL `<origin>/api/auth/github/callback` in your GitHub OAuth app. Optional variables are `BENTOBOARD_GITHUB_URL` (API base, default `https://api.github.com`), `BENTOBOARD_STATE_DIR`, `BENTOBOARD_PUSH_INTERVAL_MS`, `BENTOBOARD_GIT_AUTHOR_NAME` and `BENTOBOARD_GIT_AUTHOR_EMAIL`. Local-mode workspace and Basic credential variables are ignored in GitHub mode.
+Optional variables are `BENTOBOARD_STATE_DIR` (default `~/.bentoboard`), `BENTOBOARD_PUSH_INTERVAL_MS` (default `300000`), `BENTOBOARD_GIT_AUTHOR_NAME` and `BENTOBOARD_GIT_AUTHOR_EMAIL`. There is no local workspace mode and no Basic authentication. The standalone build does not include bundled study content.
 
 ### Development
 
