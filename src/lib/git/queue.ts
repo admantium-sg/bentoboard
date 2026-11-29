@@ -1,13 +1,18 @@
 import { commitPaths, type GitRepo } from './repo'
 
-let queue: Promise<unknown> = Promise.resolve()
+/**
+ * One queue per workspace. Writes to different repositories never wait for each other,
+ * while writes to the same repository stay in order so git never sees two commits at once.
+ */
+const queues = new Map<string, Promise<unknown>>()
 
-export function runSerialized<T>(task: () => Promise<T>): Promise<T> {
-  const result = queue.then(task)
-  queue = result.catch(() => {})
+export function runSerialized<T>(key: string, task: () => Promise<T>): Promise<T> {
+  const previous = queues.get(key) ?? Promise.resolve()
+  const result = previous.then(task, task)
+  queues.set(key, result.catch(() => {}))
   return result
 }
 
 export function enqueueCommit(repo: GitRepo, paths: string[], message: string): Promise<string | null> {
-  return runSerialized(() => commitPaths(repo, paths, message))
+  return runSerialized(repo.dir, () => commitPaths(repo, paths, message))
 }

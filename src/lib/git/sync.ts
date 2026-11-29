@@ -23,6 +23,9 @@ export interface SyncStatus {
 
 const statuses = new Map<string, SyncStatus>()
 
+/** App bookkeeping that must never end up in the user's repository. */
+const IGNORED_PATHS = new Set(['.leave-db.jsonl'])
+
 function loginForRepo(repoPath: string): string {
   return path.basename(path.dirname(repoPath))
 }
@@ -31,7 +34,11 @@ async function changedPaths(repo: GitRepo): Promise<string[]> {
   const output = await runGit(repo, [
     'status', '--porcelain', '-z', '--untracked-files=all', '--no-renames',
   ])
-  return output.split('\0').filter((line) => line !== '').map((line) => line.slice(3))
+  return output
+    .split('\0')
+    .filter((line) => line !== '')
+    .map((line) => line.slice(3))
+    .filter((file) => !IGNORED_PATHS.has(path.posix.basename(file)))
 }
 
 async function aheadCount(repo: GitRepo, branch: string): Promise<number> {
@@ -44,7 +51,7 @@ export function getSyncStatus(login: string): SyncStatus | null {
 }
 
 export function syncConnection(connection: ConnectionRecord): Promise<SyncStatus> {
-  return runSerialized(async () => {
+  return runSerialized(connection.repoPath, async () => {
     const stateDir = path.dirname(path.dirname(connection.repoPath))
     const repo: GitRepo = {
       dir: connection.repoPath,

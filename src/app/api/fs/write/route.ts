@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
     const fullPath = realInside(workspaceRoot, relativePath)
     const gitPath = gitPathFor(workspaceRoot, fullPath)
 
-    return await runSerialized(async () => {
+    return await runSerialized(workspaceRoot, async () => {
       let tempPath: string | undefined
       let existed = false
       let mutating = false

@@ -134,6 +134,17 @@ describe('syncConnection', () => {
     expect(JSON.stringify(status)).not.toContain(TOKEN)
   })
 
+  it('keeps the leave tracker database out of the repository', async () => {
+    const { connection, remoteDir, repoDir } = await fixture('leave-db')
+    await writeFile(path.join(repoDir, '.leave-db.jsonl'), '{"path":"a.md"}\n')
+    await writeFile(path.join(repoDir, 'note.md'), 'note\n')
+
+    const status = await syncConnection(connection)
+
+    expect(status.lastResult).toBe('ok')
+    expect(await treePaths(remoteDir, 'main')).toEqual(['note.md', 'shared.md'])
+  })
+
   it('rebases onto a changed remote without dropping local commits', async () => {
     const { connection, remoteDir, repoDir } = await fixture('rebase')
     await writeFile(path.join(repoDir, 'a.md'), 'a\n')

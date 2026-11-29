@@ -76,7 +76,7 @@ export async function POST(
 
     const gitPath = gitPathFor(workspaceRoot, hit.filePath)
 
-    return await runSerialized(async () => {
+    return await runSerialized(workspaceRoot, async () => {
       let mutating = false
       try {
         if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')

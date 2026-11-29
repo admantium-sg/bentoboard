@@ -5,7 +5,7 @@ import path from 'node:path'
 
 vi.mock('server-only', () => ({}))
 
-import { readEntries, scanWorkspace, upsertEntry, type LeaveEntry } from '../lib/leave-tracker'
+import { markDone, readEntries, scanWorkspace, upsertEntry, type LeaveEntry } from '../lib/leave-tracker'
 
 describe('leave-tracker', () => {
   let workspace: string
@@ -67,6 +67,31 @@ describe('leave-tracker', () => {
       md5: 'md5-19',
       created_at: '2026-01-01T00:00:00.000Z',
     }])
+  })
+
+  it('reports a file that changed after it was marked done', () => {
+    const filePath = path.join(workspace, 'note.md')
+    fs.writeFileSync(filePath, '# Note')
+    markDone(workspace, 'note.md')
+
+    expect(scanWorkspace(workspace).find((item) => item.path === 'note.md')?.status).toBe('done')
+
+    fs.writeFileSync(filePath, '# Note changed')
+    fs.utimesSync(filePath, new Date(Date.now() + 5000), new Date(Date.now() + 5000))
+
+    expect(scanWorkspace(workspace).find((item) => item.path === 'note.md')?.status).toBe('modified')
+  })
+
+  it('keeps the stored hash when the file did not change', () => {
+    const filePath = path.join(workspace, 'note.md')
+    fs.writeFileSync(filePath, '# Note')
+    markDone(workspace, 'note.md')
+    const stored = readEntries(workspace).find((entry) => entry.path === 'note.md')
+
+    scanWorkspace(workspace)
+
+    expect(readEntries(workspace).find((entry) => entry.path === 'note.md')?.md5).toBe(stored?.md5)
+    expect(readEntries(workspace).find((entry) => entry.path === 'note.md')?.status).toBe('done')
   })
 
   it('drops a deleted path from scan output', () => {

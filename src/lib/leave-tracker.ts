@@ -20,6 +20,9 @@ export interface LeaveEntry {
   created_at: string
   done_at?: string
   md5_at_done?: string
+  /** Size and modification time of the file when the entry was written. */
+  size?: number
+  mtime?: number
 }
 
 function getDbPath(workspaceRoot: string): string {
@@ -33,6 +36,11 @@ function computeMd5(content: string): string {
 function computeFileMd5(fullPath: string): string {
   const content = fs.readFileSync(fullPath, 'utf-8')
   return computeMd5(content)
+}
+
+function fileStat(fullPath: string): { size: number; mtime: number } {
+  const stats = fs.statSync(fullPath)
+  return { size: stats.size, mtime: stats.mtimeMs }
 }
 
 /** Read all entries from the JSON Lines DB */
@@ -72,6 +80,10 @@ export function upsertEntry(workspaceRoot: string, entry: LeaveEntry): void {
     created_at: existing?.created_at ?? entry.created_at,
   })
 
+  writeEntries(workspaceRoot, byPath)
+}
+
+function writeEntries(workspaceRoot: string, byPath: Map<string, LeaveEntry>): void {
   const dbPath = getDbPath(workspaceRoot)
   fs.mkdirSync(path.dirname(dbPath), { recursive: true })
   // Write through a temporary file and rename so a crash cannot truncate the database.
@@ -102,6 +114,7 @@ export function markDone(workspaceRoot: string, filePath: string): LeaveEntry {
     created_at: now,
     done_at: now,
     md5_at_done: md5,
+    ...fileStat(fullPath),
   }
 
   upsertEntry(workspaceRoot, entry)
@@ -119,6 +132,7 @@ export function markOpen(workspaceRoot: string, filePath: string): LeaveEntry {
     status: 'open',
     md5,
     created_at: now,
+    ...fileStat(fullPath),
   }
 
   upsertEntry(workspaceRoot, entry)
@@ -138,6 +152,7 @@ export function keepDone(workspaceRoot: string, filePath: string): LeaveEntry {
     created_at: now,
     done_at: now,
     md5_at_done: md5,
+    ...fileStat(fullPath),
   }
 
   upsertEntry(workspaceRoot, entry)
@@ -152,29 +167,55 @@ export function scanWorkspace(workspaceRoot: string): LeaveEntry[] {
   const trackedFiles = walkDir(workspaceRoot, '')
 
   const result: LeaveEntry[] = []
+  const changed: LeaveEntry[] = []
 
   for (const filePath of trackedFiles) {
     const fullPath = path.join(workspaceRoot, filePath)
-    const currentMd5 = computeFileMd5(fullPath)
     const existing = entryMap.get(filePath)
+    const stat = fileStat(fullPath)
+
+    // A file whose size and modification time are unchanged cannot have changed its
+    // content, so its hash is reused instead of read again.
+    const unchanged = existing !== undefined
+      && existing.size === stat.size
+      && existing.mtime === stat.mtime
+    const currentMd5 = unchanged ? existing.md5 : computeFileMd5(fullPath)
     const now = new Date().toISOString()
 
     if (existing) {
-      // Detect modified state
-      if (existing.status === 'done' && existing.md5_at_done && currentMd5 !== existing.md5_at_done) {
-        result.push({ ...existing, status: 'modified', md5: currentMd5 })
-      } else {
-        result.push({ ...existing, md5: currentMd5 })
+      const matchesDone = existing.md5_at_done !== undefined && currentMd5 === existing.md5_at_done
+      const modified = !matchesDone && existing.status === 'done'
+      const entry: LeaveEntry = {
+        ...existing,
+        status: matchesDone ? 'done' : modified ? 'modified' : existing.status,
+        md5: currentMd5,
+        size: stat.size,
+        mtime: stat.mtime,
       }
+      result.push(entry)
+      if (!unchanged) changed.push(entry)
     } else {
-      // New file
-      result.push({
+      const entry: LeaveEntry = {
         path: filePath,
         status: 'open',
         md5: currentMd5,
         created_at: now,
-      })
+        size: stat.size,
+        mtime: stat.mtime,
+      }
+      result.push(entry)
+      changed.push(entry)
     }
+  }
+
+  // Keep the stored snapshot current so the next scan can skip hashing again.
+  if (changed.length > 0) {
+    const byPath = new Map(readEntries(workspaceRoot).map((item) => [item.path, item]))
+    for (const entry of changed) {
+      const existing = byPath.get(entry.path)
+      byPath.set(entry.path, { ...entry, created_at: existing?.created_at ?? entry.created_at })
+    }
+    writeEntries(workspaceRoot, byPath)
   }
 
   return result

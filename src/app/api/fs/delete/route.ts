@@ -50,7 +50,7 @@ export async function DELETE(request: NextRequest) {
       ? path.relative(path.resolve(workspaceRoot), lexicalPath).split(path.sep).join('/')
       : gitPathFor(workspaceRoot, fullPath)
 
-    return await runSerialized(async () => {
+    return await runSerialized(workspaceRoot, async () => {
       let mutating = false
       try {
         if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
