@@ -1,6 +1,7 @@
 import { Sidebar } from '@/components/layout/Sidebar'
 import { MobileNav } from '@/components/layout/MobileNav'
 import { DataProvider } from '@/components/layout/DataProvider'
+import SidebarPaddingSync from '@/components/layout/SidebarPaddingSync'
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -29,10 +30,3 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     </DataProvider>
   )
 }
-
-// Client component to sync sidebar width to CSS variable
-function SidebarPaddingSync() {
-  return <SidebarPaddingSyncClient />
-}
-
-import SidebarPaddingSyncClient from '@/components/layout/SidebarPaddingSync'

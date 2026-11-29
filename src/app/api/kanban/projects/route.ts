@@ -13,7 +13,6 @@ interface ProjectInfo {
   color: string
   ticketCounts: Record<string, number>
   totalTickets: number
-  hasActiveSession: boolean
 }
 
 /**
@@ -40,8 +39,6 @@ export async function GET(request: NextRequest) {
           totalTickets += ticketCounts[phase]
         })
 
-        const hasActiveSession = false
-
         // Generate project name from slug
         const name = slug
           .split(/[-_]/)
@@ -62,7 +59,6 @@ export async function GET(request: NextRequest) {
           color,
           ticketCounts,
           totalTickets,
-          hasActiveSession,
         }
       })
     )

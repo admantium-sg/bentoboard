@@ -2,7 +2,7 @@
 
 import { create } from 'zustand'
 import { addPhaseHistoryEntry } from './serializers/ticketSerializer'
-import type { KanbanTicket, MarkdownDoc, AgentStatus, SessionRegistry, KanbanPhase } from './types'
+import type { KanbanTicket, MarkdownDoc, AgentStatus, KanbanPhase } from './types'
 
 export function ticketKey(ticket: Pick<KanbanTicket, 'project' | 'id'>): string {
   return `${ticket.project}/${ticket.id}`
@@ -10,30 +10,23 @@ export function ticketKey(ticket: Pick<KanbanTicket, 'project' | 'id'>): string 
 
 interface FilesystemStore {
   // Projects
-  projects: Array<{ slug: string; name: string; acronym: string; color: string; ticketCounts: Record<string, number>; totalTickets: number; hasActiveSession: boolean }>
-  setProjects: (projects: Array<{ slug: string; name: string; acronym: string; color: string; ticketCounts: Record<string, number>; totalTickets: number; hasActiveSession: boolean }>) => void
+  projects: Array<{ slug: string; name: string; acronym: string; color: string; ticketCounts: Record<string, number>; totalTickets: number }>
+  setProjects: (projects: Array<{ slug: string; name: string; acronym: string; color: string; ticketCounts: Record<string, number>; totalTickets: number }>) => void
 
   // Tickets (indexed by project/id for O(1) lookup)
   tickets: Record<string, KanbanTicket>
   setTickets: (tickets: Record<string, KanbanTicket>) => void
   upsertTicket: (ticket: KanbanTicket) => void
-  removeTicket: (key: string) => void
   moveTicketPhase: (key: string, phase: KanbanPhase, notes?: string) => Promise<void>
 
   // Docs
   docs: MarkdownDoc[]
   setDocs: (docs: MarkdownDoc[]) => void
   upsertDoc: (doc: MarkdownDoc) => void
-  removeDoc: (path: string) => void
-  updateDocContent: (path: string, content: string) => void
 
   // Agent Status
   agentStatus: AgentStatus[]
   setAgentStatus: (status: AgentStatus[]) => void
-
-  // Session Registry
-  sessions: SessionRegistry[]
-  setSessions: (sessions: SessionRegistry[]) => void
 
   // File Watcher
   lastPollTime: string
@@ -41,37 +34,7 @@ interface FilesystemStore {
 
   // UI State
   selectedProject: string | null
-  selectedPhase: KanbanPhase | 'all'
   setSelectedProject: (project: string | null) => void
-  setSelectedPhase: (phase: KanbanPhase | 'all') => void
-
-  // Editor State
-  editingPath: string | null
-  editingContent: string
-  setEditingPath: (path: string | null) => void
-  setEditingContent: (content: string) => void
-
-  // Conflict Detection
-  editingHash: string | null
-  setEditingHash: (hash: string | null) => void
-
-  // Recent Changes
-  recentChanges: Array<{ path: string; type: string; timestamp: string }>
-  addRecentChange: (change: { path: string; type: string; timestamp: string }) => void
-  dismissRecentChange: (index: number) => void
-
-  // Pagination State
-  page: number
-  pageSize: number
-  setPage: (page: number) => void
-
-  // Search State
-  searchQuery: string
-  setSearchQuery: (query: string) => void
-
-  // Loading States
-  isLoading: boolean
-  setIsLoading: (loading: boolean) => void
 
   // Sidebar
   sidebarCollapsed: boolean
@@ -90,12 +53,6 @@ export const useBentoStore = create<FilesystemStore>((set, get) => ({
     const { tickets } = get()
     set({ tickets: { ...tickets, [ticketKey(ticket)]: ticket } })
   },
-  removeTicket: (key) =>
-    set((state) => {
-      const next = { ...state.tickets }
-      delete next[key]
-      return { tickets: next }
-    }),
   moveTicketPhase: async (key, phase, notes) => {
     const { tickets } = get()
     const ticket = tickets[key]
@@ -118,68 +75,20 @@ export const useBentoStore = create<FilesystemStore>((set, get) => ({
       set({ docs: [doc, ...docs] })
     }
   },
-  removeDoc: (path) =>
-    set((state) => ({ docs: state.docs.filter((d) => d.path !== path) })),
-  updateDocContent: (path, content) =>
-    set((state) => ({
-      docs: state.docs.map((d) =>
-        d.path === path ? { ...d, content } : d
-      ),
-    })),
 
   // Agent Status
   agentStatus: [],
-  setAgentStatus: (status) => set({ agentStatus: status }),
-
-  // Session Registry
-  sessions: [],
-  setSessions: (sessions) => set({ sessions }),
+  setAgentStatus: (agentStatus) => set({ agentStatus }),
 
   // File Watcher
   lastPollTime: '',
-  setLastPollTime: (time) => set({ lastPollTime: time }),
+  setLastPollTime: (lastPollTime) => set({ lastPollTime }),
 
   // UI State
   selectedProject: null,
-  selectedPhase: 'all',
-  setSelectedProject: (project) => set({ selectedProject: project }),
-  setSelectedPhase: (phase) => set({ selectedPhase: phase }),
-
-  // Editor State
-  editingPath: null,
-  editingContent: '',
-  setEditingPath: (path) => set({ editingPath: path }),
-  setEditingContent: (content) => set({ editingContent: content }),
-
-  // Conflict Detection
-  editingHash: null,
-  setEditingHash: (hash) => set({ editingHash: hash }),
-
-  // Recent Changes
-  recentChanges: [],
-  addRecentChange: (change) =>
-    set((state) => ({
-      recentChanges: [change, ...state.recentChanges].slice(0, 20),
-    })),
-  dismissRecentChange: (index) =>
-    set((state) => ({
-      recentChanges: state.recentChanges.filter((_, i) => i !== index),
-    })),
-
-  // Pagination
-  page: 1,
-  pageSize: 15,
-  setPage: (page) => set({ page }),
-
-  // Search
-  searchQuery: '',
-  setSearchQuery: (query) => set({ searchQuery: query }),
-
-  // Loading
-  isLoading: false,
-  setIsLoading: (loading) => set({ isLoading: loading }),
+  setSelectedProject: (selectedProject) => set({ selectedProject }),
 
   // Sidebar
   sidebarCollapsed: false,
-  setSidebarCollapsed: (v) => set({ sidebarCollapsed: v }),
+  setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
 }))
