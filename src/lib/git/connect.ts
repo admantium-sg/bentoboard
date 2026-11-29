@@ -109,13 +109,15 @@ export async function startConnect(input: ConnectInput): Promise<ConnectStatus> 
     record('listing')
     const repo: GitRepo = { dir: repoPath, env: makeGitEnv(input.token) }
     const committed = await hasCommit(repo)
+    // The clone runs with --no-checkout, so the working tree is empty until HEAD is
+    // checked out. Without this the files of a connected project never reach the disk.
+    if (committed) await runGit(repo, ['checkout', 'HEAD', '--', '.'])
     const entries: TreeEntry[] = committed ? await listTree(repo, 'HEAD', '') : []
     const present = new Set(entries.filter((entry) => entry.type === 'tree').map((entry) => entry.path))
     const missing = FOLDERS.filter((folder) => !present.has(folder))
 
     record('preparing')
     if (missing.length > 0) {
-      if (committed) await runGit(repo, ['checkout', 'HEAD', '--', '.'])
       for (const folder of missing) {
         await mkdir(path.join(repoPath, folder), { recursive: true })
         await writeFile(path.join(repoPath, folder, '.gitkeep'), '')

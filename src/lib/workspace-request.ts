@@ -44,7 +44,11 @@ export async function workspaceForRequest(request: Request): Promise<string> {
   if (user === null) throw new HttpError(401, 'Invalid session')
 
   const connection = await lookup.getConnection(user.login)
-  if (connection === null) throw new HttpError(409, 'No GitLab repository is connected')
+  // A stored connection without a repository path means no project was chosen yet.
+  // Falling back to an empty path would make the server's own folder the workspace.
+  if (connection === null || connection.repoPath === '') {
+    throw new HttpError(409, 'No GitLab repository is connected')
+  }
 
   return connection.repoPath
 }

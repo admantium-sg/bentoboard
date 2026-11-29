@@ -38,7 +38,7 @@ async function gitCommit(dir: string, message: string): Promise<void> {
   await git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', message], dir)
 }
 
-async function createRemote(name: string, seed: 'none' | 'note' | 'folder'): Promise<{
+async function createRemote(name: string, seed: 'none' | 'note' | 'folder' | 'full'): Promise<{
   input: Parameters<typeof startConnect>[0]
   remoteDir: string
 }> {
@@ -55,6 +55,12 @@ async function createRemote(name: string, seed: 'none' | 'note' | 'folder'): Pro
     if (seed === 'folder') {
       await mkdir(path.join(seedDir, 'kanban'))
       await writeFile(path.join(seedDir, 'kanban', 'existing.md'), 'keep me\n')
+    }
+    if (seed === 'full') {
+      for (const folder of FOLDERS) {
+        await mkdir(path.join(seedDir, folder))
+        await writeFile(path.join(seedDir, folder, 'kept.md'), `keep ${folder}\n`)
+      }
     }
     await gitCommit(seedDir, 'chore: seed')
     await git(['remote', 'add', 'origin', `file://${remoteDir}`], seedDir)
@@ -131,6 +137,16 @@ describe('startConnect', () => {
     expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual([
       'drafts/.gitkeep', 'inbox/.gitkeep', 'kanban/existing.md', 'note.md', 'research/.gitkeep',
     ])
+  })
+
+  it('checks the repository out so its files reach the working tree', async () => {
+    const { input } = await createRemote('checkout', 'full')
+
+    await startConnect(input)
+    const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
+
+    expect(await readFile(path.join(repoDir, 'note.md'), 'utf8')).toBe('seed note\n')
+    expect(await readFile(path.join(repoDir, 'kanban', 'kept.md'), 'utf8')).toBe('keep kanban\n')
   })
 
   it('initializes an empty bare repository with one commit and the four folders', async () => {

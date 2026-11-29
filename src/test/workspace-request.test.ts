@@ -91,6 +91,16 @@ describe('workspaceForRequest', () => {
     await expectHttpError(workspaceForRequest(requestWithCookie('bb_session=token')), 409)
   })
 
+  it('rejects a connection without a repository path with 409', async () => {
+    vi.mocked(loadConfig).mockReturnValue(gitLabConfig)
+    setWorkspaceLookup({
+      userForToken: vi.fn(async () => ({ login: 'alice' })),
+      getConnection: vi.fn(async () => ({ repoPath: '' })),
+    })
+
+    await expectHttpError(workspaceForRequest(requestWithCookie('bb_session=token')), 409)
+  })
+
   it('returns the connected repository path', async () => {
     vi.mocked(loadConfig).mockReturnValue(gitLabConfig)
     setWorkspaceLookup(lookupWithUser())
