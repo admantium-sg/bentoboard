@@ -82,6 +82,31 @@ describe('leave-tracker', () => {
     expect(scanWorkspace(workspace).find((item) => item.path === 'note.md')?.status).toBe('modified')
   })
 
+  it('detects a same-size binary change that decodes to the same text', () => {
+    const filePath = path.join(workspace, 'note.md')
+    fs.writeFileSync(filePath, Buffer.from([0xff]))
+    markDone(workspace, 'note.md')
+
+    fs.writeFileSync(filePath, Buffer.from([0xfe]))
+    const changedTime = new Date('2026-02-01T00:00:00.000Z')
+    fs.utimesSync(filePath, changedTime, changedTime)
+
+    expect(scanWorkspace(workspace).find((item) => item.path === 'note.md')?.status).toBe('modified')
+  })
+
+  it('detects a same-size change when the modification time is restored', () => {
+    const filePath = path.join(workspace, 'note.md')
+    const fixedTime = new Date('2026-01-01T00:00:00.000Z')
+    fs.writeFileSync(filePath, 'a')
+    fs.utimesSync(filePath, fixedTime, fixedTime)
+    markDone(workspace, 'note.md')
+
+    fs.writeFileSync(filePath, 'b')
+    fs.utimesSync(filePath, fixedTime, fixedTime)
+
+    expect(scanWorkspace(workspace).find((item) => item.path === 'note.md')?.status).toBe('modified')
+  })
+
   it('keeps the stored hash when the file did not change', () => {
     const filePath = path.join(workspace, 'note.md')
     fs.writeFileSync(filePath, '# Note')
@@ -92,6 +117,20 @@ describe('leave-tracker', () => {
 
     expect(readEntries(workspace).find((entry) => entry.path === 'note.md')?.md5).toBe(stored?.md5)
     expect(readEntries(workspace).find((entry) => entry.path === 'note.md')?.status).toBe('done')
+  })
+
+  it('prunes deleted paths from the database while keeping created_at', () => {
+    fs.writeFileSync(path.join(workspace, 'deleted.md'), '# Gone')
+    fs.writeFileSync(path.join(workspace, 'kept.md'), '# Kept')
+    markDone(workspace, 'deleted.md')
+    const kept = markDone(workspace, 'kept.md')
+
+    fs.unlinkSync(path.join(workspace, 'deleted.md'))
+    scanWorkspace(workspace)
+
+    const stored = readEntries(workspace)
+    expect(stored.map((entry) => entry.path)).toEqual(['kept.md'])
+    expect(stored.find((entry) => entry.path === 'kept.md')?.created_at).toBe(kept.created_at)
   })
 
   it('drops a deleted path from scan output', () => {

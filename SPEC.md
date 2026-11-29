@@ -368,9 +368,6 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 1. **The dev server binds to all interfaces.** `npm run dev` listens on `0.0.0.0:3333`, so
    the Basic credentials travel over plain HTTP on the local network. Change the host in
    `package.json` to `127.0.0.1` if the app should not be reachable from other machines.
-2. **The leave tracker hashes a file the first time it sees it.** After that it compares
-   size and modification time, so an unchanged file is not read again. A file that is
-   rewritten with the same size and the same modification time is missed.
 
 ---
 

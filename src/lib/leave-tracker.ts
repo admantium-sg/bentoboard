@@ -29,12 +29,12 @@ function getDbPath(workspaceRoot: string): string {
   return path.join(workspaceRoot, DB_FILE)
 }
 
-function computeMd5(content: string): string {
-  return crypto.createHash('md5').update(content, 'utf-8').digest('hex')
+function computeMd5(content: Buffer): string {
+  return crypto.createHash('md5').update(content).digest('hex')
 }
 
 function computeFileMd5(fullPath: string): string {
-  const content = fs.readFileSync(fullPath, 'utf-8')
+  const content = fs.readFileSync(fullPath)
   return computeMd5(content)
 }
 
@@ -167,19 +167,13 @@ export function scanWorkspace(workspaceRoot: string): LeaveEntry[] {
   const trackedFiles = walkDir(workspaceRoot, '')
 
   const result: LeaveEntry[] = []
-  const changed: LeaveEntry[] = []
 
   for (const filePath of trackedFiles) {
     const fullPath = path.join(workspaceRoot, filePath)
     const existing = entryMap.get(filePath)
     const stat = fileStat(fullPath)
 
-    // A file whose size and modification time are unchanged cannot have changed its
-    // content, so its hash is reused instead of read again.
-    const unchanged = existing !== undefined
-      && existing.size === stat.size
-      && existing.mtime === stat.mtime
-    const currentMd5 = unchanged ? existing.md5 : computeFileMd5(fullPath)
+    const currentMd5 = computeFileMd5(fullPath)
     const now = new Date().toISOString()
 
     if (existing) {
@@ -193,7 +187,6 @@ export function scanWorkspace(workspaceRoot: string): LeaveEntry[] {
         mtime: stat.mtime,
       }
       result.push(entry)
-      if (!unchanged) changed.push(entry)
     } else {
       const entry: LeaveEntry = {
         path: filePath,
@@ -204,19 +197,10 @@ export function scanWorkspace(workspaceRoot: string): LeaveEntry[] {
         mtime: stat.mtime,
       }
       result.push(entry)
-      changed.push(entry)
     }
   }
 
-  // Keep the stored snapshot current so the next scan can skip hashing again.
-  if (changed.length > 0) {
-    const byPath = new Map(readEntries(workspaceRoot).map((item) => [item.path, item]))
-    for (const entry of changed) {
-      const existing = byPath.get(entry.path)
-      byPath.set(entry.path, { ...entry, created_at: existing?.created_at ?? entry.created_at })
-    }
-    writeEntries(workspaceRoot, byPath)
-  }
+  writeEntries(workspaceRoot, new Map(result.map((entry) => [entry.path, entry])))
 
   return result
 }
