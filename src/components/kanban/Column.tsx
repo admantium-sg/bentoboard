@@ -17,7 +17,7 @@ export function Column({ phase, config, tickets }: ColumnProps) {
   })
 
   const isBlocked = phase === 'blocked'
-  const isDone = phase === 'cancelled'
+  const isDone = phase === 'done'
 
   return (
     <div className="flex flex-col min-w-[290px] max-w-[330px] h-full">

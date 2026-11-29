@@ -368,7 +368,7 @@ describe('project-scoped tickets', () => {
       'demo-b/DEMO-001',
     ])
 
-    useBentoStore.getState().removeTicket('demo-b/DEMO-001')
+    useBentoStore.getState().setTickets({ 'demo-a/DEMO-001': fromA })
 
     expect(useBentoStore.getState().tickets['demo-a/DEMO-001']).toEqual(fromA)
     expect(useBentoStore.getState().tickets['demo-b/DEMO-001']).toBeUndefined()

@@ -25,6 +25,8 @@ function bodyRequest(url: string, method: 'POST' | 'DELETE', body: unknown, head
 
 beforeAll(async () => {
   previousWorkspace = process.env.BENTOBOARD_WORKSPACE_FOLDER
+  process.env.BENTOBOARD_AUTH_USER = 'test-user'
+  process.env.BENTOBOARD_AUTH_PASSWORD = 'test-password'
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'bentoboard-api-'))
   process.env.BENTOBOARD_WORKSPACE_FOLDER = workspace
 
@@ -113,6 +115,59 @@ describe('API boundaries', () => {
     expect(response.status).toBe(409)
     expect(fs.readFileSync(path.join(base, 'done', 'DEMO-001-one.md'), 'utf8')).toBe('do not replace')
     expect(fs.existsSync(path.join(base, 'backlog', 'DEMO-001-one.md'))).toBe(true)
+  })
+
+  it('keeps the ticket file intact while moving it and escapes the note', async () => {
+    const base = path.join(workspace, 'kanban', 'demo')
+    fs.mkdirSync(path.join(base, 'backlog'), { recursive: true })
+    fs.writeFileSync(
+      path.join(base, 'backlog', 'DEMO-002-two.md'),
+      '# DEMO-002 Two\n\n## Description\nkeep this\n'
+    )
+
+    const response = await phaseRoute.POST(
+      bodyRequest('http://localhost/api/kanban/ticket/demo/DEMO-002/phase', 'POST', {
+        phase: 'to-do',
+        notes: 'a | b\nsecond line',
+      }),
+      { params: Promise.resolve({ project: 'demo', id: 'DEMO-002' }) }
+    )
+
+    expect(response.status).toBe(200)
+    expect(fs.existsSync(path.join(base, 'backlog', 'DEMO-002-two.md'))).toBe(false)
+    const moved = fs.readFileSync(path.join(base, 'to-do', 'DEMO-002-two.md'), 'utf8')
+    expect(moved).toContain('keep this')
+    expect(moved).toContain('| to-do |')
+    expect(moved).toContain('a \\| b second line')
+    expect(moved.split('## Description')).toHaveLength(2)
+  })
+
+  it('gives two tickets created at the same time different numbers', async () => {
+    const [first, second] = await Promise.all([
+      ticketsRoute.POST(bodyRequest('http://localhost/api/kanban/tickets', 'POST', { project: 'demo', title: 'One' })),
+      ticketsRoute.POST(bodyRequest('http://localhost/api/kanban/tickets', 'POST', { project: 'demo', title: 'Two' })),
+    ])
+
+    expect(first.status).toBe(200)
+    expect(second.status).toBe(200)
+    const firstId = (await first.json() as { ticket: { id: string } }).ticket.id
+    const secondId = (await second.json() as { ticket: { id: string } }).ticket.id
+    expect(firstId).not.toBe(secondId)
+  })
+
+  it('leaves files that are not tickets out of the ticket list', async () => {
+    const base = path.join(workspace, 'kanban', 'demo')
+    fs.mkdirSync(path.join(base, 'backlog'), { recursive: true })
+    fs.writeFileSync(path.join(base, 'backlog', 'DEMO-003-three.md'), '# DEMO-003 Three')
+    fs.writeFileSync(path.join(base, 'backlog', 'notes.md'), '# Just notes')
+
+    const response = await ticketsRoute.GET(
+      new NextRequest('http://localhost/api/kanban/tickets?project=demo')
+    )
+
+    expect(response.status).toBe(200)
+    const body = await response.json() as { tickets: Array<{ id: string }> }
+    expect(body.tickets.map((ticket) => ticket.id)).toEqual(['DEMO-003'])
   })
 
   it('prompts for Basic auth only when credentials are configured', async () => {

@@ -26,7 +26,7 @@ export function TicketCard({ ticket }: TicketCardProps) {
 
   // Calculate acceptance criteria completion
   const totalAC = ticket.acceptanceCriteria?.length || 0
-  const completedAC = ticket.acceptanceCriteria?.filter((ac) => ac.startsWith('[x]') || ac.startsWith('[X]')).length || 0
+  const completedAC = ticket.acceptanceCriteria?.filter((ac) => ac.checked).length || 0
   const acCompletionPercent = totalAC > 0 ? (completedAC / totalAC) * 100 : 0
 
   return (
@@ -187,14 +187,12 @@ export function TicketCard({ ticket }: TicketCardProps) {
               </div>
               <div className="space-y-1">
                 {ticket.acceptanceCriteria.slice(0, 3).map((ac, idx) => {
-                  const isChecked = ac.startsWith('[x]') || ac.startsWith('[X]')
-                  const text = ac.replace(/^-\s*\[[ xX]\]\s*/, '').trim()
                   return (
                     <div key={idx} className="flex items-start gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-                      <span style={{ color: isChecked ? 'var(--success)' : 'var(--text-muted)' }}>
-                        {isChecked ? '✓' : '○'}
+                      <span style={{ color: ac.checked ? 'var(--success)' : 'var(--text-muted)' }}>
+                        {ac.checked ? '✓' : '○'}
                       </span>
-                      <span className={isChecked ? 'line-through' : ''}>{text}</span>
+                      <span className={ac.checked ? 'line-through' : ''}>{ac.text}</span>
                     </div>
                   )
                 })}

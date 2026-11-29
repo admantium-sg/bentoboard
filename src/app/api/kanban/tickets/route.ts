@@ -107,30 +107,32 @@ export async function POST(request: NextRequest) {
       : null
     const base = projectPath(workspaceRoot, project)
 
-    let acronym: string | null = null
-    let maxNumber = 0
-    for (const p of PHASES) {
-      const dir = phasePath(base, p)
-      if (!fs.existsSync(dir)) continue
-      for (const file of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (!file.isFile() || file.isSymbolicLink()) continue
-        const match = file.name.match(/^([A-Z]+)-(\d+)-/)
-        if (!match) continue
-        acronym ??= match[1]
-        maxNumber = Math.max(maxNumber, Number.parseInt(match[2], 10))
+    return await runSerialized(workspaceRoot, async () => {
+      // The number is picked inside the queue, so two parallel creates cannot pick the
+      // same number.
+      let acronym: string | null = null
+      let maxNumber = 0
+      for (const p of PHASES) {
+        const dir = phasePath(base, p)
+        if (!fs.existsSync(dir)) continue
+        for (const file of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (!file.isFile() || file.isSymbolicLink()) continue
+          const match = file.name.match(/^([A-Z]+)-(\d+)-/)
+          if (!match) continue
+          acronym ??= match[1]
+          maxNumber = Math.max(maxNumber, Number.parseInt(match[2], 10))
+        }
       }
-    }
 
-    acronym ??= project.split('-').map((part) => part.charAt(0).toUpperCase()).join('').slice(0, 3) || 'TKT'
-    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
-    const paddedNumber = String(maxNumber + 1).padStart(3, '0')
-    const filename = `${acronym}-${paddedNumber}-${slug}.md`
-    const target = path.join(phasePath(base, phase), filename)
-    const gitPath = gitPathFor(workspaceRoot, target)
-    const id = ticketIdFromFilename(filename)
-    const content = TICKET_TEMPLATE.replace('{TITLE}', title)
+      acronym ??= project.split('-').map((part) => part.charAt(0).toUpperCase()).join('').slice(0, 3) || 'TKT'
+      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+      const paddedNumber = String(maxNumber + 1).padStart(3, '0')
+      const filename = `${acronym}-${paddedNumber}-${slug}.md`
+      const target = path.join(phasePath(base, phase), filename)
+      const gitPath = gitPathFor(workspaceRoot, target)
+      const id = ticketIdFromFilename(filename) ?? 'UNKNOWN'
+      const content = TICKET_TEMPLATE.replace('{TITLE}', title)
 
-    return await runSerialized(async () => {
       let owned = false
       try {
         if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')

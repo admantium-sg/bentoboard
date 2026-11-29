@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { loadConfig } from './config'
+import { isTicketFilename } from '../parsers/ticketParser'
 import { listTree, listTreeRecursive, readBlob, runGit, type GitRepo } from './repo'
 
 export interface TicketFile {
@@ -20,6 +21,7 @@ function localTicketFiles(dir: string): TicketFile[] {
     if (!entry.isDirectory() || entry.isSymbolicLink()) continue
     for (const file of fs.readdirSync(path.join(dir, entry.name), { withFileTypes: true })) {
       if (!file.isFile() || file.isSymbolicLink() || !file.name.endsWith('.md')) continue
+      if (!isTicketFilename(file.name)) continue
       const fullPath = path.join(dir, entry.name, file.name)
       files.push({
         relativePath: `${entry.name}/${file.name}`,
@@ -48,6 +50,7 @@ export async function ticketFiles(workspaceRoot: string, relativeDir: string): P
   for (const entry of await listTreeRecursive(repo, 'HEAD', relativeDir)) {
     if (entry.type !== 'blob' || entry.mode === '120000' || !entry.path.endsWith('.md')) continue
     const relativePath = entry.path.startsWith(prefix) ? entry.path.slice(prefix.length) : entry.path
+    if (!isTicketFilename(path.posix.basename(relativePath))) continue
     files.push({
       relativePath,
       filename: path.posix.basename(relativePath),
@@ -101,10 +104,32 @@ export async function phaseTicketCounts(
   workspaceRoot: string,
   relativeDir: string
 ): Promise<Record<string, number>> {
-  const files = await ticketFiles(workspaceRoot, relativeDir)
   const counts: Record<string, number> = {}
-  for (const file of files) {
-    const phase = file.relativePath.split('/')[0]
+
+  if (loadConfig().kind === 'local') {
+    const dir = path.join(workspaceRoot, relativeDir)
+    if (!fs.existsSync(dir)) return counts
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue
+      let count = 0
+      for (const file of fs.readdirSync(path.join(dir, entry.name), { withFileTypes: true })) {
+        if (!file.isFile() || file.isSymbolicLink()) continue
+        if (!file.name.endsWith('.md') || !isTicketFilename(file.name)) continue
+        count++
+      }
+      counts[entry.name] = count
+    }
+    return counts
+  }
+
+  const repo = gitRepo(workspaceRoot)
+  for (const entry of await listTreeRecursive(repo, 'HEAD', relativeDir)) {
+    if (entry.type !== 'blob' || entry.mode === '120000' || !entry.path.endsWith('.md')) continue
+    const relativePath = entry.path.startsWith(`${relativeDir}/`)
+      ? entry.path.slice(relativeDir.length + 1)
+      : entry.path
+    if (!isTicketFilename(path.posix.basename(relativePath))) continue
+    const phase = relativePath.split('/')[0]
     if (phase === undefined || phase === '') continue
     counts[phase] = (counts[phase] ?? 0) + 1
   }

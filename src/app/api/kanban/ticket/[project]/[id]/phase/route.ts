@@ -8,13 +8,18 @@ import { runSerialized } from '@/lib/git/queue'
 import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
 import { isPhase } from '@/lib/phases'
 import { readJsonObject } from '@/lib/security'
-import { gitPathFor, isSafeSegment, safeChild, unsafePathStatus } from '@/lib/path-guard'
+import { gitPathFor, isSafeSegment, safeChild, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { findTicketFile } from '@/lib/ticket-lookup'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 import type { KanbanPhase } from '@/lib/types'
 
+function escapeCell(value: string): string {
+  return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
+}
+
 function updatePhaseHistory(content: string, newPhase: KanbanPhase, notes?: string): string {
   const timestamp = new Date().toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, '')
+  const cell = escapeCell(notes ?? '')
   const lines = content.split('\n')
   let phaseHistoryIndex = -1
   let insertIndex = -1
@@ -28,13 +33,13 @@ function updatePhaseHistory(content: string, newPhase: KanbanPhase, notes?: stri
   }
 
   if (insertIndex >= 0) {
-    lines.splice(insertIndex, 0, `| ${newPhase} | ${timestamp} | ${notes || ''} |`)
+    lines.splice(insertIndex, 0, `| ${newPhase} | ${timestamp} | ${cell} |`)
     return lines.join('\n')
   }
 
   let attemptsIndex = lines.findIndex((line) => line === '## Attempts')
   if (attemptsIndex < 0) attemptsIndex = lines.length
-  lines.splice(attemptsIndex, 0, '', '## Phase History', '| Phase | Date | Notes |', '|-------|------|-------|', `| ${newPhase} | ${timestamp} | ${notes || ''} |`)
+  lines.splice(attemptsIndex, 0, '', '## Phase History', '| Phase | Date | Notes |', '|-------|------|-------|', `| ${newPhase} | ${timestamp} | ${cell} |`)
   return lines.join('\n')
 }
 
@@ -78,8 +83,9 @@ export async function POST(
     const oldGitPath = gitPathFor(workspaceRoot, ticketInfo.filePath)
     const targetGitPath = gitPathFor(workspaceRoot, targetPath)
 
-    return await runSerialized(async () => {
+    return await runSerialized(workspaceRoot, async () => {
       let moved = false
+      let tempPath: string | undefined
       try {
         if (repo !== null) {
           await runGit(repo, ['checkout', 'HEAD', '--', oldGitPath]).catch(() => '')
@@ -95,9 +101,14 @@ export async function POST(
         const content = fs.readFileSync(ticketInfo.filePath, 'utf-8')
         const updatedContent = updatePhaseHistory(content, phase, notes)
         if (!fs.existsSync(targetDir)) fs.mkdirSync(targetDir, { recursive: true })
-        fs.writeFileSync(ticketInfo.filePath, updatedContent, 'utf-8')
+        // Move first, then replace the moved file through a temp file, so the ticket is
+        // never left half written.
         fs.renameSync(ticketInfo.filePath, targetPath)
         moved = true
+        tempPath = uuidTempPath(targetDir, path.basename(targetPath))
+        fs.writeFileSync(tempPath, updatedContent, 'utf-8')
+        fs.renameSync(tempPath, targetPath)
+        tempPath = undefined
 
         const stats = fs.statSync(targetPath)
         if (repo !== null) {
@@ -118,6 +129,7 @@ export async function POST(
           modifiedAt: stats.mtime.toISOString(),
         })
       } catch (error) {
+        if (tempPath !== undefined) fs.rmSync(tempPath, { force: true })
         if (moved) {
           if (repo !== null) {
             await runGit(repo, ['reset', 'HEAD', '--', oldGitPath, targetGitPath]).catch(() => '')

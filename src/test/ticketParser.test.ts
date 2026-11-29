@@ -1,51 +1,58 @@
 import { describe, it, expect } from 'vitest'
-import { parseTicketMarkdown } from '../lib/parsers/ticketParser'
-import { serializeTicketToMarkdown } from '../lib/serializers/ticketSerializer'
-import type { KanbanTicket } from '../lib/types'
-
-const ticket: KanbanTicket = {
-  id: 'DASH-019',
-  project: 'dashboard',
-  acronym: 'DASH',
-  number: 19,
-  title: 'Dark Mode',
-  description: 'Add a toggle.',
-  tasks: [
-    { checked: true, text: 'Add button' },
-    { checked: false, text: 'Detect preference' },
-  ],
-  acceptanceCriteria: ['Toggle works'],
-  questions: ['Which theme wins?'],
-  assumptions: ['CSS variables exist'],
-  priority: 'low',
-  metadata: { Priority: 'low' },
-  phase: 'in-progress',
-  phaseHistory: [{ phase: 'backlog', date: '2026-04-20 18:24:00', notes: 'Self-drafted' }],
-  attempts: [{
-    number: 1,
-    phase: 'in-progress',
-    questionBlock: 'How?',
-    attempts: 3,
-    resolution: 'Variables',
-  }],
-  symbol: undefined,
-  filePath: '/workspace/kanban/dashboard/in-progress/DASH-019-dark-mode.md',
-  modifiedAt: '2026-04-20T18:24:00Z',
-}
+import { parseTicketMarkdown, parseTicketName, ticketIdFromFilename } from '../lib/parsers/ticketParser'
 
 describe('ticketParser', () => {
-  it('parses every section written by the serializer', () => {
-    const content = serializeTicketToMarkdown(ticket)
-    const result = parseTicketMarkdown(content, ticket.filePath, { phase: 'in-progress', project: 'dashboard' })
+  it('parses the visible sections of a ticket', () => {
+    const content = `# DASH-019 Dark Mode
+
+## Description
+Add a toggle.
+
+## Tasks
+- [x] Add button
+- [ ] Detect preference
+
+## Acceptance Criteria
+- [x] Toggle works
+- [ ] Dark theme applies
+
+## Questions & Assumption Check
+- [ ] Which theme wins?
+- [x] CSS variables exist
+
+## Metadata
+- Priority: low
+
+## Phase History
+| Phase | Date | Notes |
+|-------|------|-------|
+| backlog | 2026-04-20 18:24:00 | Self-drafted |
+
+## Attempts
+| # | Phase | Question/Block | Attempts | Resolution |
+|---|-------|------------------|----------|------------|
+| 1 | in-progress | How? | 3 | Variables |
+`
+    const result = parseTicketMarkdown(content, '/workspace/kanban/dashboard/in-progress/DASH-019-dark-mode.md', {
+      phase: 'in-progress',
+      project: 'dashboard',
+    })
 
     expect(result.error).toBeUndefined()
     expect(result.ticket?.id).toBe('DASH-019')
     expect(result.ticket?.title).toBe('DASH-019 Dark Mode')
     expect(result.ticket?.description).toBe('Add a toggle.')
-    expect(result.ticket?.tasks).toEqual(ticket.tasks)
-    expect(result.ticket?.acceptanceCriteria).toEqual(['Toggle works'])
+    expect(result.ticket?.tasks).toEqual([
+      { checked: true, text: 'Add button' },
+      { checked: false, text: 'Detect preference' },
+    ])
+    expect(result.ticket?.acceptanceCriteria).toEqual([
+      { checked: true, text: 'Toggle works' },
+      { checked: false, text: 'Dark theme applies' },
+    ])
     expect(result.ticket?.questions).toEqual(['Which theme wins?'])
     expect(result.ticket?.assumptions).toEqual(['CSS variables exist'])
+    expect(result.ticket?.priority).toBe('low')
     expect(result.ticket?.phaseHistory).toHaveLength(1)
     expect(result.ticket?.attempts).toHaveLength(1)
   })
@@ -74,5 +81,32 @@ describe('ticketParser', () => {
     expect(result.ticket?.phaseHistory).toEqual([
       { phase: 'backlog', date: '2026-04-20 18:24:00', notes: 'Self-drafted' },
     ])
+  })
+})
+
+describe('parseTicketName', () => {
+  it('reads the id, acronym and number from a ticket file name', () => {
+    expect(parseTicketName('DASH-019-dark-mode.md')).toEqual({
+      id: 'DASH-019',
+      acronym: 'DASH',
+      number: 19,
+      slugTitle: 'dark mode',
+    })
+  })
+
+  it('reads a file name that carries no title', () => {
+    expect(parseTicketName('DASH-019.md')?.id).toBe('DASH-019')
+  })
+
+  it('reads the symbol of a blocked ticket', () => {
+    const parsed = parseTicketName('DASH-019-⏳-waiting.md')
+    expect(parsed?.symbol).toBe('⏳')
+    expect(parsed?.slugTitle).toBe('waiting')
+  })
+
+  it('returns null for a file that is not a ticket', () => {
+    expect(parseTicketName('notes.md')).toBeNull()
+    expect(parseTicketName('readme.txt')).toBeNull()
+    expect(ticketIdFromFilename('notes.md')).toBeNull()
   })
 })
