@@ -102,6 +102,7 @@ export default function DocEditorPage() {
   const backLabel = baseCategory.charAt(0).toUpperCase() + baseCategory.slice(1)
 
   function handleBack() {
+    if (hasChanges && !window.confirm('Discard unsaved changes?')) return
     if (window.history.length > 1) {
       router.back()
     } else {

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { pathHref } from '@/lib/path-href'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { JsonViewer } from '@/components/ui/JsonViewer'
@@ -406,7 +407,7 @@ export default function WorkspacePage() {
                       className="w-4 h-4 rounded border-[var(--border)] bg-transparent accent-[var(--accent)] flex-shrink-0"
                     />
                     <Link
-                      href={`/workspace/${dir.path}`}
+                      href={pathHref('/workspace', dir.path)}
                       className="flex items-center gap-3 flex-1 min-w-0"
                     >
                       <FolderOpen size={20} className="flex-shrink-0" style={{ color: 'var(--accent)' }} />

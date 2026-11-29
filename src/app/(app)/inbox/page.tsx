@@ -9,6 +9,7 @@ import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { Plus, FileText } from 'lucide-react'
 import Link from 'next/link'
+import { pathHref } from '@/lib/path-href'
 
 export default function InboxPage() {
   const { docs, setDocs } = useBentoStore()
@@ -125,7 +126,7 @@ export default function InboxPage() {
           {inboxDocs.map((doc) => (
             <Link
               key={doc.path}
-              href={`/drafts/${doc.path}`}
+              href={pathHref('/drafts', doc.path)}
               className="glass-card p-4 cursor-pointer hover:opacity-80 transition-opacity block"
             >
               <div className="flex items-start gap-3">

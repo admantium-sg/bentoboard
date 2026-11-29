@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { usePathname } from 'next/navigation'
 
 import type { ConnectStage, ConnectStatus } from '@/lib/git/connect'
 import type { SyncStatus } from '@/lib/git/sync'
@@ -60,6 +61,8 @@ function nextPaint(): Promise<void> {
 }
 
 export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname()
+  const publicPage = pathname === '/' || pathname === '/connect'
   const [error, setError] = useState<string | null>(null)
   const [progress, setProgress] = useState(0)
   const [repoName, setRepoName] = useState<string | null>(null)
@@ -67,6 +70,8 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
   const reducedMotion = useSyncExternalStore(subscribeToReducedMotion, reducedMotionSnapshot, () => false)
 
   useEffect(() => {
+    if (publicPage) return
+
     const controller = new AbortController()
 
     async function loadConnectStatus() {
@@ -96,15 +101,19 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
     async function validateWorkspace() {
       try {
         const response = await fetch('/api/fs/ls?path=', { signal: controller.signal })
+        let payload: unknown = null
+        try {
+          payload = await response.json()
+        } catch {
+          // A redirect to the landing page is HTML, not a workspace error.
+        }
         if (!response.ok) {
-          const payload: unknown = await response.json()
           const message = isRecord(payload) && typeof payload.error === 'string'
             ? payload.error
             : 'Failed to validate workspace'
           if (!controller.signal.aborted) setError(message)
           return
         }
-        const payload: unknown = await response.json()
         if (controller.signal.aborted) return
         if (!isListing(payload)) {
           setError('Invalid workspace listing')
@@ -134,7 +143,7 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
     void loadSyncStatus()
     void validateWorkspace()
     return () => controller.abort()
-  }, [])
+  }, [publicPage])
 
   if (error !== null) {
     return (
@@ -193,7 +202,7 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
     )
   }
 
-  if (progress === LOADING_STEPS.length) return <>{children}</>
+  if (publicPage || progress === LOADING_STEPS.length) return <>{children}</>
 
   const spinnerClass = reducedMotion
     ? 'border-[var(--accent)]'

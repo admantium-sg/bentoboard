@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('next/navigation', () => ({
@@ -54,6 +54,38 @@ describe('ticket detail page', () => {
     await waitFor(() => {
       expect(screen.queryByText('Loading ticket...')).toBeNull()
     })
+    vi.unstubAllGlobals()
+  })
+
+  it('retries a conflicting save with the hash returned by the server', async () => {
+    const posts: Array<{ expectedHash?: string }> = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { expectedHash?: string }
+        posts.push(body)
+        if (posts.length === 1) {
+          return { ok: false, status: 409, json: async () => ({ message: 'File changed', currentHash: 'new-hash' }) }
+        }
+        return { ok: true, status: 200, json: async () => ({ hash: 'saved', modifiedAt: '2026-11-29T00:00:00Z' }) }
+      }
+      if (url.endsWith('/content')) {
+        return { ok: true, status: 200, json: async () => ({ content: '# DEMO-001 One\n', hash: 'abc' }) }
+      }
+      return { ok: true, status: 200, json: async () => ({ ticket }) }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    useBentoStore.setState({ tickets: { 'demo/DEMO-001': ticket } })
+
+    render(createElement(TicketDetailPage))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '# Edited' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(posts).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(posts[1]?.expectedHash).toBe('new-hash'))
     vi.unstubAllGlobals()
   })
 })

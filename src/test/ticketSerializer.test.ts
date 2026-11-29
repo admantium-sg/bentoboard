@@ -33,6 +33,12 @@ describe('ticketSerializer', () => {
       expect(updated.phaseHistory.length).toBeGreaterThan(sampleTicket.phaseHistory.length)
     })
 
+    it('writes one seconds field in the history date', () => {
+      const updated = addPhaseHistoryEntry(sampleTicket, 'to-do' as const)
+
+      expect(updated.phaseHistory[0].date).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+    })
+
     it('should add entry without notes', () => {
       const updated = addPhaseHistoryEntry(sampleTicket, 'in-progress' as const)
       expect(updated.phase).toBe('in-progress')

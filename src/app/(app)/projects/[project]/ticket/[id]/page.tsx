@@ -111,6 +111,7 @@ export default function TicketDetailPage() {
 
       if (res.status === 409) {
         const data = await res.json().catch(() => ({}))
+        if (typeof data.currentHash === 'string') setExpectedHash(data.currentHash)
         showError(data.message || 'Ticket changed since you started editing')
         return
       }

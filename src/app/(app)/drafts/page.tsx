@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { formatRelativeTime, getDocPreview } from '@/lib/utils'
 import Link from 'next/link'
+import { pathHref } from '@/lib/path-href'
 import { FileText, Search } from 'lucide-react'
 
 interface Doc {
@@ -108,7 +109,7 @@ export default function DraftsPage() {
                 {categoryDocs.map((doc) => (
                   <Link
                     key={doc.path}
-                    href={`/drafts/${doc.path}`}
+                    href={pathHref('/drafts', doc.path)}
                     className="glass-card p-4 cursor-pointer hover:opacity-80 transition-opacity block"
                   >
                     <div className="flex items-start gap-3">

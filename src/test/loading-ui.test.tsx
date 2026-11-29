@@ -6,8 +6,10 @@ import ConnectPage from '../app/(app)/connect/page'
 import { MobileNav } from '../components/layout/MobileNav'
 import { WorkspaceGuard } from '../components/layout/WorkspaceGuard'
 
+const navigation = vi.hoisted(() => ({ pathname: '/' }))
+
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/',
+  usePathname: () => navigation.pathname,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }))
 
@@ -59,12 +61,43 @@ function renderPendingGuard() {
 }
 
 describe('workspace loading screen', () => {
-  beforeEach(() => setReducedMotion(false))
+  beforeEach(() => {
+    navigation.pathname = '/inbox'
+    setReducedMotion(false)
+  })
 
   afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
     setReducedMotion(false)
+  })
+
+  it('renders the landing page when the workspace response is HTML', async () => {
+    navigation.pathname = '/'
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/gitlab/connect/status')) return jsonResponse({ stage: 'failed' }, 401)
+      if (url.includes('/api/git/status')) return jsonResponse({}, 401)
+      return new Response('<!doctype html><html></html>', { status: 200 })
+    }))
+
+    renderPendingGuard()
+
+    await waitFor(() => expect(screen.getByText('UNREAD FILE LIST')).toBeTruthy())
+  })
+
+  it('renders the connect page while no repository is chosen', async () => {
+    navigation.pathname = '/connect'
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/gitlab/connect/status')) return jsonResponse({ stage: 'failed' }, 401)
+      if (url.includes('/api/git/status')) return jsonResponse({}, 401)
+      return jsonResponse({ error: 'No GitLab repository is connected' }, 409)
+    }))
+
+    renderPendingGuard()
+
+    await waitFor(() => expect(screen.getByText('UNREAD FILE LIST')).toBeTruthy())
   })
 
   it('shows a spinner, status label, repository name and four steps while the listing is pending', async () => {

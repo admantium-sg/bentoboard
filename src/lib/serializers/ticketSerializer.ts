@@ -11,14 +11,14 @@ export function addPhaseHistoryEntry(
   const timestamp = new Date()
     .toISOString()
     .replace('T', ' ')
-    .replace(/\.\d{3}Z$/, '') + ':00'
+    .replace(/\.\d{3}Z$/, '')
 
   return {
     ...ticket,
     phase: newPhase,
     phaseHistory: [
-      ...ticket.phaseHistory,
       { phase: newPhase, date: timestamp, notes },
+      ...ticket.phaseHistory,
     ],
   }
 }

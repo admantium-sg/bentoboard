@@ -70,6 +70,32 @@ describe('store.ts', () => {
       useBentoStore.getState().upsertTicket(ticket)
       expect(useBentoStore.getState().tickets['test/TEST-002']).toEqual(ticket)
     })
+
+    it('should put the newest phase first in local history', async () => {
+      const ticket = {
+        id: 'TEST-003',
+        project: 'test',
+        acronym: 'TEST',
+        number: 3,
+        title: 'Test 3',
+        description: '',
+        tasks: [],
+        acceptanceCriteria: [],
+        questions: [],
+        assumptions: [],
+        metadata: {},
+        phase: 'backlog' as const,
+        phaseHistory: [{ phase: 'backlog' as const, date: '2026-05-03 12:00:00' }],
+        attempts: [],
+        filePath: '/test/TEST-003-test.md',
+        modifiedAt: '2026-05-03T12:00:00Z',
+      }
+      useBentoStore.getState().upsertTicket(ticket)
+
+      await useBentoStore.getState().moveTicketPhase('test/TEST-003', 'to-do')
+
+      expect(useBentoStore.getState().tickets['test/TEST-003'].phaseHistory[0].phase).toBe('to-do')
+    })
   })
 
   describe('docs state', () => {

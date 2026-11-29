@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { formatRelativeTime, getDocPreview } from '@/lib/utils'
 import { FileText, Search, FolderOpen, ChevronRight, ChevronDown, FolderPlus, FilePlus } from 'lucide-react'
 import Link from 'next/link'
+import { pathHref } from '@/lib/path-href'
 
 interface ResearchProject {
   name: string
@@ -276,7 +277,7 @@ export default function ResearchPage() {
                         return (
                           <Link
                             key={doc.path}
-                            href={`/drafts/${doc.path}`}
+                            href={pathHref('/drafts', doc.path)}
                             className="glass-card-flat p-4 flex items-start gap-3 hover:opacity-80 transition-opacity block"
                           >
                             <FileText size={16} className="flex-shrink-0 mt-0.5" style={{ color: 'var(--text-muted)' }} />
