@@ -65,7 +65,7 @@ BENTOBOARD_APP_ORIGIN=http://localhost:3333
 
 All three variables are required. `BENTOBOARD_APP_ORIGIN` is the URL you open in the browser. State-changing requests must use that origin. Register `<origin>/api/auth/github/callback` as the callback URL in your GitHub OAuth app. The app asks for `repo read:user`, so one sign-in grants both identity and repository access.
 
-Optional variables are `BENTOBOARD_STATE_DIR` (default `~/.bentoboard`), `BENTOBOARD_PUSH_INTERVAL_MS` (default `300000`), `BENTOBOARD_GIT_AUTHOR_NAME` and `BENTOBOARD_GIT_AUTHOR_EMAIL`. There is no local workspace mode and no Basic authentication. The standalone build does not include bundled study content.
+Optional variables are `BENTOBOARD_STATE_DIR` (default `$HOME/.bentoboard`, so `HOME` is required when it is unset), `BENTOBOARD_PUSH_INTERVAL_MS` (default `300000`), `BENTOBOARD_GIT_AUTHOR_NAME` and `BENTOBOARD_GIT_AUTHOR_EMAIL`. There is no local workspace mode and no Basic authentication. The standalone build does not include bundled study content.
 
 ### Development
 
@@ -75,7 +75,7 @@ Start the development server:
 npm run dev
 ```
 
-Open http://127.0.0.1:3333 in your browser.
+Open http://localhost:3333 in your browser.
 
 ### Production Build
 

@@ -42,8 +42,9 @@ remotes use `https://github.com/<owner>/<repo>.git`.
 
 ### 2.2 Startup (`src/instrumentation.ts`)
 
-On boot the app reads the users directory in the state dir, and for every login with a
-The app starts a timer that repeats the sync every `BENTOBOARD_PUSH_INTERVAL_MS`, then runs one sync for every login with a stored connection. A global flag prevents a second loop from starting.
+On boot the app reads the users directory in the state dir. It starts a timer that repeats
+the sync every `BENTOBOARD_PUSH_INTERVAL_MS`, then runs one sync for every login with a
+stored connection. A global flag prevents a second loop from starting.
 
 ### 2.3 Request guard (`src/proxy.ts`)
 
@@ -352,7 +353,7 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 
 ## 11. Tests and checks
 
-`npm run test:run` runs 29 test files (189 tests). The suites cover:
+`npm run test:run` runs 29 test files (190 tests). The suites cover:
 
 - the path guard (traversal, absolute paths, NUL bytes, symlink escapes, safe segments);
 - configuration loading and startup validation;
