@@ -31,7 +31,7 @@ export async function GET(
     if (!docPath) return NextResponse.json({ error: 'Invalid doc path' }, { status: 400 })
 
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'gitlab'
+    const repo: GitRepo | null = loadConfig().kind === 'github'
       ? { dir: workspaceRoot, env: process.env }
       : null
     const fullPath = realInside(workspaceRoot, docPath)
@@ -102,7 +102,7 @@ export async function POST(
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'gitlab'
+    const repo: GitRepo | null = loadConfig().kind === 'github'
       ? { dir: workspaceRoot, env: process.env }
       : null
     const fullPath = realInside(workspaceRoot, docPath)

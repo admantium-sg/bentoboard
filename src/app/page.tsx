@@ -5,6 +5,6 @@ import { Landing } from '@/components/layout/Landing'
 export const dynamic = 'force-dynamic'
 
 export default function Home() {
-  if (process.env.BENTOBOARD_MODE === 'gitlab') return <Landing />
+  if (process.env.BENTOBOARD_MODE === 'github') return <Landing />
   redirect('/inbox')
 }

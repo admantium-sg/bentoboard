@@ -55,7 +55,7 @@ export function syncConnection(connection: ConnectionRecord): Promise<SyncStatus
     const stateDir = path.dirname(path.dirname(connection.repoPath))
     const repo: GitRepo = {
       dir: connection.repoPath,
-      env: makeGitEnv(connection.gitlabToken, 'oauth2', stateDir),
+      env: makeGitEnv(connection.githubToken, 'oauth2', stateDir),
     }
     const branch = connection.defaultBranch
     const login = loginForRepo(connection.repoPath)

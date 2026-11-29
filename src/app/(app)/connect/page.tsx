@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 
-import type { GitLabProject } from '@/lib/auth/gitlab'
+import type { GitHubRepository } from '@/lib/github/repos'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -20,9 +20,9 @@ function reducedMotionSnapshot(): boolean {
 }
 
 export default function ConnectPage() {
-  const [projects, setProjects] = useState<GitLabProject[]>([])
+  const [repositories, setRepositories] = useState<GitHubRepository[]>([])
   const [loading, setLoading] = useState(true)
-  const [needsGitLab, setNeedsGitLab] = useState(false)
+  const [needsGitHub, setNeedsGitHub] = useState(false)
   const [signedOut, setSignedOut] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [stage, setStage] = useState<string | null>(null)
@@ -41,7 +41,7 @@ export default function ConnectPage() {
   useEffect(() => {
     let active = true
     async function load() {
-      const response = await fetch('/api/gitlab/projects')
+      const response = await fetch('/api/github/repos')
       if (!active) return
       setLoading(false)
       if (response.status === 401) {
@@ -49,15 +49,15 @@ export default function ConnectPage() {
         return
       }
       if (response.status === 409) {
-        setNeedsGitLab(true)
+        setNeedsGitHub(true)
         return
       }
       if (!response.ok) {
-        setError('Could not load projects')
+        setError('Could not load repositories')
         return
       }
       const body: unknown = await response.json()
-      if (Array.isArray(body)) setProjects(body)
+      if (Array.isArray(body)) setRepositories(body)
     }
     void load()
     return () => { active = false }
@@ -67,16 +67,16 @@ export default function ConnectPage() {
     if (pollRef.current !== null) window.clearInterval(pollRef.current)
   }, [])
 
-  async function connect(projectId: number) {
+  async function connect(repoId: number) {
     if (pollRef.current !== null) window.clearInterval(pollRef.current)
-    setSelectedId(projectId)
+    setSelectedId(repoId)
     setError(null)
     setStage('queued')
 
-    const response = await fetch('/api/gitlab/connect', {
+    const response = await fetch('/api/github/connect', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ projectId }),
+      body: JSON.stringify({ repoId }),
     })
     if (!response.ok) {
       setError('Could not start the connection')
@@ -84,7 +84,7 @@ export default function ConnectPage() {
     }
 
     pollRef.current = window.setInterval(async () => {
-      const statusResponse = await fetch('/api/gitlab/connect/status')
+      const statusResponse = await fetch('/api/github/connect/status')
       if (!statusResponse.ok) {
         if (pollRef.current !== null) window.clearInterval(pollRef.current)
         setError('Could not read the connection status')
@@ -106,7 +106,7 @@ export default function ConnectPage() {
     <main className="max-w-3xl">
       <h1 className="text-[24px] font-semibold mb-2">Connect a repository</h1>
       <p className="text-[14px] mb-8 opacity-70">
-        Pick the GitLab project that will hold your four workspaces.
+        Pick the GitHub project that will hold your four workspaces.
       </p>
 
       {loading && (
@@ -118,26 +118,26 @@ export default function ConnectPage() {
 
       {signedOut && <Link href="/">Sign in again</Link>}
 
-      {needsGitLab && (
+      {needsGitHub && (
         <a
-          href="/api/auth/gitlab"
+          href="/api/auth/github"
           className="inline-block rounded-xl px-5 py-3 text-[14px] font-medium"
           style={{ background: 'var(--accent)', color: 'var(--bg-base)' }}
         >
-          Connect GitLab
+          Authorize GitHub
         </a>
       )}
 
-      {!loading && !needsGitLab && projects.map((project) => (
+      {!loading && !needsGitHub && repositories.map((repository) => (
         <button
-          key={project.id}
+          key={repository.id}
           type="button"
-          onClick={() => { void connect(project.id) }}
+          onClick={() => { void connect(repository.id) }}
           className="block w-full text-left rounded-xl px-4 py-3 mb-2"
           style={{ background: 'var(--glass-bg-flat)', border: '1px solid var(--border-subtle)' }}
         >
-          <span className="block text-[15px] font-medium">{project.name}</span>
-          <span className="block text-[13px] opacity-70">{project.path_with_namespace}</span>
+          <span className="block text-[15px] font-medium">{repository.name}</span>
+          <span className="block text-[13px] opacity-70">{repository.fullName}</span>
         </button>
       ))}
 

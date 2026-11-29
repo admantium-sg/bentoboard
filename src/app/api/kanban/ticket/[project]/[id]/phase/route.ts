@@ -68,7 +68,7 @@ export async function POST(
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'gitlab'
+    const repo: GitRepo | null = loadConfig().kind === 'github'
       ? { dir: workspaceRoot, env: process.env }
       : null
     return await runSerialized(workspaceRoot, async () => {

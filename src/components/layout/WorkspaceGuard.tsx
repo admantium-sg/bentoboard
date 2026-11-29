@@ -76,7 +76,7 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
 
     async function loadConnectStatus() {
       try {
-        const response = await fetch('/api/gitlab/connect/status', { signal: controller.signal })
+        const response = await fetch('/api/github/connect/status', { signal: controller.signal })
         if (!response.ok || controller.signal.aborted) return
         const payload: unknown = await response.json()
         if (controller.signal.aborted || !isConnectStatus(payload)) return

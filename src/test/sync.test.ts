@@ -17,7 +17,7 @@ vi.mock('@/lib/auth/github', () => ({
 }))
 vi.mock('@/lib/git/config', () => ({
   loadConfig: () => ({
-    kind: 'gitlab',
+    kind: 'github',
     stateDir: process.env.BENTOBOARD_STATE_DIR ?? '/tmp/bentoboard-sync-unused',
     pushIntervalMs: 300000,
   }),
@@ -79,11 +79,11 @@ async function fixture(name: string): Promise<{
 
   return {
     connection: {
-      gitlabProjectId: 7,
-      projectPath: 'site',
+      githubRepoId: 7,
+      repoFullName: 'site',
       defaultBranch: 'main',
       repoPath: repoDir,
-      gitlabToken: TOKEN,
+      githubToken: TOKEN,
     },
     remoteDir,
     repoDir,

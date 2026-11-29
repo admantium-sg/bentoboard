@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 vi.mock('server-only', () => ({}))
 vi.mock('../lib/git/config', () => ({ loadConfig: vi.fn() }))
 
-import { loadConfig, type GitLabConfig } from '../lib/git/config'
+import { loadConfig, type GitHubConfig } from '../lib/git/config'
 import { enqueueCommit } from '../lib/git/queue'
 
 import {
@@ -127,16 +127,14 @@ afterAll(async () => {
 beforeEach(() => {
   vi.restoreAllMocks()
   vi.mocked(loadConfig).mockReturnValue({
-    kind: 'gitlab',
+    kind: 'github',
     appOrigin: 'https://bentoboard.example',
     githubClientId: 'github-client',
     githubClientSecret: 'github-secret',
-    gitlabClientId: 'gitlab-client',
-    gitlabClientSecret: 'gitlab-secret',
-    gitlabUrl: 'https://gitlab.com',
+    githubUrl: 'https://github.com',
     stateDir: path.join(root, 'state'),
     pushIntervalMs: 300000,
-  } satisfies GitLabConfig)
+  } satisfies GitHubConfig)
   setWorkspaceLookup({
     userForToken: vi.fn(async () => ({ login: 'alice' })),
     getConnection: vi.fn(async () => ({ repoPath: activeRepoDir })),
@@ -189,7 +187,7 @@ describe('enqueueCommit', () => {
   })
 })
 
-describe('mutating routes in GitLab mode', () => {
+describe('mutating routes in GitHub mode', () => {
   it('commits two writes as separate commits', async () => {
     const { repo, repoDir } = await cloneFixture('route-write')
     activeRepoDir = repoDir

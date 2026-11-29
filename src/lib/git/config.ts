@@ -7,19 +7,17 @@ export interface LocalConfig {
   authPassword?: string
 }
 
-export interface GitLabConfig {
-  kind: 'gitlab'
+export interface GitHubConfig {
+  kind: 'github'
   appOrigin: string
   githubClientId: string
   githubClientSecret: string
-  gitlabClientId: string
-  gitlabClientSecret: string
-  gitlabUrl: string
+  githubUrl: string
   stateDir: string
   pushIntervalMs: number
 }
 
-export type AppConfig = LocalConfig | GitLabConfig
+export type AppConfig = LocalConfig | GitHubConfig
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
   const value = env[name]
@@ -60,25 +58,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     }
   }
 
-  if (mode === 'gitlab') {
+  if (mode === 'github') {
     const githubClientId = required(env, 'BENTOBOARD_GITHUB_CLIENT_ID')
     const githubClientSecret = required(env, 'BENTOBOARD_GITHUB_CLIENT_SECRET')
-    const gitlabClientId = required(env, 'BENTOBOARD_GITLAB_CLIENT_ID')
-    const gitlabClientSecret = required(env, 'BENTOBOARD_GITLAB_CLIENT_SECRET')
     const appOrigin = required(env, 'BENTOBOARD_APP_ORIGIN')
 
     return {
-      kind: 'gitlab',
+      kind: 'github',
       appOrigin,
       githubClientId,
       githubClientSecret,
-      gitlabClientId,
-      gitlabClientSecret,
-      gitlabUrl: optional(env, 'BENTOBOARD_GITLAB_URL') ?? 'https://gitlab.com',
+      githubUrl: optional(env, 'BENTOBOARD_GITHUB_URL') ?? 'https://api.github.com',
       stateDir: optional(env, 'BENTOBOARD_STATE_DIR') ?? path.join(required(env, 'HOME'), '.bentoboard'),
       pushIntervalMs: pushIntervalMs(env),
     }
   }
 
-  throw new Error(`BENTOBOARD_MODE must be local or gitlab, got "${mode}"`)
+  throw new Error(`BENTOBOARD_MODE must be local or github, got "${mode}"`)
 }

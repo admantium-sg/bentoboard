@@ -21,11 +21,11 @@ import { register } from '../instrumentation'
 import type { ConnectionRecord } from '../lib/auth/session-store'
 
 const connection: ConnectionRecord = {
-  gitlabProjectId: 42,
-  projectPath: 'alice/site',
+  githubRepoId: 42,
+  repoFullName: 'alice/site',
   defaultBranch: 'main',
   repoPath: '/tmp/state/users/alice/repo',
-  gitlabToken: 'token',
+  githubToken: 'token',
 }
 
 let stateDir: string
@@ -37,13 +37,11 @@ beforeEach(async () => {
   stateDir = await mkdtemp(path.join(tmpdir(), 'bentoboard-startup-sync-'))
   await mkdir(path.join(stateDir, 'users', 'alice'), { recursive: true })
   mocks.loadConfig.mockReturnValue({
-    kind: 'gitlab',
+    kind: 'github',
     appOrigin: 'https://bentoboard.example',
     githubClientId: 'github-client',
     githubClientSecret: 'github-secret',
-    gitlabClientId: 'gitlab-client',
-    gitlabClientSecret: 'gitlab-secret',
-    gitlabUrl: 'https://gitlab.com',
+    githubUrl: 'https://github.com',
     stateDir,
     pushIntervalMs: 300000,
   })

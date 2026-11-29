@@ -25,11 +25,11 @@ export interface UserProfile {
 }
 
 export interface ConnectionRecord {
-  gitlabProjectId: number
-  projectPath: string
+  githubRepoId: number
+  repoFullName: string
   defaultBranch: string
   repoPath: string
-  gitlabToken: string
+  githubToken: string
 }
 
 interface TokenEnvelope {
@@ -47,7 +47,7 @@ interface StoredState {
   expiresAt: string
 }
 
-interface StoredConnection extends Omit<ConnectionRecord, 'gitlabToken'> {
+interface StoredConnection extends Omit<ConnectionRecord, 'githubToken'> {
   token: TokenEnvelope
 }
 
@@ -129,19 +129,19 @@ function parseTokenEnvelope(value: unknown): TokenEnvelope | null {
 
 function parseConnection(value: unknown): StoredConnection | null {
   if (!isRecord(value)) return null
-  const { gitlabProjectId, projectPath, defaultBranch, repoPath, token } = value
+  const { githubRepoId, repoFullName, defaultBranch, repoPath, token } = value
   const envelope = parseTokenEnvelope(token)
   if (
-    typeof gitlabProjectId !== 'number' ||
-    !Number.isFinite(gitlabProjectId) ||
-    typeof projectPath !== 'string' ||
+    typeof githubRepoId !== 'number' ||
+    !Number.isFinite(githubRepoId) ||
+    typeof repoFullName !== 'string' ||
     typeof defaultBranch !== 'string' ||
     typeof repoPath !== 'string' ||
     envelope === null
   ) {
     return null
   }
-  return { gitlabProjectId, projectPath, defaultBranch, repoPath, token: envelope }
+  return { githubRepoId, repoFullName, defaultBranch, repoPath, token: envelope }
 }
 
 function parseMap<T>(
@@ -337,20 +337,20 @@ export class AuthStore {
     return this.serialize(async () => {
       const key = await this.keyPromise
       const auth = await this.readAuth()
-      const { gitlabToken, ...details } = connection
-      auth.connections[login] = { ...details, token: encryptToken(gitlabToken, key) }
+      const { githubToken, ...details } = connection
+      auth.connections[login] = { ...details, token: encryptToken(githubToken, key) }
       await this.writeAuth(auth)
     })
   }
 
-  setGitLabToken(login: string, token: string): Promise<void> {
+  setGitHubToken(login: string, token: string): Promise<void> {
     return this.serialize(async () => {
       const key = await this.keyPromise
       const auth = await this.readAuth()
       const existing = auth.connections[login]
       auth.connections[login] = {
-        gitlabProjectId: existing?.gitlabProjectId ?? 0,
-        projectPath: existing?.projectPath ?? '',
+        githubRepoId: existing?.githubRepoId ?? 0,
+        repoFullName: existing?.repoFullName ?? '',
         defaultBranch: existing?.defaultBranch ?? '',
         repoPath: existing?.repoPath ?? '',
         token: encryptToken(token, key),
@@ -363,10 +363,10 @@ export class AuthStore {
     return this.serialize(async () => {
       const key = await this.keyPromise
       const auth = await this.readAuth()
-      const { gitlabToken, ...details } = connection
+      const { githubToken, ...details } = connection
       auth.connections[login] = {
         ...details,
-        token: auth.connections[login]?.token ?? encryptToken(gitlabToken, key),
+        token: auth.connections[login]?.token ?? encryptToken(githubToken, key),
       }
       await this.writeAuth(auth)
     })
@@ -380,7 +380,7 @@ export class AuthStore {
 
       const key = await this.keyPromise
       const { token, ...details } = stored
-      return { ...details, gitlabToken: decryptToken(token, key) }
+      return { ...details, githubToken: decryptToken(token, key) }
     })
   }
 

@@ -84,7 +84,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const relativePath = searchParams.get('path') || ''
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'gitlab'
+    const repo: GitRepo | null = loadConfig().kind === 'github'
       ? { dir: workspaceRoot, env: process.env }
       : null
 

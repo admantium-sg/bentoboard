@@ -11,11 +11,11 @@ import { loadConfig } from '@/lib/git/config'
 
 export async function GET(request: NextRequest) {
   const config = loadConfig()
-  if (config.kind !== 'gitlab') {
+  if (config.kind !== 'github') {
     return NextResponse.redirect(new URL('/inbox', request.url), { status: 302 })
   }
 
-  // bb_oauth_state is shared; refuse a pending state so the GitLab callback still works.
+  // bb_oauth_state is shared; refuse a pending state so the GitHub callback still works.
   if (request.cookies.has(STATE_COOKIE)) {
     return NextResponse.json({ error: 'Finish the pending sign-in first' }, { status: 409 })
   }

@@ -8,7 +8,7 @@ import { NextRequest } from 'next/server'
 
 vi.mock('server-only', () => ({}))
 
-import { authStore, fetchGitHubProfile, githubAuthorizeUrl } from '../lib/auth/github'
+import { authStore, exchangeGitHubCode, githubAuthorizeUrl } from '../lib/auth/github'
 import { AuthStore, type ConnectionRecord, type UserProfile } from '../lib/auth/session-store'
 import { loadConfig } from '../lib/git/config'
 import { proxy } from '../proxy'
@@ -38,8 +38,8 @@ const ENV_KEYS = [
   'BENTOBOARD_APP_ORIGIN',
   'BENTOBOARD_GITHUB_CLIENT_ID',
   'BENTOBOARD_GITHUB_CLIENT_SECRET',
-  'BENTOBOARD_GITLAB_CLIENT_ID',
-  'BENTOBOARD_GITLAB_CLIENT_SECRET',
+  'BENTOBOARD_GITHUB_CLIENT_ID',
+  'BENTOBOARD_GITHUB_CLIENT_SECRET',
   'BENTOBOARD_STATE_DIR',
   'BENTOBOARD_WORKSPACE_FOLDER',
   'BENTOBOARD_AUTH_USER',
@@ -50,7 +50,7 @@ let stateDir: string
 let store: AuthStore
 let savedEnv: Record<string, string | undefined>
 
-function gitlabRequest(path: string, cookie?: string): NextRequest {
+function githubRequest(path: string, cookie?: string): NextRequest {
   return new NextRequest(`http://localhost${path}`, cookie === undefined ? {} : { headers: { cookie } })
 }
 
@@ -81,12 +81,12 @@ beforeAll(async () => {
   for (const key of ENV_KEYS) savedEnv[key] = process.env[key]
 
   stateDir = await mkdtemp(join(tmpdir(), 'bentoboard-github-auth-'))
-  process.env.BENTOBOARD_MODE = 'gitlab'
+  process.env.BENTOBOARD_MODE = 'github'
   process.env.BENTOBOARD_APP_ORIGIN = 'https://bentoboard.example'
   process.env.BENTOBOARD_GITHUB_CLIENT_ID = 'github-client'
   process.env.BENTOBOARD_GITHUB_CLIENT_SECRET = 'github-secret'
-  process.env.BENTOBOARD_GITLAB_CLIENT_ID = 'gitlab-client'
-  process.env.BENTOBOARD_GITLAB_CLIENT_SECRET = 'gitlab-secret'
+  process.env.BENTOBOARD_GITHUB_CLIENT_ID = 'github-client'
+  process.env.BENTOBOARD_GITHUB_CLIENT_SECRET = 'github-secret'
   process.env.BENTOBOARD_STATE_DIR = stateDir
   delete process.env.BENTOBOARD_AUTH_USER
   delete process.env.BENTOBOARD_AUTH_PASSWORD
@@ -98,7 +98,7 @@ beforeEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
-  process.env.BENTOBOARD_MODE = 'gitlab'
+  process.env.BENTOBOARD_MODE = 'github'
 })
 
 afterEach(() => {
@@ -109,13 +109,13 @@ afterEach(() => {
 
 afterAll(async () => {
   const flushConnection: ConnectionRecord = {
-    gitlabProjectId: 1,
-    projectPath: 'test/flush',
+    githubRepoId: 1,
+    repoFullName: 'test/flush',
     defaultBranch: 'main',
     repoPath: join(stateDir, 'repo'),
-    gitlabToken: 'flush',
+    githubToken: 'flush',
   }
-  process.env.BENTOBOARD_MODE = 'gitlab'
+  process.env.BENTOBOARD_MODE = 'github'
   await store.saveConnection('test-store', flushConnection)
   await authStore(loadConfig()).saveConnection('shared-store', flushConnection)
 
@@ -128,7 +128,7 @@ afterAll(async () => {
 })
 
 describe('GitHub OAuth helper', () => {
-  it('builds an authorize URL with the read:user scope and the supplied state', () => {
+  it('builds an authorize URL with the repo and read:user scopes and the supplied state', () => {
     const url = new URL(githubAuthorizeUrl({
       clientId: 'github-client',
       redirectUri: 'https://bentoboard.example/api/auth/github/callback',
@@ -136,16 +136,16 @@ describe('GitHub OAuth helper', () => {
     }))
 
     expect(`${url.origin}${url.pathname}`).toBe('https://github.com/login/oauth/authorize')
-    expect(url.searchParams.get('scope')).toBe('read:user')
+    expect(url.searchParams.get('scope')).toBe('repo read:user')
     expect(url.searchParams.get('state')).toBe('state-123')
     expect(url.searchParams.get('client_id')).toBe('github-client')
     expect(url.searchParams.get('redirect_uri')).toBe('https://bentoboard.example/api/auth/github/callback')
   })
 
-  it('uses the one-time token only for the profile request and returns no token', async () => {
+  it('returns the one-time token and profile for storage', async () => {
     const fetchImpl = githubFetchMock()
 
-    const profile = await fetchGitHubProfile({
+    const identity = await exchangeGitHubCode({
       code: 'code-1',
       clientId: 'github-client',
       clientSecret: 'github-secret',
@@ -153,8 +153,8 @@ describe('GitHub OAuth helper', () => {
       fetchImpl,
     })
 
-    expect(profile).toEqual(expectedProfile)
-    expect(JSON.stringify(profile)).not.toContain('ghp_one_time_token')
+    expect(identity.profile).toEqual(expectedProfile)
+    expect(identity.token).toBe('ghp_one_time_token')
     const calls = vi.mocked(fetchImpl).mock.calls
     expect(calls).toHaveLength(2)
     expect(String(calls[1][0])).toBe('https://api.github.com/user')
@@ -163,12 +163,12 @@ describe('GitHub OAuth helper', () => {
 
 describe('GitHub sign-in', () => {
   it('starts sign-in with a state cookie and a GitHub redirect', async () => {
-    const response = await authorizeRoute.GET(gitlabRequest('/api/auth/github'))
+    const response = await authorizeRoute.GET(githubRequest('/api/auth/github'))
     const location = new URL(response.headers.get('location') ?? '')
 
     expect(response.status).toBe(302)
     expect(`${location.origin}${location.pathname}`).toBe('https://github.com/login/oauth/authorize')
-    expect(location.searchParams.get('scope')).toBe('read:user')
+    expect(location.searchParams.get('scope')).toBe('repo read:user')
 
     const stateCookie = response.cookies.get('bb_oauth_state')
     expect(stateCookie).toBeDefined()
@@ -181,23 +181,23 @@ describe('GitHub sign-in', () => {
     await expect(store.consumeState(stateCookie.value)).resolves.toBe(true)
   })
 
-  it('refuses to overwrite a pending GitLab state', async () => {
-    const gitlabState = await store.createState()
+  it('refuses to overwrite a pending GitHub state', async () => {
+    const githubState = await store.createState()
 
     const response = await authorizeRoute.GET(
-      gitlabRequest('/api/auth/github', `bb_oauth_state=${gitlabState}`)
+      githubRequest('/api/auth/github', `bb_oauth_state=${githubState}`)
     )
 
     expect(response.status).toBe(409)
     expect(response.cookies.get('bb_oauth_state')).toBeUndefined()
     expect(response.headers.get('location')).toBeNull()
-    await expect(store.consumeState(gitlabState)).resolves.toBe(true)
+    await expect(store.consumeState(githubState)).resolves.toBe(true)
   })
 
   it('marks the state cookie Secure in production', async () => {
     vi.stubEnv('NODE_ENV', 'production')
 
-    const response = await authorizeRoute.GET(gitlabRequest('/api/auth/github'))
+    const response = await authorizeRoute.GET(githubRequest('/api/auth/github'))
 
     expect(response.cookies.get('bb_oauth_state')?.secure).toBe(true)
   })
@@ -210,7 +210,7 @@ describe('GitHub callback', () => {
     const state = await store.createState()
 
     const response = await callbackRoute.GET(
-      gitlabRequest(`/api/auth/github/callback?code=code-1&state=${state}`, 'bb_oauth_state=other')
+      githubRequest(`/api/auth/github/callback?code=code-1&state=${state}`, 'bb_oauth_state=other')
     )
 
     expect(response.status).toBe(302)
@@ -227,7 +227,7 @@ describe('GitHub callback', () => {
     await expect(store.consumeState(state)).resolves.toBe(true)
 
     const response = await callbackRoute.GET(
-      gitlabRequest(`/api/auth/github/callback?code=code-1&state=${state}`, `bb_oauth_state=${state}`)
+      githubRequest(`/api/auth/github/callback?code=code-1&state=${state}`, `bb_oauth_state=${state}`)
     )
 
     expect(response.status).toBe(302)
@@ -240,13 +240,13 @@ describe('GitHub callback', () => {
     const state = await store.createState()
 
     const failed = await callbackRoute.GET(
-      gitlabRequest(`/api/auth/github/callback?code=code-1&state=${state}`, `bb_oauth_state=${state}`)
+      githubRequest(`/api/auth/github/callback?code=code-1&state=${state}`, `bb_oauth_state=${state}`)
     )
 
     expect(new URL(failed.headers.get('location') ?? '').search).toBe('?auth=error')
     expect(failed.cookies.get('bb_oauth_state')?.maxAge).toBe(0)
 
-    const retry = await authorizeRoute.GET(gitlabRequest('/api/auth/github'))
+    const retry = await authorizeRoute.GET(githubRequest('/api/auth/github'))
     expect(retry.status).toBe(302)
   })
 
@@ -256,7 +256,7 @@ describe('GitHub callback', () => {
     const state = await store.createState()
 
     const response = await callbackRoute.GET(
-      gitlabRequest(`/api/auth/github/callback?code=code-1&state=${state}`, `bb_oauth_state=${state}`)
+      githubRequest(`/api/auth/github/callback?code=code-1&state=${state}`, `bb_oauth_state=${state}`)
     )
 
     expect(response.status).toBe(302)
@@ -276,7 +276,7 @@ describe('GitHub callback', () => {
 
 describe('session routes', () => {
   it('returns 401 from /api/me without a session', async () => {
-    const response = await meRoute.GET(gitlabRequest('/api/me'))
+    const response = await meRoute.GET(githubRequest('/api/me'))
 
     expect(response.status).toBe(401)
   })
@@ -285,7 +285,7 @@ describe('session routes', () => {
     await store.upsertUser(expectedProfile)
     const token = await store.createSession(expectedProfile.login)
 
-    const response = await meRoute.GET(gitlabRequest('/api/me', `bb_session=${token}`))
+    const response = await meRoute.GET(githubRequest('/api/me', `bb_session=${token}`))
     const body: unknown = await response.json()
 
     expect(response.status).toBe(200)
@@ -293,7 +293,7 @@ describe('session routes', () => {
   })
 
   it('clears the OAuth state cookie on logout', async () => {
-    const response = await logoutRoute.POST(gitlabRequest('/api/logout'))
+    const response = await logoutRoute.POST(githubRequest('/api/logout'))
 
     expect(response.cookies.get('bb_oauth_state')?.maxAge).toBe(0)
   })
@@ -302,7 +302,7 @@ describe('session routes', () => {
     await store.upsertUser(expectedProfile)
     const token = await store.createSession(expectedProfile.login)
 
-    const response = await logoutRoute.POST(gitlabRequest('/api/logout', `bb_session=${token}`))
+    const response = await logoutRoute.POST(githubRequest('/api/logout', `bb_session=${token}`))
     const sessionCookie = response.cookies.get('bb_session')
 
     expect(response.status).toBe(302)
@@ -312,26 +312,26 @@ describe('session routes', () => {
 })
 
 describe('route guard', () => {
-  it('sends a visitor without a session to the landing page in gitlab mode', () => {
-    const response = proxy(gitlabRequest('/inbox'))
+  it('sends a visitor without a session to the landing page in github mode', () => {
+    const response = proxy(githubRequest('/inbox'))
 
     expect(response.status).toBe(302)
     expect(new URL(response.headers.get('location') ?? '').pathname).toBe('/')
   })
 
-  it('admits a visitor with a session cookie in gitlab mode', () => {
-    const response = proxy(gitlabRequest('/inbox', 'bb_session=token'))
+  it('admits a visitor with a session cookie in github mode', () => {
+    const response = proxy(githubRequest('/inbox', 'bb_session=token'))
 
     expect(response.status).toBe(200)
   })
 
-  it('keeps the landing page and sign-in routes public in gitlab mode', () => {
-    expect(proxy(gitlabRequest('/')).status).toBe(200)
-    expect(proxy(gitlabRequest('/api/auth/github')).status).toBe(200)
-    expect(proxy(gitlabRequest('/api/auth/github/callback?code=1&state=2')).status).toBe(200)
+  it('keeps the landing page and sign-in routes public in github mode', () => {
+    expect(proxy(githubRequest('/')).status).toBe(200)
+    expect(proxy(githubRequest('/api/auth/github')).status).toBe(200)
+    expect(proxy(githubRequest('/api/auth/github/callback?code=1&state=2')).status).toBe(200)
   })
 
-  it('refuses a state-changing request from another origin in gitlab mode', () => {
+  it('refuses a state-changing request from another origin in github mode', () => {
     const crossOrigin = new NextRequest('http://localhost/api/logout', {
       method: 'POST',
       headers: { cookie: 'bb_session=token', origin: 'https://evil.example' },
@@ -367,7 +367,7 @@ describe('route guard', () => {
     expect(proxy(cli).status).toBe(200)
   })
 
-  it('admits a state-changing request from the configured origin in gitlab mode', () => {
+  it('admits a state-changing request from the configured origin in github mode', () => {
     const sameOrigin = new NextRequest('http://localhost/api/logout', {
       method: 'POST',
       headers: { cookie: 'bb_session=token', origin: 'https://bentoboard.example' },
@@ -414,7 +414,7 @@ describe('landing page', () => {
     expect(screen.getByRole('link', { name: /sign in with github/i }).getAttribute('href')).toBe('/api/auth/github')
   })
 
-  it('renders the landing page at / in gitlab mode', () => {
+  it('renders the landing page at / in github mode', () => {
     render(Home())
 
     expect(screen.getByRole('link', { name: /sign in with github/i })).toBeTruthy()

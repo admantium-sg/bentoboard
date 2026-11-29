@@ -121,7 +121,7 @@ describe('makeGitEnv', () => {
     expect(env.GIT_TERMINAL_PROMPT).toBe('0')
     expect((await stat(askpass)).mode & 0o777).toBe(0o700)
 
-    const { stdout } = await execFileAsync(askpass, ["Username for 'https://gitlab.example': "], {
+    const { stdout } = await execFileAsync(askpass, ["Username for 'https://github.example': "], {
       env: { ...process.env, ...env },
       encoding: 'utf8',
     })
@@ -133,11 +133,11 @@ describe('makeGitEnv', () => {
     const askpass = env.GIT_ASKPASS ?? ''
     const askpassEnv = { ...process.env, ...env }
 
-    const username = await execFileAsync(askpass, ["Username for 'https://gitlab.example': "], {
+    const username = await execFileAsync(askpass, ["Username for 'https://github.example': "], {
       env: askpassEnv,
       encoding: 'utf8',
     })
-    const password = await execFileAsync(askpass, ["Password for 'https://gitlab.example': "], {
+    const password = await execFileAsync(askpass, ["Password for 'https://github.example': "], {
       env: askpassEnv,
       encoding: 'utf8',
     })

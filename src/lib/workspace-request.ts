@@ -47,7 +47,7 @@ export async function workspaceForRequest(request: Request): Promise<string> {
   // A stored connection without a repository path means no project was chosen yet.
   // Falling back to an empty path would make the server's own folder the workspace.
   if (connection === null || connection.repoPath === '') {
-    throw new HttpError(409, 'No GitLab repository is connected')
+    throw new HttpError(409, 'No GitHub repository is connected')
   }
 
   return connection.repoPath

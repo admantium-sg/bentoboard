@@ -21,7 +21,7 @@ vi.mock('../lib/git/repo', async (importOriginal) => {
   }
 })
 
-import { loadConfig, type GitLabConfig } from '../lib/git/config'
+import { loadConfig, type GitHubConfig } from '../lib/git/config'
 import { cloneProject, commitPaths, runGit, type GitRepo } from '../lib/git/repo'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 
@@ -80,14 +80,12 @@ afterAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  const config: GitLabConfig = {
-    kind: 'gitlab',
+  const config: GitHubConfig = {
+    kind: 'github',
     appOrigin: 'https://bentoboard.example',
     githubClientId: 'github-client',
     githubClientSecret: 'github-secret',
-    gitlabClientId: 'gitlab-client',
-    gitlabClientSecret: 'gitlab-secret',
-    gitlabUrl: 'https://gitlab.com',
+    githubUrl: 'https://github.com',
     stateDir: path.join(root, 'state'),
     pushIntervalMs: 300000,
   }

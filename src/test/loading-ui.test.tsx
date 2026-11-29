@@ -43,7 +43,7 @@ function setReducedMotion(matches: boolean): void {
 function pendingWorkspaceFetch(): typeof fetch {
   return vi.fn((input: RequestInfo | URL): Promise<Response> => {
     const url = String(input)
-    if (url.includes('/api/gitlab/connect/status')) {
+    if (url.includes('/api/github/connect/status')) {
       return Promise.resolve(jsonResponse({ stage: 'done', project: 'alice/site' }))
     }
     if (url.includes('/api/git/status')) return Promise.resolve(jsonResponse({}, 401))
@@ -76,7 +76,7 @@ describe('workspace loading screen', () => {
     navigation.pathname = '/'
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/api/gitlab/connect/status')) return jsonResponse({ stage: 'failed' }, 401)
+      if (url.includes('/api/github/connect/status')) return jsonResponse({ stage: 'failed' }, 401)
       if (url.includes('/api/git/status')) return jsonResponse({}, 401)
       return new Response('<!doctype html><html></html>', { status: 200 })
     }))
@@ -90,9 +90,9 @@ describe('workspace loading screen', () => {
     navigation.pathname = '/connect'
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/api/gitlab/connect/status')) return jsonResponse({ stage: 'failed' }, 401)
+      if (url.includes('/api/github/connect/status')) return jsonResponse({ stage: 'failed' }, 401)
       if (url.includes('/api/git/status')) return jsonResponse({}, 401)
-      return jsonResponse({ error: 'No GitLab repository is connected' }, 409)
+      return jsonResponse({ error: 'No GitHub repository is connected' }, 409)
     }))
 
     renderPendingGuard()
@@ -138,7 +138,7 @@ describe('workspace loading screen', () => {
   it('renders children after the listing has been read', async () => {
     const fetchImpl = vi.fn((input: RequestInfo | URL): Promise<Response> => {
       const url = String(input)
-      if (url.includes('/api/gitlab/connect/status')) {
+      if (url.includes('/api/github/connect/status')) {
         return Promise.resolve(jsonResponse({ stage: 'done', project: 'alice/site' }))
       }
       if (url.includes('/api/git/status')) return Promise.resolve(jsonResponse({}, 401))
@@ -158,22 +158,22 @@ describe('workspace loading screen', () => {
 })
 
 describe('connect stage', () => {
-  const projects = [{
+  const repositories = [{
     id: 1,
-    name: 'Alice site',
-    path_with_namespace: 'alice/site',
-    default_branch: 'main',
-    web_url: 'https://gitlab.example/alice/site',
+    name: 'Site',
+    fullName: 'alice/site',
+    defaultBranch: 'main',
+    htmlUrl: 'https://github.com/alice/site',
   }]
 
   function stubConnectFetch(stage = 'cloning'): typeof fetch {
     return vi.fn((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = String(input)
-      if (url.endsWith('/api/gitlab/projects')) return Promise.resolve(jsonResponse(projects))
-      if (url.endsWith('/api/gitlab/connect') && init?.method === 'POST') {
+      if (url.endsWith('/api/github/repos')) return Promise.resolve(jsonResponse(repositories))
+      if (url.endsWith('/api/github/connect') && init?.method === 'POST') {
         return Promise.resolve(jsonResponse({ stage: 'queued' }, 202))
       }
-      if (url.endsWith('/api/gitlab/connect/status')) {
+      if (url.endsWith('/api/github/connect/status')) {
         return Promise.resolve(jsonResponse({ stage, project: 'alice/site' }))
       }
       throw new Error(`Unexpected fetch to ${url}`)
@@ -182,7 +182,7 @@ describe('connect stage', () => {
 
   async function startConnect(stage = 'cloning') {
     render(createElement(ConnectPage))
-    const button = await screen.findByRole('button', { name: /Alice site/i })
+    const button = await screen.findByRole('button', { name: /Site/i })
     button.click()
     return screen.findByRole('status', { name: new RegExp(`stage: ${stage}`, 'i') })
   }

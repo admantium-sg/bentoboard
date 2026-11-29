@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../lib/git/config'
 
-function gitLabEnv(): NodeJS.ProcessEnv {
+function githubEnv(): NodeJS.ProcessEnv {
   return {
     NODE_ENV: 'test',
-    BENTOBOARD_MODE: 'gitlab',
+    BENTOBOARD_MODE: 'github',
     BENTOBOARD_GITHUB_CLIENT_ID: 'github-client',
     BENTOBOARD_GITHUB_CLIENT_SECRET: 'github-secret',
-    BENTOBOARD_GITLAB_CLIENT_ID: 'gitlab-client',
-    BENTOBOARD_GITLAB_CLIENT_SECRET: 'gitlab-secret',
     BENTOBOARD_APP_ORIGIN: 'https://bentoboard.example',
     HOME: '/home/test',
   }
@@ -66,51 +64,49 @@ describe('loadConfig', () => {
     )
   })
 
-  it('names BENTOBOARD_GITHUB_CLIENT_ID when gitlab mode omits it', () => {
-    const env = gitLabEnv()
+  it('names BENTOBOARD_GITHUB_CLIENT_ID when github mode omits it', () => {
+    const env = githubEnv()
     delete env.BENTOBOARD_GITHUB_CLIENT_ID
 
     expect(() => loadConfig(env)).toThrow('BENTOBOARD_GITHUB_CLIENT_ID')
   })
 
-  it('uses documented defaults for a valid gitlab config', () => {
-    expect(loadConfig(gitLabEnv())).toEqual({
-      kind: 'gitlab',
+  it('uses documented defaults for a valid github config', () => {
+    expect(loadConfig(githubEnv())).toEqual({
+      kind: 'github',
       appOrigin: 'https://bentoboard.example',
       githubClientId: 'github-client',
       githubClientSecret: 'github-secret',
-      gitlabClientId: 'gitlab-client',
-      gitlabClientSecret: 'gitlab-secret',
-      gitlabUrl: 'https://gitlab.com',
+      githubUrl: 'https://api.github.com',
       stateDir: '/home/test/.bentoboard',
       pushIntervalMs: 300000,
     })
   })
 
-  it('uses explicit gitlab url, state dir and push interval values', () => {
+  it('uses explicit github url, state dir and push interval values', () => {
     const config = loadConfig({
-      ...gitLabEnv(),
-      BENTOBOARD_GITLAB_URL: 'https://gitlab.internal',
+      ...githubEnv(),
+      BENTOBOARD_GITHUB_URL: 'https://github.internal',
       BENTOBOARD_STATE_DIR: '/srv/bentoboard',
       BENTOBOARD_PUSH_INTERVAL_MS: '60000',
     })
 
     expect(config).toMatchObject({
-      kind: 'gitlab',
-      gitlabUrl: 'https://gitlab.internal',
+      kind: 'github',
+      githubUrl: 'https://github.internal',
       stateDir: '/srv/bentoboard',
       pushIntervalMs: 60000,
     })
   })
 
   it('uses the default push interval when the value is blank', () => {
-    expect(loadConfig({ ...gitLabEnv(), BENTOBOARD_PUSH_INTERVAL_MS: '' })).toMatchObject({
+    expect(loadConfig({ ...githubEnv(), BENTOBOARD_PUSH_INTERVAL_MS: '' })).toMatchObject({
       pushIntervalMs: 300000,
     })
   })
 
   it('rejects a non-positive push interval', () => {
-    expect(() => loadConfig({ ...gitLabEnv(), BENTOBOARD_PUSH_INTERVAL_MS: '0' })).toThrow(
+    expect(() => loadConfig({ ...githubEnv(), BENTOBOARD_PUSH_INTERVAL_MS: '0' })).toThrow(
       'BENTOBOARD_PUSH_INTERVAL_MS'
     )
   })

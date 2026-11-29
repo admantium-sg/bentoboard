@@ -3,6 +3,11 @@ import 'server-only'
 import { loadConfig, type AppConfig } from '../git/config'
 import { AuthStore, type UserProfile } from './session-store'
 
+export interface GitHubIdentity {
+  profile: UserProfile
+  token: string
+}
+
 export const SESSION_COOKIE = 'bb_session'
 export const STATE_COOKIE = 'bb_oauth_state'
 export const SESSION_MAX_AGE = 7 * 24 * 60 * 60
@@ -16,8 +21,8 @@ let sharedStore: AuthStore | undefined
 let sharedStateDir: string | undefined
 
 export function authStore(config: AppConfig = loadConfig()): AuthStore {
-  if (config.kind !== 'gitlab') {
-    throw new Error('GitHub sign-in requires BENTOBOARD_MODE=gitlab')
+  if (config.kind !== 'github') {
+    throw new Error('GitHub sign-in requires BENTOBOARD_MODE=github')
   }
   if (sharedStore === undefined || sharedStateDir !== config.stateDir) {
     sharedStore = new AuthStore(config.stateDir)
@@ -44,7 +49,7 @@ export function githubAuthorizeUrl(input: {
   const url = new URL(AUTHORIZE_ENDPOINT)
   url.searchParams.set('client_id', input.clientId)
   url.searchParams.set('redirect_uri', input.redirectUri)
-  url.searchParams.set('scope', 'read:user')
+  url.searchParams.set('scope', 'repo read:user')
   url.searchParams.set('state', input.state)
   return url.toString()
 }
@@ -72,13 +77,13 @@ function parseProfile(value: unknown): UserProfile {
   }
 }
 
-export async function fetchGitHubProfile(input: {
+export async function exchangeGitHubCode(input: {
   code: string
   clientId: string
   clientSecret: string
   redirectUri: string
   fetchImpl?: typeof fetch
-}): Promise<UserProfile> {
+}): Promise<GitHubIdentity> {
   const fetchImpl = input.fetchImpl ?? fetch
   const tokenResponse = await fetchImpl(TOKEN_ENDPOINT, {
     method: 'POST',
@@ -106,5 +111,5 @@ export async function fetchGitHubProfile(input: {
   if (!profileResponse.ok) throw new Error('GitHub profile request failed')
 
   const profilePayload: unknown = await profileResponse.json()
-  return parseProfile(profilePayload)
+  return { profile: parseProfile(profilePayload), token: tokenPayload.access_token }
 }

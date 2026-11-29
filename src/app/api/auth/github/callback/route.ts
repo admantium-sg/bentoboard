@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import {
   authCookie,
   authStore,
-  fetchGitHubProfile,
+  exchangeGitHubCode,
   SESSION_COOKIE,
   SESSION_MAX_AGE,
   STATE_COOKIE,
@@ -18,7 +18,7 @@ function authError(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   const config = loadConfig()
-  if (config.kind !== 'gitlab') return authError(request)
+  if (config.kind !== 'github') return authError(request)
 
   const state = request.nextUrl.searchParams.get('state')
   const code = request.nextUrl.searchParams.get('code')
@@ -31,17 +31,18 @@ export async function GET(request: NextRequest) {
   if (!(await store.consumeState(state))) return authError(request)
 
   try {
-    const profile = await fetchGitHubProfile({
+    const { profile, token } = await exchangeGitHubCode({
       code,
       clientId: config.githubClientId,
       clientSecret: config.githubClientSecret,
       redirectUri: new URL('/api/auth/github/callback', config.appOrigin).toString(),
     })
     await store.upsertUser(profile)
-    const token = await store.createSession(profile.login)
+    await store.setGitHubToken(profile.login, token)
+    const session = await store.createSession(profile.login)
 
     const response = NextResponse.redirect(new URL('/connect', request.url), { status: 302 })
-    response.cookies.set(SESSION_COOKIE, token, authCookie(SESSION_MAX_AGE))
+    response.cookies.set(SESSION_COOKIE, session, authCookie(SESSION_MAX_AGE))
     response.cookies.set(STATE_COOKIE, '', authCookie(0))
     return response
   } catch {

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 
-import { loadConfig, type GitLabConfig } from '../lib/git/config'
+import { loadConfig, type GitHubConfig } from '../lib/git/config'
 import {
   HttpError,
   setWorkspaceLookup,
@@ -12,14 +12,12 @@ import {
 
 vi.mock('../lib/git/config', () => ({ loadConfig: vi.fn() }))
 
-const gitLabConfig: GitLabConfig = {
-  kind: 'gitlab',
+const githubConfig: GitHubConfig = {
+  kind: 'github',
   appOrigin: 'https://bentoboard.example',
   githubClientId: 'github-client',
   githubClientSecret: 'github-secret',
-  gitlabClientId: 'gitlab-client',
-  gitlabClientSecret: 'gitlab-secret',
-  gitlabUrl: 'https://gitlab.com',
+  githubUrl: 'https://github.com',
   stateDir: '/srv/bentoboard',
   pushIntervalMs: 300000,
 }
@@ -57,22 +55,22 @@ describe('workspaceForRequest', () => {
     await expect(workspaceForRequest(requestWithCookie('bb_session=token'))).resolves.toBe('/tmp/local-ws')
   })
 
-  it('rejects a gitlab request without a session with 401', async () => {
-    vi.mocked(loadConfig).mockReturnValue(gitLabConfig)
+  it('rejects a github request without a session with 401', async () => {
+    vi.mocked(loadConfig).mockReturnValue(githubConfig)
     setWorkspaceLookup(lookupWithUser())
 
     await expectHttpError(workspaceForRequest(requestWithCookie()), 401)
   })
 
-  it('rejects a gitlab request without the bb_session cookie with 401', async () => {
-    vi.mocked(loadConfig).mockReturnValue(gitLabConfig)
+  it('rejects a github request without the bb_session cookie with 401', async () => {
+    vi.mocked(loadConfig).mockReturnValue(githubConfig)
     setWorkspaceLookup(lookupWithUser())
 
     await expectHttpError(workspaceForRequest(requestWithCookie('other=token')), 401)
   })
 
   it('rejects an unknown session token with 401', async () => {
-    vi.mocked(loadConfig).mockReturnValue(gitLabConfig)
+    vi.mocked(loadConfig).mockReturnValue(githubConfig)
     setWorkspaceLookup({
       userForToken: vi.fn(async () => null),
       getConnection: vi.fn(async () => ({ repoPath: '/srv/bentoboard/users/alice/repo' })),
@@ -82,7 +80,7 @@ describe('workspaceForRequest', () => {
   })
 
   it('rejects a session without a connection with 409', async () => {
-    vi.mocked(loadConfig).mockReturnValue(gitLabConfig)
+    vi.mocked(loadConfig).mockReturnValue(githubConfig)
     setWorkspaceLookup({
       userForToken: vi.fn(async () => ({ login: 'alice' })),
       getConnection: vi.fn(async () => null),
@@ -92,7 +90,7 @@ describe('workspaceForRequest', () => {
   })
 
   it('rejects a connection without a repository path with 409', async () => {
-    vi.mocked(loadConfig).mockReturnValue(gitLabConfig)
+    vi.mocked(loadConfig).mockReturnValue(githubConfig)
     setWorkspaceLookup({
       userForToken: vi.fn(async () => ({ login: 'alice' })),
       getConnection: vi.fn(async () => ({ repoPath: '' })),
@@ -102,7 +100,7 @@ describe('workspaceForRequest', () => {
   })
 
   it('returns the connected repository path', async () => {
-    vi.mocked(loadConfig).mockReturnValue(gitLabConfig)
+    vi.mocked(loadConfig).mockReturnValue(githubConfig)
     setWorkspaceLookup(lookupWithUser())
 
     await expect(workspaceForRequest(requestWithCookie('bb_session=token'))).resolves.toBe(

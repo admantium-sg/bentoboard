@@ -23,11 +23,11 @@ const bob: UserProfile = {
 }
 
 const connection: ConnectionRecord = {
-  gitlabProjectId: 42,
-  projectPath: 'team/example',
+  githubRepoId: 42,
+  repoFullName: 'team/example',
   defaultBranch: 'main',
   repoPath: '/state/users/alice/repo',
-  gitlabToken: 'glpat-supersecret-1234567890',
+  githubToken: 'glpat-supersecret-1234567890',
 }
 
 describe('AuthStore', () => {
@@ -100,7 +100,7 @@ describe('AuthStore', () => {
     await expect(store.userForToken(token)).resolves.toBeNull()
   })
 
-  it('does not persist raw session, state or GitLab tokens', async () => {
+  it('does not persist raw session, state or GitHub tokens', async () => {
     await store.upsertUser(alice)
     const state = await store.createState()
     const token = await store.createSession(alice.login)
@@ -109,7 +109,7 @@ describe('AuthStore', () => {
     const raw = await readFile(join(stateDir, '.bb-auth.json'), 'utf8')
     expect(raw).not.toContain(state)
     expect(raw).not.toContain(token)
-    expect(raw).not.toContain(connection.gitlabToken)
+    expect(raw).not.toContain(connection.githubToken)
   })
 
   it('writes the secret key and store file with mode 0600', async () => {
@@ -141,21 +141,21 @@ describe('AuthStore', () => {
     await expect(fresh.getConnection(alice.login)).resolves.toEqual(connection)
   })
 
-  it('keeps a refreshed GitLab token when connection details are saved', async () => {
+  it('keeps a refreshed GitHub token when connection details are saved', async () => {
     await store.saveConnection(alice.login, connection)
 
     await Promise.all([
-      store.setGitLabToken(alice.login, 'glpat-refreshed'),
+      store.setGitHubToken(alice.login, 'glpat-refreshed'),
       store.saveConnectionDetails(alice.login, {
         ...connection,
-        projectPath: 'team/renamed',
-        gitlabToken: connection.gitlabToken,
+        repoFullName: 'team/renamed',
+        githubToken: connection.githubToken,
       }),
     ])
 
     await expect(store.getConnection(alice.login)).resolves.toMatchObject({
-      projectPath: 'team/renamed',
-      gitlabToken: 'glpat-refreshed',
+      repoFullName: 'team/renamed',
+      githubToken: 'glpat-refreshed',
     })
   })
 

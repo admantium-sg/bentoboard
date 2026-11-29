@@ -9,7 +9,7 @@ function unauthorized() {
 
 export async function GET(request: NextRequest) {
   const config = loadConfig()
-  if (config.kind !== 'gitlab') return unauthorized()
+  if (config.kind !== 'github') return unauthorized()
 
   const token = request.cookies.get(SESSION_COOKIE)?.value
   if (token === undefined) return unauthorized()
@@ -21,6 +21,6 @@ export async function GET(request: NextRequest) {
   const connection = await store.getConnection(user.login)
   return NextResponse.json({
     user,
-    connected: connection !== null && connection.projectPath !== '',
+    connected: connection !== null && connection.repoFullName !== '',
   })
 }

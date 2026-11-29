@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 vi.mock('server-only', () => ({}))
 vi.mock('../lib/git/config', () => ({ loadConfig: vi.fn() }))
 
-import { loadConfig, type GitLabConfig } from '../lib/git/config'
+import { loadConfig, type GitHubConfig } from '../lib/git/config'
 import { cloneProject, commitPaths, makeGitEnv, runGit, type GitRepo } from '../lib/git/repo'
 import { useBentoStore } from '../lib/store'
 import type { KanbanTicket } from '../lib/types'
@@ -149,16 +149,14 @@ afterAll(async () => {
 beforeEach(() => {
   vi.restoreAllMocks()
   vi.mocked(loadConfig).mockReturnValue({
-    kind: 'gitlab',
+    kind: 'github',
     appOrigin: 'https://bentoboard.example',
     githubClientId: 'github-client',
     githubClientSecret: 'github-secret',
-    gitlabClientId: 'gitlab-client',
-    gitlabClientSecret: 'gitlab-secret',
-    gitlabUrl: 'https://gitlab.com',
+    githubUrl: 'https://github.com',
     stateDir: path.join(root, 'state'),
     pushIntervalMs: 300000,
-  } satisfies GitLabConfig)
+  } satisfies GitHubConfig)
   setWorkspaceLookup({
     userForToken: vi.fn(async () => ({ login: 'alice' })),
     getConnection: vi.fn(async () => ({ repoPath: activeRepoDir })),

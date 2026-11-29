@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 
-import { listGitLabProjects } from '../lib/auth/gitlab'
+import { listGitHubRepositories } from '../lib/github/repos'
 import { cloneProject } from '../lib/git/repo'
 import { getConnectStatus, startConnect } from '../lib/git/connect'
 
@@ -70,19 +70,19 @@ async function createRemote(name: string, seed: 'none' | 'note' | 'folder' | 'fu
   return {
     input: {
       login: LOGIN,
-      projectId: 42,
-      projectPath: 'site',
+      repoId: 42,
+      repoFullName: 'site',
       defaultBranch: 'main',
       token: TOKEN,
       stateDir: path.join(stateDir, name),
-      gitlabUrl: `file://${base}`,
+      remoteBaseUrl: `file://${base}`,
     },
     remoteDir,
   }
 }
 
 function remoteUrlFor(input: Parameters<typeof startConnect>[0]): string {
-  return `${input.gitlabUrl}/${input.projectPath}.git`
+  return `${input.remoteBaseUrl}/${input.repoFullName}.git`
 }
 
 async function filesUnder(dir: string): Promise<string[]> {
@@ -177,7 +177,7 @@ describe('startConnect', () => {
     const status = await startConnect(input)
     const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
 
-    expect(input.gitlabUrl).not.toContain(TOKEN)
+    expect(input.remoteBaseUrl).not.toContain(TOKEN)
     expect(await git(['remote', '-v'], repoDir)).not.toContain(TOKEN)
     expect(await readFile(path.join(repoDir, '.git', 'config'), 'utf8')).not.toContain(TOKEN)
     for (const file of await filesUnder(repoDir)) {
@@ -186,23 +186,23 @@ describe('startConnect', () => {
     expect(JSON.stringify(status)).not.toContain(TOKEN)
   })
 
-  it('connects a project whose GitLab API response has no default branch', async () => {
+  it('connects a project whose GitHub API response has no default branch', async () => {
     const { input } = await createRemote('missing-branch', 'note')
     const fetchImpl: typeof fetch = async () => new Response(JSON.stringify([{
       id: 42,
-      path_with_namespace: 'alice/site',
+      full_name: 'alice/site',
       name: 'Site',
-      web_url: 'https://gitlab.example/alice/site',
+      html_url: 'https://github.example/alice/site',
     }]), { status: 200, headers: { 'content-type': 'application/json' } })
-    const projects = await listGitLabProjects({
+    const repositories = await listGitHubRepositories({
       token: input.token,
-      baseUrl: 'https://gitlab.example',
+      baseUrl: 'https://api.github.example',
       fetchImpl,
     })
 
-    const status = await startConnect({ ...input, defaultBranch: projects[0]?.default_branch ?? '' })
+    const status = await startConnect({ ...input, defaultBranch: repositories[0]?.defaultBranch ?? '' })
 
-    expect(projects[0]?.default_branch).toBe('main')
+    expect(repositories[0]?.defaultBranch).toBe('main')
     expect(status.stage).toBe('done')
     expect((await git(['rev-parse', '--abbrev-ref', 'HEAD'], path.join(input.stateDir, 'users', LOGIN, 'repo'))).trim()).toBe('main')
   })

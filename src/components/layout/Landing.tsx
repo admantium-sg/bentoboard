@@ -16,7 +16,7 @@ export function Landing() {
           BentoBoard
         </h1>
         <p className="text-[16px] mb-8" style={{ color: 'var(--text-secondary)' }}>
-          A workspace backed by your own GitLab repository.
+          A workspace backed by your own GitHub repository.
         </p>
         <a
           href="/api/auth/github"

@@ -25,12 +25,12 @@ export interface ConnectStatus {
 
 type ConnectInput = {
   login: string
-  projectId: number
-  projectPath: string
+  repoId: number
+  repoFullName: string
   defaultBranch: string
   token: string
   stateDir: string
-  gitlabUrl: string
+  remoteBaseUrl?: string
 }
 
 const FOLDERS = ['kanban', 'research', 'inbox', 'drafts'] as const
@@ -102,12 +102,13 @@ export async function startConnect(
   process.env.BENTOBOARD_STATE_DIR = input.stateDir
 
   const repoPath = path.join(input.stateDir, 'users', input.login, 'repo')
-  const remoteUrl = `${input.gitlabUrl.replace(/\/+$/, '')}/${input.projectPath.replace(/^\/+|\/+$/g, '')}.git`
+  const base = input.remoteBaseUrl ?? 'https://github.com'
+  const remoteUrl = `${base.replace(/\/+$/, '')}/${input.repoFullName.replace(/^\/+|\/+$/g, '')}.git`
   let stage: ConnectStage = 'cloning'
 
   const record = (next: ConnectStage, error?: string): ConnectStatus => {
     stage = next
-    const status: ConnectStatus = { stage: next, project: input.projectPath }
+    const status: ConnectStatus = { stage: next, project: input.repoFullName }
     if (error !== undefined) status.error = error
     statuses.set(input.login, status)
     return status
@@ -140,11 +141,11 @@ export async function startConnect(
     record('publishing')
     await pushBranch(repo, input.defaultBranch)
     await store.saveConnectionDetails(input.login, {
-      gitlabProjectId: input.projectId,
-      projectPath: input.projectPath,
+      githubRepoId: input.repoId,
+      repoFullName: input.repoFullName,
       defaultBranch: input.defaultBranch,
       repoPath,
-      gitlabToken: input.token,
+      githubToken: input.token,
     })
 
     return record('done')

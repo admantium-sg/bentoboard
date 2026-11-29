@@ -27,7 +27,7 @@ const TICKET_TEMPLATE = `# {TITLE}
 
 type TicketWithHash = KanbanTicket & { hash: string }
 
-function projectPath(workspaceRoot: string, project: string): string {
+function repoFullName(workspaceRoot: string, project: string): string {
   return safeChild(path.join(workspaceRoot, 'kanban'), project)
 }
 
@@ -102,10 +102,10 @@ export async function POST(request: NextRequest) {
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'gitlab'
+    const repo: GitRepo | null = loadConfig().kind === 'github'
       ? { dir: workspaceRoot, env: process.env }
       : null
-    const base = projectPath(workspaceRoot, project)
+    const base = repoFullName(workspaceRoot, project)
 
     return await runSerialized(workspaceRoot, async () => {
       // The number is picked inside the queue, so two parallel creates cannot pick the

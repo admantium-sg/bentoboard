@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { authStore, SESSION_COOKIE } from '@/lib/auth/github'
-import { listGitLabProjects } from '@/lib/auth/gitlab'
+import { listGitHubRepositories } from '@/lib/github/repos'
 import { loadConfig } from '@/lib/git/config'
 
 function unauthorized() {
@@ -10,7 +10,7 @@ function unauthorized() {
 
 export async function GET(request: NextRequest) {
   const config = loadConfig()
-  if (config.kind !== 'gitlab') return unauthorized()
+  if (config.kind !== 'github') return unauthorized()
 
   const session = request.cookies.get(SESSION_COOKIE)?.value
   if (session === undefined) return unauthorized()
@@ -21,16 +21,16 @@ export async function GET(request: NextRequest) {
 
   const connection = await store.getConnection(user.login)
   if (connection === null) {
-    return NextResponse.json({ error: 'GitLab authorization required' }, { status: 409 })
+    return NextResponse.json({ error: 'GitHub authorization required' }, { status: 409 })
   }
 
   try {
-    const projects = await listGitLabProjects({
-      token: connection.gitlabToken,
-      baseUrl: config.gitlabUrl,
+    const repositories = await listGitHubRepositories({
+      token: connection.githubToken,
+      baseUrl: config.githubUrl,
     })
-    return NextResponse.json(projects)
+    return NextResponse.json(repositories)
   } catch {
-    return NextResponse.json({ error: 'Could not list GitLab projects' }, { status: 502 })
+    return NextResponse.json({ error: 'Could not list GitHub repositories' }, { status: 502 })
   }
 }

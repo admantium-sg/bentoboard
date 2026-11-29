@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { loadConfig } from './lib/git/config'
 
 const STATIC_ASSET = /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|mjs|map|woff2?|ttf)$/i
-const GITLAB_PUBLIC_PATHS = new Set(['/', '/api/me', '/api/logout'])
+const GITHUB_PUBLIC_PATHS = new Set(['/', '/api/me', '/api/logout'])
 
 function crossSiteWrite(request: NextRequest, allowedOrigin: string): boolean {
   if (['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase())) return false
@@ -23,12 +23,12 @@ export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname
   if (pathname.startsWith('/_next/') || STATIC_ASSET.test(pathname)) return NextResponse.next()
 
-  if (process.env.BENTOBOARD_MODE === 'gitlab') {
+  if (process.env.BENTOBOARD_MODE === 'github') {
     const config = loadConfig()
-    if (config.kind === 'gitlab' && crossSiteWrite(request, config.appOrigin)) {
+    if (config.kind === 'github' && crossSiteWrite(request, config.appOrigin)) {
       return new NextResponse('Invalid origin', { status: 403 })
     }
-    if (GITLAB_PUBLIC_PATHS.has(pathname) || pathname.startsWith('/api/auth/github')) {
+    if (GITHUB_PUBLIC_PATHS.has(pathname) || pathname.startsWith('/api/auth/github')) {
       return NextResponse.next()
     }
     if (request.cookies.has('bb_session')) return NextResponse.next()
