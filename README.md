@@ -14,6 +14,10 @@ Each folder is a workspace. `kanban/` holds your boards, with one folder per pro
 one folder per status. `research/` holds research documents. `inbox/` holds items you
 capture for later. `drafts/` holds documents you are working on.
 
+The sidebar lists the folders in your repository. Choosing `kanban` opens the boards
+overview at `/projects`; choosing `inbox`, `drafts` or `research` opens that view. Any other
+folder opens in the file browser.
+
 ## How a board is laid out
 
 Every project folder under `kanban/` holds one lower-case folder per status:

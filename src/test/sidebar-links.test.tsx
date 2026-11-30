@@ -38,7 +38,8 @@ describe('desktop sidebar', () => {
     await waitFor(() => expect(screen.getByRole('link', { name: 'Kanban' })).toBeTruthy())
     const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
 
-    expect(hrefs).toContain('/workspace/kanban')
+    expect(hrefs).toContain('/projects')
+    expect(hrefs).not.toContain('/workspace/kanban')
     expect(hrefs).toContain('/inbox')
     expect(hrefs).toContain('/drafts')
     expect(hrefs).toContain('/research')
@@ -46,7 +47,6 @@ describe('desktop sidebar', () => {
     expect(hrefs).not.toContain('/workspace/drafts')
     expect(hrefs).not.toContain('/workspace/research')
     expect(hrefs).not.toContain('/workspace/README.md')
-    expect(hrefs).toContain('/projects')
   })
 
   it('lists every folder exactly once', async () => {

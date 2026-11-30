@@ -7,6 +7,7 @@ import type { SyncStatus } from '@/lib/git/sync'
 import { useBentoStore } from '@/lib/store'
 import { useThemeStore } from '@/lib/theme'
 import { cn } from '@/lib/utils'
+import { folderHref, folderLabel } from '@/lib/workspace-links'
 import {
   FolderOpen,
   Settings,
@@ -18,24 +19,6 @@ import {
   Sunset,
   MountainSnow,
 } from 'lucide-react'
-
-/** Folders with a dedicated page link there; the rest open the file browser. */
-const FOLDER_VIEWS: Record<string, string> = {
-  inbox: '/inbox',
-  drafts: '/drafts',
-  research: '/research',
-}
-
-function folderHref(name: string): string {
-  return FOLDER_VIEWS[name] ?? `/workspace/${name}`
-}
-
-function folderLabel(name: string): string {
-  return name
-    .split(/[-_]/)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ')
-}
 
 function isSyncStatus(value: unknown): value is SyncStatus {
   if (typeof value !== 'object' || value === null) return false
@@ -214,19 +197,6 @@ export function Sidebar() {
                 </Link>
               )
             })}
-            <Link
-              href="/projects"
-              className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
-              style={{
-                background: pathname.startsWith('/projects') ? 'var(--nav-item-active)' : 'transparent',
-                color: pathname.startsWith('/projects') ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
-              }}
-              onMouseEnter={(e) => { if (!pathname.startsWith('/projects')) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
-              onMouseLeave={(e) => { if (!pathname.startsWith('/projects')) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-            >
-              <FolderOpen size={18} strokeWidth={1.6} />
-              <span className="flex-1 text-[14px]">Boards</span>
-            </Link>
           </>
         )}
 

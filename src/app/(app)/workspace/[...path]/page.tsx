@@ -84,6 +84,11 @@ export default function WorkspacePage() {
   // URL format: /workspace/{folder}/{subfolder}/{...}
   const workspacePath = pathname.replace('/workspace/', '')
 
+  // The kanban folder has its own board view; the file browser starts below it.
+  useEffect(() => {
+    if (workspacePath === 'kanban') router.replace('/projects')
+  }, [workspacePath, router])
+
   useEffect(() => {
     async function fetchDirectory() {
       setIsLoading(true)
@@ -106,7 +111,7 @@ export default function WorkspacePage() {
       }
     }
 
-    if (workspacePath) {
+    if (workspacePath && workspacePath !== 'kanban') {
       fetchDirectory()
     }
   }, [workspacePath])

@@ -193,7 +193,7 @@ describe('object-store listings', () => {
 })
 
 describe('sidebar links', () => {
-  it('links the folders of the repository and the boards, and omits the dead pages', async () => {
+  it('links the folders of the repository to their views, and omits the dead pages', async () => {
     const { render, screen, waitFor } = await import('@testing-library/react')
     const { createElement } = await import('react')
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
@@ -211,7 +211,7 @@ describe('sidebar links', () => {
     const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
 
     expect(hrefs).toEqual(expect.arrayContaining([
-      '/workspace/kanban',
+      '/projects',
       '/research',
       '/inbox',
       '/drafts',

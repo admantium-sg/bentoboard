@@ -7,7 +7,7 @@ import { Inbox, FileText, FolderOpen } from 'lucide-react'
 const TABS = [
   { href: '/inbox',   label: 'Inbox',  icon: <Inbox       size={20} strokeWidth={1.75} /> },
   { href: '/drafts',  label: 'Drafts', icon: <FileText     size={20} strokeWidth={1.75} /> },
-  { href: '/projects', label: 'Boards', icon: <FolderOpen  size={20} strokeWidth={1.75} /> },
+  { href: '/projects', label: 'Kanban', icon: <FolderOpen  size={20} strokeWidth={1.75} /> },
 ]
 
 export function MobileNav() {

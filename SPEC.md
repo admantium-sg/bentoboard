@@ -114,6 +114,10 @@ the connect job in the background, returning 202.
 `GET /api/github/connect/status` reports the job's stage: `cloning`, `listing`,
 `preparing`, `publishing`, `done` or `failed` (with the error message).
 
+The `/connect` page places the chosen repository on the left and a status panel on the
+right. The selected row stays highlighted. A failed job shows the error returned by the
+status endpoint next to the stage, with a Retry button in the same panel.
+
 The connect job (`src/lib/git/connect.ts`):
 
 1. **cloning** — clones `https://github.com/<owner>/<repo>.git` into
@@ -131,7 +135,8 @@ If the remote has no branches at all, the app initialises an empty git repositor
 target folder and adds the remote instead.
 
 A repository with no commits also gets a default project `project-default-kanban` with one
-folder per phase, so the board has all eight lanes from the start.
+folder per phase, so the board has all eight lanes from the start. A repository that already
+has content keeps its own layout.
 
 The `/connect` page polls the status every 500 ms while a job runs and offers a retry
 button on failure. It shows an "Authorize GitHub" button when no token is stored yet and a
@@ -284,14 +289,14 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 ### 9.1 Layout
 
 - A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox, Drafts and
-  Boards.
+  Kanban.
 - The sidebar can be collapsed to icons; the main area's padding follows the sidebar width.
 - The sidebar shows the name of the folder the user is looking at, one link per
-  top-level folder in the repository, a Boards link, a list of the projects found in
-  `kanban/`, Settings, a collapse toggle, a theme cycle button and the git sync status line
+  top-level folder in the repository, a list of the projects found in `kanban/`, Settings,
+  a collapse toggle, a theme cycle button and the git sync status line
   (`git: <branch> · <result>`).
-- The folder list comes from the repository. `inbox`, `drafts` and `research` link to their
-  own page; every other folder links to the file browser.
+- The folder list comes from the repository. `kanban` opens the boards overview, `inbox`,
+  `drafts` and `research` open their own page; every other folder opens the file browser.
 
 ### 9.2 Pages
 
@@ -305,8 +310,8 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 | `/projects` | One card per project with colour, name, ticket counts per phase and total. |
 | `/projects/[project]` | The kanban board for one project. |
 | `/projects/[project]/ticket/[id]` | Ticket detail and editor. |
-| `/workspace` | The workspace root: folders and files as cards. |
-| `/workspace/[...path]` | One folder: breadcrumb, folders and files, multi-select with checkboxes, delete, new folder, new file. |
+| `/workspace` | The workspace root: folders and files as cards. A folder entry opens its own view when it has one. |
+| `/workspace/[...path]` | One folder: breadcrumb, folders and files, multi-select with checkboxes, delete, new folder, new file. `/workspace/kanban` redirects to `/projects`; paths below it stay in the file browser. |
 | `/status` | Agent status cards. |
 | `/settings` | List of projects and a five-way theme picker. |
 | `/connect` | GitHub repository picker and connect progress. |
@@ -358,7 +363,7 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 
 ## 11. Tests and checks
 
-`npm run test:run` runs 30 test files (200 tests). The suites cover:
+`npm run test:run` runs 31 test files (203 tests). The suites cover:
 
 - the path guard (traversal, absolute paths, NUL bytes, symlink escapes, safe segments);
 - configuration loading and startup validation;

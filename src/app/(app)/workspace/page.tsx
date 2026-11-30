@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FileText, FolderOpen } from 'lucide-react'
+import { folderHref } from '@/lib/workspace-links'
 
 interface RootEntry {
   name: string
@@ -75,7 +76,7 @@ export default function WorkspaceIndexPage() {
           {entries.map((entry) => {
             const href = entry.type === 'file' && entry.name.endsWith('.md')
               ? `/drafts/${entry.path}`
-              : `/workspace/${entry.path}`
+              : folderHref(entry.path)
 
             return (
               <Link
