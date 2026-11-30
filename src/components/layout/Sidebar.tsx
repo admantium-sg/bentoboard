@@ -1,14 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import type { SyncStatus } from '@/lib/git/sync'
 import { useBentoStore } from '@/lib/store'
 import { useThemeStore } from '@/lib/theme'
 import { cn } from '@/lib/utils'
-import { Dialog } from '@/components/ui/Dialog'
-import { Button } from '@/components/ui/Button'
 import {
   FolderOpen,
   Settings,
@@ -19,24 +17,25 @@ import {
   TreePine,
   Sunset,
   MountainSnow,
-  Layers,
-  ArrowRight,
 } from 'lucide-react'
 
-const WORKSPACES = [
-  { name: 'kanban', displayName: 'Kanban', path: 'kanban' },
-  { name: 'research', displayName: 'Research', path: 'research' },
-  { name: 'inbox', displayName: 'Inbox', path: 'inbox' },
-  { name: 'drafts', displayName: 'Drafts', path: 'drafts' },
-] as const
+/** Folders with a dedicated page link there; the rest open the file browser. */
+const FOLDER_VIEWS: Record<string, string> = {
+  inbox: '/inbox',
+  drafts: '/drafts',
+  research: '/research',
+}
 
-const VIEW_LINKS = [
-  { href: '/inbox', label: 'Inbox' },
-  { href: '/drafts', label: 'Drafts' },
-  { href: '/research', label: 'Research' },
-] as const
+function folderHref(name: string): string {
+  return FOLDER_VIEWS[name] ?? `/workspace/${name}`
+}
 
-type WorkspaceFolder = (typeof WORKSPACES)[number]
+function folderLabel(name: string): string {
+  return name
+    .split(/[-_]/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
+}
 
 function isSyncStatus(value: unknown): value is SyncStatus {
   if (typeof value !== 'object' || value === null) return false
@@ -53,11 +52,38 @@ function isSyncStatus(value: unknown): value is SyncStatus {
 
 export function Sidebar() {
   const pathname = usePathname()
-  const router = useRouter()
   const { sidebarCollapsed, setSidebarCollapsed, projects, setSelectedProject } = useBentoStore()
   const { theme, cycle } = useThemeStore()
-  const [isWorkspaceDialogOpen, setIsWorkspaceDialogOpen] = useState(false)
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null)
+  const [folders, setFolders] = useState<string[]>([])
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadFolders() {
+      try {
+        const response = await fetch('/api/fs/ls?path=', { signal: controller.signal })
+        if (!response.ok) return
+        const payload: unknown = await response.json()
+        if (controller.signal.aborted) return
+        if (typeof payload !== 'object' || payload === null) return
+        const entries = (payload as { entries?: unknown }).entries
+        if (!Array.isArray(entries)) return
+        setFolders(entries
+          .filter((entry): entry is { path: string; type: string } =>
+            typeof entry === 'object' && entry !== null &&
+            'path' in entry && typeof entry.path === 'string' &&
+            'type' in entry && entry.type === 'directory'
+          )
+          .map((entry) => entry.path))
+      } catch {
+        // The workspace is not readable yet; the menu keeps the boards link.
+      }
+    }
+
+    void loadFolders()
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -78,20 +104,16 @@ export function Sidebar() {
     }
   }, [])
 
-  // Compute current workspace from pathname
-  const currentWorkspace = (() => {
+  // The folder the user is looking at, read from the address bar.
+  const currentFolder = (() => {
     const workspaceMatch = pathname.match(/^\/workspace\/([^\/]+)/)
-    if (workspaceMatch) {
-      const workspacePath = workspaceMatch[1]
-      return WORKSPACES.find(f => f.path === workspacePath) || null
-    }
+    if (workspaceMatch) return workspaceMatch[1]
+    if (pathname === '/inbox' || pathname.startsWith('/inbox/')) return 'inbox'
+    if (pathname === '/drafts' || pathname.startsWith('/drafts/')) return 'drafts'
+    if (pathname === '/research' || pathname.startsWith('/research/')) return 'research'
+    if (pathname.startsWith('/projects')) return 'kanban'
     return null
   })()
-
-  function handleWorkspaceSelect(folder: WorkspaceFolder) {
-    setIsWorkspaceDialogOpen(false)
-    router.push(`/workspace/${folder.path}`)
-  }
 
   const isDark = theme === 'dark'
   const isForest = theme === 'forest'
@@ -152,30 +174,17 @@ export function Sidebar() {
 
       {/* Main nav */}
       <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
-        {/* Workspace selector */}
-        <button
-          onClick={() => setIsWorkspaceDialogOpen(true)}
-          className={cn(
-            'w-full flex flex-col items-start gap-0.5 rounded-xl px-3 py-2.5 font-medium transition-all duration-150',
-            sidebarCollapsed ? 'justify-center px-0' : ''
-          )}
-          style={{
-            background: pathname.startsWith('/workspace') ? 'var(--nav-item-active)' : 'transparent',
-            color: pathname.startsWith('/workspace') ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
-          }}
-          onMouseEnter={(e) => { if (!pathname.startsWith('/workspace')) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
-          onMouseLeave={(e) => { if (!pathname.startsWith('/workspace')) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-        >
-          <div className={cn('flex items-center gap-3 w-full', sidebarCollapsed ? 'justify-center' : '')}>
-            <Layers size={18} strokeWidth={1.6} />
-            {!sidebarCollapsed && <span className="text-[14px]">Workspace</span>}
-          </div>
-          {!sidebarCollapsed && currentWorkspace && (
-            <div className="text-[11px] ml-8 truncate" style={{ color: 'var(--nav-section-label)' }}>
-              {currentWorkspace.displayName}
+        {/* Workspace context: the folder the user is looking at */}
+        {!sidebarCollapsed && (
+          <div className="px-3 pb-1">
+            <div className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--nav-section-label)' }}>
+              Workspace
             </div>
-          )}
-        </button>
+            <div className="text-[13px] truncate" style={{ color: 'var(--text-muted)' }}>
+              {currentFolder === null ? 'None selected' : folderLabel(currentFolder)}
+            </div>
+          </div>
+        )}
 
         {/* Divider */}
         {!sidebarCollapsed && (
@@ -185,41 +194,26 @@ export function Sidebar() {
         {/* Workspace folders - shown when not collapsed */}
         {!sidebarCollapsed && (
           <>
-            {WORKSPACES.map((folder) => (
-              <Link
-                key={folder.path}
-                href={`/workspace/${folder.path}`}
-                className={cn(
-                  'flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150',
-                  sidebarCollapsed ? 'justify-center px-0' : ''
-                )}
-                style={{
-                  background: pathname.startsWith(`/workspace/${folder.path}`) ? 'var(--nav-item-active)' : 'transparent',
-                  color: pathname.startsWith(`/workspace/${folder.path}`) ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
-                }}
-                onMouseEnter={(e) => { if (!pathname.startsWith(`/workspace/${folder.path}`)) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
-                onMouseLeave={(e) => { if (!pathname.startsWith(`/workspace/${folder.path}`)) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-              >
-                <FolderOpen size={18} strokeWidth={1.6} />
-                <span className="flex-1 text-[14px]">{folder.displayName}</span>
-              </Link>
-            ))}
-            {VIEW_LINKS.map((view) => (
-              <Link
-                key={view.href}
-                href={view.href}
-                className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
-                style={{
-                  background: pathname.startsWith(view.href) ? 'var(--nav-item-active)' : 'transparent',
-                  color: pathname.startsWith(view.href) ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
-                }}
-                onMouseEnter={(e) => { if (!pathname.startsWith(view.href)) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
-                onMouseLeave={(e) => { if (!pathname.startsWith(view.href)) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-              >
-                <FolderOpen size={18} strokeWidth={1.6} />
-                <span className="flex-1 text-[14px]">{view.label}</span>
-              </Link>
-            ))}
+            {folders.map((folder) => {
+              const href = folderHref(folder)
+              const isActive = pathname === href || pathname.startsWith(`${href}/`)
+              return (
+                <Link
+                  key={folder}
+                  href={href}
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
+                  style={{
+                    background: isActive ? 'var(--nav-item-active)' : 'transparent',
+                    color: isActive ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
+                  }}
+                  onMouseEnter={(e) => { if (!isActive) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
+                  onMouseLeave={(e) => { if (!isActive) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+                >
+                  <FolderOpen size={18} strokeWidth={1.6} />
+                  <span className="flex-1 text-[14px]">{folderLabel(folder)}</span>
+                </Link>
+              )
+            })}
             <Link
               href="/projects"
               className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
@@ -353,41 +347,6 @@ export function Sidebar() {
         </button>
       </div>
 
-      {/* Workspace Selection Dialog */}
-      <Dialog
-        isOpen={isWorkspaceDialogOpen}
-        onClose={() => setIsWorkspaceDialogOpen(false)}
-        title="Select Workspace"
-        description="Choose a workspace folder to work in"
-      >
-        <div className="space-y-4">
-          <div className="space-y-2">
-            {WORKSPACES.map((folder) => (
-              <button
-                key={folder.path}
-                onClick={() => handleWorkspaceSelect(folder)}
-                className="w-full glass-card p-3 flex items-center gap-3 hover:opacity-80 transition-opacity"
-              >
-                <FolderOpen size={20} style={{ color: 'var(--accent)' }} />
-                <div className="flex-1 text-left">
-                  <h3 className="text-[14px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                    {folder.displayName}
-                  </h3>
-                  <p className="text-[12px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                    {folder.path}
-                  </p>
-                </div>
-                <ArrowRight size={16} style={{ color: 'var(--text-muted)' }} />
-              </button>
-            ))}
-          </div>
-          <div className="flex justify-end pt-2">
-            <Button variant="ghost" size="sm" onClick={() => setIsWorkspaceDialogOpen(false)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      </Dialog>
     </aside>
   )
 }

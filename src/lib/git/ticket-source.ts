@@ -62,11 +62,10 @@ export async function subdirectoryNames(
 ): Promise<string[]> {
   const repo = gitRepo(workspaceRoot)
   try {
-    const output = await runGit(repo, ['ls-tree', `HEAD:${relativeDir}`])
-    return output
-      .split('\n')
-      .filter((line) => line !== '')
-      .map((line) => line.slice(line.indexOf('\t') + 1))
+    const entries = await listTree(repo, `HEAD:${relativeDir}`, '')
+    return entries
+      .filter((entry) => entry.type === 'tree')
+      .map((entry) => entry.path)
       .filter((name) => !name.includes('/'))
   } catch {
     return []

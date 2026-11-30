@@ -283,10 +283,12 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 - A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox, Drafts and
   Boards.
 - The sidebar can be collapsed to icons; the main area's padding follows the sidebar width.
-- The sidebar shows: a workspace selector, links to the four workspace folders, Inbox,
-  Drafts and Research, a Boards link, a list of the projects found in `kanban/`, Settings,
-  a collapse toggle, a theme cycle button and — in GitHub mode — the git sync status line
+- The sidebar shows the name of the folder the user is looking at, one link per
+  top-level folder in the repository, a Boards link, a list of the projects found in
+  `kanban/`, Settings, a collapse toggle, a theme cycle button and the git sync status line
   (`git: <branch> · <result>`).
+- The folder list comes from the repository. `inbox`, `drafts` and `research` link to their
+  own page; every other folder links to the file browser.
 
 ### 9.2 Pages
 
@@ -353,7 +355,7 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 
 ## 11. Tests and checks
 
-`npm run test:run` runs 30 test files (196 tests). The suites cover:
+`npm run test:run` runs 30 test files (199 tests). The suites cover:
 
 - the path guard (traversal, absolute paths, NUL bytes, symlink escapes, safe segments);
 - configuration loading and startup validation;

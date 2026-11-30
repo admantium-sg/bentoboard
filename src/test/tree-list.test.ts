@@ -48,6 +48,7 @@ let repoDir: string
 let savedStateDir: string | undefined
 let docsRoute: typeof import('../app/api/docs/list/route')
 let lsRoute: typeof import('../app/api/fs/ls/route')
+let projectsRoute: typeof import('../app/api/kanban/projects/route')
 
 async function git(args: string[], cwd: string): Promise<string> {
   const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
@@ -78,6 +79,7 @@ beforeAll(async () => {
     'research/openai/note.md': LONG_NOTE,
     'drafts/note.md': '# Draft Note',
     'inbox/note.md': '# Inbox Note',
+    'kanban/.gitkeep': '',
     'kanban/demo/backlog/DEMO-001-one.md': '# DEMO-001 One',
   }
   for (const [name, content] of Object.entries(files)) {
@@ -102,6 +104,7 @@ beforeAll(async () => {
   })
 
   docsRoute = await import('../app/api/docs/list/route')
+  projectsRoute = await import('../app/api/kanban/projects/route')
   lsRoute = await import('../app/api/fs/ls/route')
 })
 
@@ -167,6 +170,14 @@ describe('object-store listings', () => {
     expect(await readdir(repoDir)).toEqual(['.git'])
   })
 
+  it('does not list a keep file as a project', async () => {
+    const response = await projectsRoute.GET(apiRequest('/api/kanban/projects'))
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as { projects: Array<{ slug: string }> }
+    expect(data.projects.map((project) => project.slug)).toEqual(['demo'])
+  })
+
   it('lists the four workspace directories without reading blob contents', async () => {
     vi.mocked(repoModule.readBlob).mockClear()
 
@@ -182,23 +193,33 @@ describe('object-store listings', () => {
 })
 
 describe('sidebar links', () => {
-  it('links the four workspaces and boards and omits the dead pages', async () => {
-    const { render, screen } = await import('@testing-library/react')
+  it('links the folders of the repository and the boards, and omits the dead pages', async () => {
+    const { render, screen, waitFor } = await import('@testing-library/react')
     const { createElement } = await import('react')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      entries: [
+        { path: 'drafts', type: 'directory' },
+        { path: 'inbox', type: 'directory' },
+        { path: 'kanban', type: 'directory' },
+        { path: 'research', type: 'directory' },
+      ],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })))
     const { Sidebar } = await import('../components/layout/Sidebar')
 
     render(createElement(Sidebar))
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Kanban' })).toBeTruthy())
     const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
 
     expect(hrefs).toEqual(expect.arrayContaining([
       '/workspace/kanban',
-      '/workspace/research',
-      '/workspace/inbox',
-      '/workspace/drafts',
+      '/research',
+      '/inbox',
+      '/drafts',
       '/projects',
     ]))
     expect(hrefs).not.toContain('/ideas')
     expect(hrefs).not.toContain('/tasks')
     expect(hrefs).not.toContain('/files')
+    vi.unstubAllGlobals()
   }, 20000)
 })
