@@ -7,15 +7,15 @@ BentoBoard is a kanban board with drag and drop, workspace-based project managem
 In GitHub mode, BentoBoard works on a GitHub repository that you own. You sign in with
 GitHub, grant the `repo` scope, and choose one of your repositories. BentoBoard clones that
 repository over HTTPS and creates four folders at its root if they are missing: `kanban/`,
-`research/`, `inbox/` and `drafts/`. The app uses the GitHub HTTPS API and the git CLI; it
+`research/` and `inbox/`. The app uses the GitHub HTTPS API and the git CLI; it
 does not call the `gh` command.
 
 Each folder is a workspace. `kanban/` holds your boards, with one folder per project and
 one folder per status. `research/` holds research documents. `inbox/` holds items you
-capture for later. `drafts/` holds documents you are working on.
+capture for later.
 
 The sidebar lists the folders in your repository. Choosing `kanban` opens the boards
-overview at `/projects`; choosing `inbox`, `drafts` or `research` opens that view. Any other
+overview at `/projects`; choosing `inbox` or `research` opens that view. Any other
 folder opens in the file browser.
 
 ## How a board is laid out
@@ -59,7 +59,7 @@ your authorization, and the history in your repository records every change.
 
 - Drag and drop ticket management with @dnd-kit.
 - Workspace and file management in a connected GitHub repository.
-- Views for boards, drafts, inbox, research, workspace folders, status and settings.
+- Views for boards, inbox, research, workspace folders, status and settings.
 - Markdown rendering with react-markdown and remark-gfm.
 - Client state with Zustand.
 

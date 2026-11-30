@@ -92,7 +92,6 @@ export function Sidebar() {
     const workspaceMatch = pathname.match(/^\/workspace\/([^\/]+)/)
     if (workspaceMatch) return workspaceMatch[1]
     if (pathname === '/inbox' || pathname.startsWith('/inbox/')) return 'inbox'
-    if (pathname === '/drafts' || pathname.startsWith('/drafts/')) return 'drafts'
     if (pathname === '/research' || pathname.startsWith('/research/')) return 'research'
     if (pathname.startsWith('/projects')) return 'kanban'
     return null

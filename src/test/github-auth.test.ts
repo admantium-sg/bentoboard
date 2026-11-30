@@ -410,7 +410,7 @@ describe('landing page', () => {
   it('shows the four workspaces and a GitHub sign-in link', () => {
     render(createElement(Landing))
 
-    for (const workspace of ['kanban', 'research', 'inbox', 'drafts']) {
+    for (const workspace of ['kanban', 'research', 'inbox']) {
       expect(screen.getByText(workspace)).toBeTruthy()
     }
     expect(screen.getByRole('link', { name: /sign in with github/i }).getAttribute('href')).toBe('/api/auth/github')

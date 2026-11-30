@@ -30,7 +30,7 @@ describe('workspace root page', () => {
 
     expect(await screen.findByRole('link', { name: 'kanban' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'kanban' }).getAttribute('href')).toBe('/projects')
-    expect(screen.getByRole('link', { name: 'note.md' }).getAttribute('href')).toBe('/drafts/note.md')
+    expect(screen.getByRole('link', { name: 'note.md' }).getAttribute('href')).toBe('/docs/note.md')
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/fs/ls?path=', expect.anything()))
   })
 })

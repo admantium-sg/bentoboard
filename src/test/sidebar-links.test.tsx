@@ -25,7 +25,6 @@ describe('desktop sidebar', () => {
 
   it('renders one link per folder in the repository', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => lsResponse([
-      { path: 'drafts', type: 'directory' },
       { path: 'inbox', type: 'directory' },
       { path: 'kanban', type: 'directory' },
       { path: 'research', type: 'directory' },
@@ -41,10 +40,9 @@ describe('desktop sidebar', () => {
     expect(hrefs).toContain('/projects')
     expect(hrefs).not.toContain('/workspace/kanban')
     expect(hrefs).toContain('/inbox')
-    expect(hrefs).toContain('/drafts')
+    expect(hrefs).not.toContain('/drafts')
     expect(hrefs).toContain('/research')
     expect(hrefs).not.toContain('/workspace/inbox')
-    expect(hrefs).not.toContain('/workspace/drafts')
     expect(hrefs).not.toContain('/workspace/research')
     expect(hrefs).not.toContain('/workspace/README.md')
   })

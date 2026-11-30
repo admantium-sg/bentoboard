@@ -277,7 +277,7 @@ export default function ResearchPage() {
                         return (
                           <Link
                             key={doc.path}
-                            href={pathHref('/drafts', doc.path)}
+                            href={pathHref('/docs', doc.path)}
                             className="glass-card-flat p-4 flex items-start gap-3 hover:opacity-80 transition-opacity block"
                           >
                             <FileText size={16} className="flex-shrink-0 mt-0.5" style={{ color: 'var(--text-muted)' }} />

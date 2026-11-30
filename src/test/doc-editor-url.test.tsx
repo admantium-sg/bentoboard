@@ -37,7 +37,7 @@ describe('document editor URLs', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    const { default: DocEditorPage } = await import('../app/(app)/drafts/[...path]/page')
+    const { default: DocEditorPage } = await import('../app/(app)/docs/[...path]/page')
     render(createElement(DocEditorPage))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(ENCODED, expect.anything()))
@@ -59,7 +59,7 @@ describe('document editor URLs', () => {
     }))
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
 
-    const { default: DocEditorPage } = await import('../app/(app)/drafts/[...path]/page')
+    const { default: DocEditorPage } = await import('../app/(app)/docs/[...path]/page')
     render(createElement(DocEditorPage))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
@@ -77,17 +77,17 @@ describe('document editor URLs', () => {
       docs: [{
         path: 'what?why#note.md',
         title: 'Odd name',
-        category: 'drafts',
+        category: 'inbox',
         project: 'general',
         modifiedAt: '2026-01-01T00:00:00Z',
       }],
     })))
-    const { default: DraftsPage } = await import('../app/(app)/drafts/page')
+    const { default: InboxPage } = await import('../app/(app)/inbox/page')
 
-    render(createElement(DraftsPage))
+    render(createElement(InboxPage))
 
     await waitFor(() => {
-      expect(screen.getByText('Odd name').closest('a')?.getAttribute('href')).toBe('/drafts/what%3Fwhy%23note.md')
+      expect(screen.getByText('Odd name').closest('a')?.getAttribute('href')).toBe('/docs/what%3Fwhy%23note.md')
     })
   })
 })

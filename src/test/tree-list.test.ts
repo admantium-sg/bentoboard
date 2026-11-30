@@ -77,7 +77,6 @@ beforeAll(async () => {
 
   const files: Record<string, string> = {
     'research/openai/note.md': LONG_NOTE,
-    'drafts/note.md': '# Draft Note',
     'inbox/note.md': '# Inbox Note',
     'kanban/.gitkeep': '',
     'kanban/demo/backlog/DEMO-001-one.md': '# DEMO-001 One',
@@ -140,7 +139,6 @@ describe('object-store listings', () => {
 
     const data = (await response.json()) as { docs: Doc[] }
     expect(data.docs.filter((doc) => doc.category === 'research')).toHaveLength(1)
-    expect(data.docs.filter((doc) => doc.category === 'drafts')).toHaveLength(1)
     expect(data.docs.filter((doc) => doc.category === 'inbox')).toHaveLength(1)
 
     const research = data.docs.find((doc) => doc.path === 'research/openai/note.md')
@@ -154,7 +152,6 @@ describe('object-store listings', () => {
   it('filters documents by their top-level category', async () => {
     const cases: Array<[string, string]> = [
       ['research', 'research/openai/note.md'],
-      ['drafts', 'drafts/note.md'],
       ['inbox', 'inbox/note.md'],
       ['kanban', 'kanban/demo/backlog/DEMO-001-one.md'],
     ]
@@ -185,7 +182,7 @@ describe('object-store listings', () => {
     expect(response.status).toBe(200)
 
     const data = (await response.json()) as { entries: LsEntry[] }
-    expect(data.entries.map((entry) => entry.path)).toEqual(['drafts', 'inbox', 'kanban', 'research'])
+    expect(data.entries.map((entry) => entry.path)).toEqual(['inbox', 'kanban', 'research'])
     expect(data.entries.every((entry) => entry.type === 'directory')).toBe(true)
     expect(repoModule.readBlob).not.toHaveBeenCalled()
     expect(await readdir(repoDir)).toEqual(['.git'])
@@ -198,7 +195,6 @@ describe('sidebar links', () => {
     const { createElement } = await import('react')
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
       entries: [
-        { path: 'drafts', type: 'directory' },
         { path: 'inbox', type: 'directory' },
         { path: 'kanban', type: 'directory' },
         { path: 'research', type: 'directory' },
@@ -214,7 +210,6 @@ describe('sidebar links', () => {
       '/projects',
       '/research',
       '/inbox',
-      '/drafts',
       '/projects',
     ]))
     expect(hrefs).not.toContain('/ideas')

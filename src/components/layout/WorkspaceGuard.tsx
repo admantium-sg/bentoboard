@@ -9,7 +9,7 @@ import type { SyncStatus } from '@/lib/git/sync'
 const CONNECT_STAGES: readonly ConnectStage[] = [
   'cloning', 'listing', 'preparing', 'publishing', 'done', 'failed',
 ]
-const WORKSPACE_FOLDERS = ['kanban', 'research', 'inbox', 'drafts'] as const
+const WORKSPACE_FOLDERS = ['kanban', 'research', 'inbox'] as const
 const LOADING_STEPS = ['connected', 'listed', 'folders ready', 'ready'] as const
 
 type Listing = { entries: Array<{ path: string; type: string }> }

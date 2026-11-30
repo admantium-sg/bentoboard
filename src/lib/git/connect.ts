@@ -34,7 +34,7 @@ type ConnectInput = {
   remoteBaseUrl?: string
 }
 
-const FOLDERS = ['kanban', 'research', 'inbox', 'drafts'] as const
+const FOLDERS = ['kanban', 'research', 'inbox'] as const
 /** The project created in a repository that has no content yet. */
 const DEFAULT_PROJECT = 'project-default-kanban'
 const statuses = new Map<string, ConnectStatus>()

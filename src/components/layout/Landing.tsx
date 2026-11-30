@@ -2,7 +2,6 @@ const WORKSPACES = [
   { name: 'kanban', description: 'Boards and tickets for active work.' },
   { name: 'research', description: 'Notes and findings from investigations.' },
   { name: 'inbox', description: 'Ideas and material waiting for a decision.' },
-  { name: 'drafts', description: 'Writing in progress before it ships.' },
 ]
 
 export function Landing() {

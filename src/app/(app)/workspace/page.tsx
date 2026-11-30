@@ -75,7 +75,7 @@ export default function WorkspaceIndexPage() {
         <div className="space-y-2">
           {entries.map((entry) => {
             const href = entry.type === 'file' && entry.name.endsWith('.md')
-              ? `/drafts/${entry.path}`
+              ? `/docs/${entry.path}`
               : folderHref(entry.path)
 
             return (

@@ -8,7 +8,6 @@ describe('folderHref', () => {
 
   it('opens the other workspace folders at their own views', () => {
     expect(folderHref('inbox')).toBe('/inbox')
-    expect(folderHref('drafts')).toBe('/drafts')
     expect(folderHref('research')).toBe('/research')
   })
 

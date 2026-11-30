@@ -98,7 +98,7 @@ export default function DocEditorPage() {
 
   // Determine base path and category from the doc path
   const pathSegments = path ? path.split('/') : []
-  const baseCategory = pathSegments[0] || 'drafts'
+  const baseCategory = pathSegments[0] || 'docs'
   const backLabel = baseCategory.charAt(0).toUpperCase() + baseCategory.slice(1)
 
   function handleBack() {

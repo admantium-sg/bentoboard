@@ -126,7 +126,7 @@ export default function InboxPage() {
           {inboxDocs.map((doc) => (
             <Link
               key={doc.path}
-              href={pathHref('/drafts', doc.path)}
+              href={pathHref('/docs', doc.path)}
               className="glass-card p-4 cursor-pointer hover:opacity-80 transition-opacity block"
             >
               <div className="flex items-start gap-3">

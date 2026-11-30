@@ -234,7 +234,7 @@ export default function WorkspacePage() {
       setNewFileName('')
       setNewFileContent('')
       // Navigate to the new file
-      router.push(`/drafts/${filePath}`)
+      router.push(`/docs/${filePath}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create file')
     } finally {
@@ -464,7 +464,7 @@ export default function WorkspacePage() {
                 {files.map((file) => {
                   const isMarkdown = file.name.endsWith('.md')
                   const isJson = file.name.endsWith('.json')
-                  const href = isMarkdown ? `/drafts/${file.path}` : isJson ? `/workspace/${file.path}` : '#'
+                  const href = isMarkdown ? `/docs/${file.path}` : isJson ? `/workspace/${file.path}` : '#'
                   const leaveStatus = getLeaveStatus(file.path)
 
                   return (

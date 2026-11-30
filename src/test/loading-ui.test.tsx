@@ -14,7 +14,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 const STEPS = ['connected', 'listed', 'folders ready', 'ready']
-const WORKSPACE_FOLDERS = ['kanban', 'research', 'inbox', 'drafts']
+const WORKSPACE_FOLDERS = ['kanban', 'research', 'inbox']
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

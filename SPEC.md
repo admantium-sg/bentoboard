@@ -20,7 +20,6 @@ The workspace root holds four folders, each a workspace:
 | `kanban/` | one folder per project, one folder per phase, one `.md` file per ticket |
 | `research/` | research documents, grouped by project folder |
 | `inbox/` | quick capture, items waiting for a decision |
-| `drafts/` | documents being written |
 
 Everything the user changes becomes a git commit.
 
@@ -288,15 +287,14 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 
 ### 9.1 Layout
 
-- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox, Drafts and
-  Kanban.
+- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox and Kanban.
 - The sidebar can be collapsed to icons; the main area's padding follows the sidebar width.
 - The sidebar shows the name of the folder the user is looking at, one link per
   top-level folder in the repository, a list of the projects found in `kanban/`, Settings,
   a collapse toggle, a theme cycle button and the git sync status line
   (`git: <branch> · <result>`).
-- The folder list comes from the repository. `kanban` opens the boards overview, `inbox`,
-  `drafts` and `research` open their own page; every other folder opens the file browser.
+- The folder list comes from the repository. `kanban` opens the boards overview, `inbox` and
+  `research` open their own pages; every other folder opens the file browser.
 
 ### 9.2 Pages
 
@@ -304,8 +302,7 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 |---|---|
 | `/` | Landing page with "Sign in with GitHub". |
 | `/inbox` | Lists inbox items with preview and time; **New File** creates `inbox/<slug>.md`. |
-| `/drafts` | Lists documents grouped by category, with a search box over title, path, project and preview. |
-| `/drafts/[...path]` | Document editor: rendered markdown, an edit mode, Save and Cancel, a **Mark Done** button, and a back link labelled with the top-level folder. |
+| `/docs/[...path]` | Document editor: rendered markdown, an edit mode, Save and Cancel, a **Mark Done** button, and a back link labelled with the top-level folder. |
 | `/research` | Groups research documents by project folder, collapsible, with a search box; **New Folder** and **New File** create items under `research/`. |
 | `/projects` | One card per project with colour, name, ticket counts per phase and total. |
 | `/projects/[project]` | The kanban board for one project. |

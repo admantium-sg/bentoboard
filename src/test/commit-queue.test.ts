@@ -245,7 +245,7 @@ describe('mutating routes in GitHub mode', () => {
     await materialize(repo)
 
     const created = await createRoute.POST(bodyRequest('/api/fs/create', 'POST', {
-      path: 'drafts/new.md',
+      path: 'inbox/new.md',
       content: '# New\n',
     }))
     const dir = await mkdirRoute.POST(bodyRequest('/api/fs/mkdir', 'POST', { path: 'inbox/folder' }))
@@ -256,7 +256,7 @@ describe('mutating routes in GitHub mode', () => {
     expect(removed.status).toBe(200)
     expect(await pathsIn('HEAD', repo)).toEqual(['note.md'])
     expect(await pathsIn('HEAD^', repo)).toEqual(['inbox/folder/.gitkeep'])
-    expect(await pathsIn('HEAD^^', repo)).toEqual(['drafts/new.md'])
+    expect(await pathsIn('HEAD^^', repo)).toEqual(['inbox/new.md'])
   })
 
   it('does not let a second write erase the first write to the same path', async () => {
