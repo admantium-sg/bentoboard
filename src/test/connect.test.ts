@@ -157,8 +157,31 @@ describe('startConnect', () => {
 
     expect(status.stage).toBe('done')
     expect((await git(['rev-list', '--count', 'main'], remoteDir)).trim()).toBe('1')
-    expect(lines(await git(['ls-tree', '-r', '--name-only', 'main'], remoteDir))).toEqual(KEEPS)
+    const tree = lines(await git(['ls-tree', '-r', '--name-only', 'main'], remoteDir))
+    expect(tree.filter((path) => !path.startsWith('kanban/project-default-kanban/'))).toEqual(KEEPS)
+    expect(tree.filter((path) => path.startsWith('kanban/project-default-kanban/'))).toHaveLength(8)
     expect((await git(['rev-list', '--count', 'HEAD'], repoDir)).trim()).toBe('1')
+  })
+
+  it('creates the default kanban project with one folder per status in an empty repository', async () => {
+    const { input, remoteDir } = await createRemote('default-kanban', 'none')
+
+    await startConnect(input)
+    const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
+    const lanes = lines(await git(['ls-tree', '-r', '--name-only', 'main'], remoteDir))
+      .filter((path) => path.startsWith('kanban/project-default-kanban/'))
+
+    expect(lanes).toEqual([
+      'kanban/project-default-kanban/backlog/.gitkeep',
+      'kanban/project-default-kanban/blocked/.gitkeep',
+      'kanban/project-default-kanban/cancelled/.gitkeep',
+      'kanban/project-default-kanban/done/.gitkeep',
+      'kanban/project-default-kanban/in-progress/.gitkeep',
+      'kanban/project-default-kanban/in-review/.gitkeep',
+      'kanban/project-default-kanban/pull-request/.gitkeep',
+      'kanban/project-default-kanban/to-do/.gitkeep',
+    ])
+    expect(await readFile(path.join(repoDir, 'kanban', 'project-default-kanban', 'backlog', '.gitkeep'), 'utf8')).toBe('')
   })
 
   it('reports cloning before the job finishes and done after publishing', async () => {

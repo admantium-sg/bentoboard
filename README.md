@@ -11,8 +11,37 @@ repository over HTTPS and creates four folders at its root if they are missing: 
 does not call the `gh` command.
 
 Each folder is a workspace. `kanban/` holds your boards, with one folder per project and
-one folder per phase. `research/` holds research documents. `inbox/` holds items you
+one folder per status. `research/` holds research documents. `inbox/` holds items you
 capture for later. `drafts/` holds documents you are working on.
+
+## How a board is laid out
+
+Every project folder under `kanban/` holds one lower-case folder per status:
+
+```text
+kanban/project-default-kanban/
+├── backlog/
+├── to-do/
+├── in-progress/
+├── in-review/
+├── pull-request/
+├── blocked/
+├── cancelled/
+└── done/
+```
+
+The board draws one lane per status folder, and dragging a card to another lane moves the
+file to that folder and records the move in the ticket's Phase History table.
+
+When you connect a repository that has no content yet, BentoBoard creates a default project
+called `project-default-kanban` with all eight status folders, plus the four workspace
+folders.
+
+A ticket is one markdown file inside a status folder. Its name gives the ticket id, the
+acronym and the number, so `DASH-019-dark-mode.md` is ticket `DASH-019` of acronym `DASH`.
+The body holds the title and the sections `Description`, `Tasks`, `Acceptance Criteria`,
+`Questions & Assumption Check`, `Metadata`, `Phase History` and `Attempts`. There is no
+frontmatter: everything a ticket knows lives in its name and its body.
 
 The app reads those folders when it loads. It shows only the top level at first, so the
 board opens quickly even when the repository is large. A loading screen shows which stage

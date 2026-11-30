@@ -125,10 +125,13 @@ The connect job (`src/lib/git/connect.ts`):
 3. **preparing** — creates the missing folders with a `.gitkeep` file each and commits them
    as `chore: add workspace folders`.
 4. **publishing** — pushes the branch to GitHub.
-5. **done** — stores the connection (project id, path, branch, repo path, encrypted token).
+5. **done** — stores the connection (repository id, path, branch, repo path, encrypted token).
 
 If the remote has no branches at all, the app initialises an empty git repository in the
 target folder and adds the remote instead.
+
+A repository with no commits also gets a default project `project-default-kanban` with one
+folder per phase, so the board has all eight lanes from the start.
 
 The `/connect` page polls the status every 500 ms while a job runs and offers a retry
 button on failure. It shows an "Authorize GitHub" button when no token is stored yet and a
@@ -355,7 +358,7 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 
 ## 11. Tests and checks
 
-`npm run test:run` runs 30 test files (199 tests). The suites cover:
+`npm run test:run` runs 30 test files (200 tests). The suites cover:
 
 - the path guard (traversal, absolute paths, NUL bytes, symlink escapes, safe segments);
 - configuration loading and startup validation;

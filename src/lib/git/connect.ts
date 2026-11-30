@@ -4,6 +4,7 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { AuthStore } from '../auth/session-store'
+import { PHASES } from '../phases'
 import {
   cloneProject,
   commitPaths,
@@ -34,6 +35,8 @@ type ConnectInput = {
 }
 
 const FOLDERS = ['kanban', 'research', 'inbox', 'drafts'] as const
+/** The project created in a repository that has no content yet. */
+const DEFAULT_PROJECT = 'project-default-kanban'
 const statuses = new Map<string, ConnectStatus>()
 const activeLogins = new Set<string>()
 
@@ -130,12 +133,23 @@ export async function startConnect(
     const missing = FOLDERS.filter((folder) => !present.has(folder))
 
     record('preparing')
-    if (missing.length > 0) {
-      for (const folder of missing) {
-        await mkdir(path.join(repoPath, folder), { recursive: true })
-        await writeFile(path.join(repoPath, folder, '.gitkeep'), '')
+    const created: string[] = []
+    for (const folder of missing) {
+      await mkdir(path.join(repoPath, folder), { recursive: true })
+      await writeFile(path.join(repoPath, folder, '.gitkeep'), '')
+      created.push(`${folder}/.gitkeep`)
+    }
+    if (!committed) {
+      // An empty repository gets a default Kanban project with one folder per status.
+      for (const phase of PHASES) {
+        const dir = path.join(repoPath, 'kanban', DEFAULT_PROJECT, phase)
+        await mkdir(dir, { recursive: true })
+        await writeFile(path.join(dir, '.gitkeep'), '')
+        created.push(`kanban/${DEFAULT_PROJECT}/${phase}/.gitkeep`)
       }
-      await commitPaths(repo, missing.map((folder) => `${folder}/.gitkeep`), 'chore: add workspace folders')
+    }
+    if (created.length > 0) {
+      await commitPaths(repo, created, 'chore: add workspace folders')
     }
 
     record('publishing')
