@@ -5,8 +5,8 @@ import { usePathname } from 'next/navigation'
 import { Inbox, FileText, Folder, FolderOpen } from 'lucide-react'
 
 const TABS = [
-  { href: '/workspace/inbox', label: 'Inbox',   icon: <Inbox       size={20} strokeWidth={1.75} /> },
-  { href: '/workspace/skills', label: 'Skills', icon: <FileText    size={20} strokeWidth={1.75} /> },
+  { href: '/inbox',   label: 'Inbox',  icon: <Inbox       size={20} strokeWidth={1.75} /> },
+  { href: '/skills',  label: 'Skills', icon: <FileText    size={20} strokeWidth={1.75} /> },
   { href: '/projects', label: 'Projects', icon: <FolderOpen  size={20} strokeWidth={1.75} /> },
   { href: '/files',   label: 'Files',  icon: <Folder      size={20} strokeWidth={1.75} /> },
 ]

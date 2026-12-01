@@ -3,14 +3,20 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { SyncStatus } from '@/lib/git/sync'
 import { useBentoStore } from '@/lib/store'
 import { useThemeStore } from '@/lib/theme'
 import { cn } from '@/lib/utils'
-import { folderHref, folderLabel } from '@/lib/workspace-links'
+import { DEDICATED_VIEW_FOLDERS, folderHref, folderLabel, isDedicatedView } from '@/lib/workspace-links'
 import { BOARD_ROOT } from '@/lib/board'
 import {
   FolderOpen,
+  FolderTree,
+  LayoutDashboard,
+  Inbox,
+  GraduationCap,
+  FlaskConical,
   Settings,
   ChevronLeft,
   ChevronRight,
@@ -20,6 +26,54 @@ import {
   Sunset,
   MountainSnow,
 } from 'lucide-react'
+
+const VIEW_ICONS: Record<string, ReactNode> = {
+  projects: <LayoutDashboard size={18} strokeWidth={1.6} />,
+  files: <FolderTree size={18} strokeWidth={1.6} />,
+  inbox: <Inbox size={18} strokeWidth={1.6} />,
+  skills: <GraduationCap size={18} strokeWidth={1.6} />,
+  research: <FlaskConical size={18} strokeWidth={1.6} />,
+}
+
+function iconFor(name: string): ReactNode {
+  return VIEW_ICONS[name] ?? <FolderOpen size={18} strokeWidth={1.6} />
+}
+
+function MenuLink({
+  href,
+  active,
+  icon,
+  children,
+}: {
+  href: string
+  active: boolean
+  icon: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <Link
+      href={href}
+      className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
+      style={{
+        background: active ? 'var(--nav-item-active)' : 'transparent',
+        color: active ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
+      }}
+      onMouseEnter={(e) => { if (!active) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
+      onMouseLeave={(e) => { if (!active) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+    >
+      {icon}
+      <span className="flex-1 text-[14px]">{children}</span>
+    </Link>
+  )
+}
+
+function SectionLabel({ children }: { children: ReactNode }) {
+  return (
+    <span className="text-[11px] font-medium uppercase tracking-wider block px-3" style={{ color: 'var(--nav-section-label)' }}>
+      {children}
+    </span>
+  )
+}
 
 function isSyncStatus(value: unknown): value is SyncStatus {
   if (typeof value !== 'object' || value === null) return false
@@ -94,6 +148,7 @@ export function Sidebar() {
     if (workspaceMatch) return workspaceMatch[1]
     if (pathname === '/inbox' || pathname.startsWith('/inbox/')) return 'inbox'
     if (pathname === '/research' || pathname.startsWith('/research/')) return 'research'
+    if (pathname === '/skills' || pathname.startsWith('/skills/')) return 'skills'
     if (pathname.startsWith('/projects')) return BOARD_ROOT
     if (pathname.startsWith('/files')) return 'repository'
     return null
@@ -103,6 +158,10 @@ export function Sidebar() {
   const isForest = theme === 'forest'
   const isDesert = theme === 'desert'
   const isMountain = theme === 'mountain'
+
+  // Folders with a dedicated view of their own; the rest open in the file browser.
+  const dedicatedFolders = DEDICATED_VIEW_FOLDERS.filter((folder) => folders.includes(folder))
+  const otherFolders = folders.filter((folder) => folder !== BOARD_ROOT && !isDedicatedView(folder))
 
   return (
     <aside
@@ -175,56 +234,49 @@ export function Sidebar() {
           <div className="h-px mx-2 my-3" style={{ background: 'var(--divider)' }} />
         )}
 
-        {/* Workspace folders - shown when not collapsed */}
-        {!sidebarCollapsed && (
-          <>
-            {folders.map((folder) => {
-              const href = folderHref(folder)
-              const isActive = pathname === href || pathname.startsWith(`${href}/`)
-              return (
-                <Link
-                  key={folder}
-                  href={href}
-                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
-                  style={{
-                    background: isActive ? 'var(--nav-item-active)' : 'transparent',
-                    color: isActive ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
-                  }}
-                  onMouseEnter={(e) => { if (!isActive) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
-                  onMouseLeave={(e) => { if (!isActive) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-                >
-                  <FolderOpen size={18} strokeWidth={1.6} />
-                  <span className="flex-1 text-[14px]">{folderLabel(folder)}</span>
-                </Link>
-              )
-            })}
-          </>
-        )}
+        {/* Main entries: the board and the file browser */}
+        <MenuLink href="/projects" active={pathname.startsWith('/projects')} icon={iconFor('projects')}>
+          Projects
+        </MenuLink>
+        <MenuLink href="/files" active={pathname.startsWith('/files')} icon={iconFor('files')}>
+          Files
+        </MenuLink>
 
         {/* Divider */}
         {!sidebarCollapsed && (
           <div className="h-px mx-2 my-3" style={{ background: 'var(--divider)' }} />
         )}
 
-        {/* Repository group: the file explorer stands on its own */}
-        {!sidebarCollapsed && (
+        {/* Dedicated views: folders with a view of their own */}
+        {!sidebarCollapsed && dedicatedFolders.length > 0 && (
           <>
-            <span className="text-[11px] font-medium uppercase tracking-wider block px-3" style={{ color: 'var(--nav-section-label)' }}>
-              Repository
-            </span>
-            <Link
-              href="/files"
-              className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
-              style={{
-                background: pathname.startsWith('/files') ? 'var(--nav-item-active)' : 'transparent',
-                color: pathname.startsWith('/files') ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
-              }}
-              onMouseEnter={(e) => { if (!pathname.startsWith('/files')) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
-              onMouseLeave={(e) => { if (!pathname.startsWith('/files')) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-            >
-              <FolderOpen size={18} strokeWidth={1.6} />
-              <span className="flex-1 text-[14px]">Files</span>
-            </Link>
+            <SectionLabel>Dedicated views</SectionLabel>
+            {dedicatedFolders.map((folder) => {
+              const href = folderHref(folder)
+              const isActive = pathname === href || pathname.startsWith(`${href}/`)
+              return (
+                <MenuLink key={folder} href={href} active={isActive} icon={iconFor(folder)}>
+                  {folderLabel(folder)}
+                </MenuLink>
+              )
+            })}
+          </>
+        )}
+
+        {/* Remaining folders open in the file browser */}
+        {!sidebarCollapsed && otherFolders.length > 0 && (
+          <>
+            {!sidebarCollapsed && <div className="h-px mx-2 my-3" style={{ background: 'var(--divider)' }} />}
+            <SectionLabel>Folders</SectionLabel>
+            {otherFolders.map((folder) => {
+              const href = folderHref(folder)
+              const isActive = pathname === href || pathname.startsWith(`${href}/`)
+              return (
+                <MenuLink key={folder} href={href} active={isActive} icon={iconFor(folder)}>
+                  {folderLabel(folder)}
+                </MenuLink>
+              )
+            })}
           </>
         )}
 
@@ -236,9 +288,7 @@ export function Sidebar() {
         {/* Projects section */}
         {!sidebarCollapsed && projects.length > 0 && (
           <>
-            <span className="text-[11px] font-medium uppercase tracking-wider block px-3" style={{ color: 'var(--nav-section-label)' }}>
-              Boards
-            </span>
+            <SectionLabel>Boards</SectionLabel>
             {projects.map((project) => {
               const href = `/projects/${project.slug}`
               const isActive = pathname === href

@@ -6,10 +6,10 @@ describe('folderHref', () => {
     expect(folderHref('projects')).toBe('/projects')
   })
 
-  it('opens the other workspace folders in the file browser', () => {
-    expect(folderHref('inbox')).toBe('/workspace/inbox')
-    expect(folderHref('research')).toBe('/workspace/research')
-    expect(folderHref('skills')).toBe('/workspace/skills')
+  it('opens the other workspace folders at their own views', () => {
+    expect(folderHref('inbox')).toBe('/inbox')
+    expect(folderHref('research')).toBe('/research')
+    expect(folderHref('skills')).toBe('/skills')
   })
 
   it('opens any other folder in the file browser', () => {

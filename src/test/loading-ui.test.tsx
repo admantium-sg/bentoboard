@@ -248,8 +248,8 @@ describe('navigation cleanup', () => {
     render(createElement(MobileNav))
 
     const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
-    expect(hrefs).toContain('/workspace/inbox')
-    expect(hrefs).toContain('/workspace/skills')
+    expect(hrefs).toContain('/inbox')
+    expect(hrefs).toContain('/skills')
     expect(hrefs).toContain('/projects')
     expect(hrefs).toContain('/files')
   })
