@@ -241,6 +241,6 @@ describe('navigation cleanup', () => {
     const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
     expect(hrefs).not.toContain('/ideas')
     expect(hrefs).not.toContain('/tasks')
-    expect(hrefs).not.toContain('/files')
+    expect(hrefs).toContain('/files')
   })
 })

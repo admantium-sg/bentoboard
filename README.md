@@ -14,10 +14,10 @@ Each folder is a workspace. `projects/` holds your boards, with one folder per p
 one folder per status. `research/` holds research documents. `inbox/` holds items you
 capture for later. `skills/` holds reusable knowledge for the project.
 
-The sidebar lists the folders in your repository. Choosing **Projects** opens the boards
-overview at `/projects`; choosing **Inbox**, **Research** or **Skills** opens that view. Any other
-folder opens in the file browser. **Files** opens the file explorer: the whole tree of the
-repository, starting at its root, with every folder in it.
+The sidebar lists the folders in your repository. Choosing **Projects** opens the boards overview at
+`/projects`; every other folder opens in the file browser. Below the folder list, a **Repository**
+group holds **Files**: the file explorer with the whole tree of the repository, starting at its root,
+with every folder in it.
 
 ## How a board is laid out
 

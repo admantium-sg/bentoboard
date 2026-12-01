@@ -1,9 +1,6 @@
-/** Folders with a dedicated page link there; the rest open the file browser. */
+/** Folders with their own view; the rest open in the file browser. */
 const FOLDER_VIEWS: Record<string, string> = {
   projects: '/projects',
-  inbox: '/inbox',
-  research: '/research',
-  skills: '/skills',
 }
 
 export function folderHref(name: string): string {

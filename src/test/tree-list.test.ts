@@ -251,9 +251,9 @@ describe('sidebar links', () => {
 
     expect(hrefs).toEqual(expect.arrayContaining([
       '/projects',
-      '/research',
-      '/inbox',
-      '/projects',
+      '/workspace/research',
+      '/workspace/inbox',
+      '/files',
     ]))
     expect(hrefs).not.toContain('/ideas')
     expect(hrefs).not.toContain('/tasks')

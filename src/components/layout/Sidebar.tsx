@@ -178,20 +178,7 @@ export function Sidebar() {
         {/* Workspace folders - shown when not collapsed */}
         {!sidebarCollapsed && (
           <>
-            <Link
-              href="/files"
-              className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
-              style={{
-                background: pathname.startsWith('/files') ? 'var(--nav-item-active)' : 'transparent',
-                color: pathname.startsWith('/files') ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
-              }}
-              onMouseEnter={(e) => { if (!pathname.startsWith('/files')) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
-              onMouseLeave={(e) => { if (!pathname.startsWith('/files')) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-            >
-              <FolderOpen size={18} strokeWidth={1.6} />
-              <span className="flex-1 text-[14px]">Files</span>
-            </Link>
-            {folders.filter((folder) => folder !== 'skills').map((folder) => {
+            {folders.map((folder) => {
               const href = folderHref(folder)
               const isActive = pathname === href || pathname.startsWith(`${href}/`)
               return (
@@ -211,18 +198,32 @@ export function Sidebar() {
                 </Link>
               )
             })}
+          </>
+        )}
+
+        {/* Divider */}
+        {!sidebarCollapsed && (
+          <div className="h-px mx-2 my-3" style={{ background: 'var(--divider)' }} />
+        )}
+
+        {/* Repository group: the file explorer stands on its own */}
+        {!sidebarCollapsed && (
+          <>
+            <span className="text-[11px] font-medium uppercase tracking-wider block px-3" style={{ color: 'var(--nav-section-label)' }}>
+              Repository
+            </span>
             <Link
-              href="/skills"
+              href="/files"
               className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
               style={{
-                background: pathname.startsWith('/skills') ? 'var(--nav-item-active)' : 'transparent',
-                color: pathname.startsWith('/skills') ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
+                background: pathname.startsWith('/files') ? 'var(--nav-item-active)' : 'transparent',
+                color: pathname.startsWith('/files') ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
               }}
-              onMouseEnter={(e) => { if (!pathname.startsWith('/skills')) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
-              onMouseLeave={(e) => { if (!pathname.startsWith('/skills')) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+              onMouseEnter={(e) => { if (!pathname.startsWith('/files')) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
+              onMouseLeave={(e) => { if (!pathname.startsWith('/files')) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
             >
               <FolderOpen size={18} strokeWidth={1.6} />
-              <span className="flex-1 text-[14px]">Skills</span>
+              <span className="flex-1 text-[14px]">Files</span>
             </Link>
           </>
         )}

@@ -40,12 +40,13 @@ describe('desktop sidebar', () => {
 
     expect(hrefs).toContain('/projects')
     expect(hrefs).not.toContain('/workspace/projects')
-    expect(hrefs).toContain('/inbox')
-    expect(hrefs).toContain('/research')
-    expect(hrefs.filter((href) => href === '/skills')).toHaveLength(1)
-    expect(hrefs).not.toContain('/workspace/inbox')
-    expect(hrefs).not.toContain('/workspace/research')
+    expect(hrefs).toContain('/workspace/inbox')
+    expect(hrefs).toContain('/workspace/research')
+    expect(hrefs.filter((href) => href === '/workspace/skills')).toHaveLength(1)
+    expect(hrefs).not.toContain('/inbox')
+    expect(hrefs).not.toContain('/research')
     expect(hrefs).not.toContain('/workspace/README.md')
+    expect(hrefs.filter((href) => href === '/files')).toHaveLength(1)
   })
 
   it('lists every folder exactly once', async () => {
@@ -63,6 +64,7 @@ describe('desktop sidebar', () => {
 
     expect(names.filter((name) => name === 'Inbox')).toHaveLength(1)
     expect(names.filter((name) => name === 'Projects')).toHaveLength(1)
+    expect(names.filter((name) => name === 'Files')).toHaveLength(1)
     expect(hrefs.filter((href) => href === '/projects')).toHaveLength(1)
     expect(hrefs).not.toContain('/workspace/projects')
   })

@@ -290,14 +290,15 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 
 ### 9.1 Layout
 
-- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox, Skills and Projects.
+- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox, Skills, Projects and Files.
 - The sidebar can be collapsed to icons; the main area's padding follows the sidebar width.
 - The sidebar shows the name of the folder the user is looking at, one link per
   top-level folder in the repository, a list of boards found in `projects/`, Settings,
   a collapse toggle, a theme cycle button and the git sync status line
   (`git: <branch> · <result>`).
-- The folder list comes from the repository. The `Projects` entry opens the boards overview, `inbox` and
-  `research` open their own pages; every other folder opens the file browser.
+- The folder list comes from the repository. The `Projects` entry opens the boards overview; every other
+  folder opens the file browser. Below that list, a `Repository` group holds the `Files` entry, which opens
+  the file explorer with the whole tree of the repository.
 
 ### 9.2 Pages
 
