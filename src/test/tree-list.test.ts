@@ -203,7 +203,7 @@ describe('sidebar links', () => {
     const { Sidebar } = await import('../components/layout/Sidebar')
 
     render(createElement(Sidebar))
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Kanban' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Projects' })).toBeTruthy())
     const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
 
     expect(hrefs).toEqual(expect.arrayContaining([

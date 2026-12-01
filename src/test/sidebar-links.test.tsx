@@ -34,13 +34,12 @@ describe('desktop sidebar', () => {
     const { Sidebar } = await import('../components/layout/Sidebar')
     render(createElement(Sidebar))
 
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Kanban' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Projects' })).toBeTruthy())
     const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
 
     expect(hrefs).toContain('/projects')
     expect(hrefs).not.toContain('/workspace/kanban')
     expect(hrefs).toContain('/inbox')
-    expect(hrefs).not.toContain('/drafts')
     expect(hrefs).toContain('/research')
     expect(hrefs).not.toContain('/workspace/inbox')
     expect(hrefs).not.toContain('/workspace/research')

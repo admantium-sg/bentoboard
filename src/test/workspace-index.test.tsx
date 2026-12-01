@@ -28,9 +28,9 @@ describe('workspace root page', () => {
     const { default: WorkspaceIndexPage } = await import('../app/(app)/workspace/page')
     render(createElement(WorkspaceIndexPage))
 
-    expect(await screen.findByRole('link', { name: 'kanban' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'kanban' }).getAttribute('href')).toBe('/projects')
-    expect(screen.getByRole('link', { name: 'note.md' }).getAttribute('href')).toBe('/docs/note.md')
+    expect(await screen.findByRole('link', { name: 'Projects' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Projects' }).getAttribute('href')).toBe('/projects')
+    expect((await screen.findByRole('link', { name: 'note.md' })).getAttribute('href')).toBe('/docs/note.md')
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/fs/ls?path=', expect.anything()))
   })
 })

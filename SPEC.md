@@ -287,13 +287,13 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 
 ### 9.1 Layout
 
-- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox and Kanban.
+- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox and Projects.
 - The sidebar can be collapsed to icons; the main area's padding follows the sidebar width.
 - The sidebar shows the name of the folder the user is looking at, one link per
-  top-level folder in the repository, a list of the projects found in `kanban/`, Settings,
+  top-level folder in the repository, a list of boards found in `kanban/`, Settings,
   a collapse toggle, a theme cycle button and the git sync status line
   (`git: <branch> · <result>`).
-- The folder list comes from the repository. `kanban` opens the boards overview, `inbox` and
+- The folder list comes from the repository. The `Projects` entry opens the boards overview, `inbox` and
   `research` open their own pages; every other folder opens the file browser.
 
 ### 9.2 Pages
@@ -360,7 +360,7 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 
 ## 11. Tests and checks
 
-`npm run test:run` runs 31 test files (203 tests). The suites cover:
+`npm run test:run` runs 31 test files (204 tests). The suites cover:
 
 - the path guard (traversal, absolute paths, NUL bytes, symlink escapes, safe segments);
 - configuration loading and startup validation;

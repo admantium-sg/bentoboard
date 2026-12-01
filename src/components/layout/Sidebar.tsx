@@ -208,7 +208,7 @@ export function Sidebar() {
         {!sidebarCollapsed && projects.length > 0 && (
           <>
             <span className="text-[11px] font-medium uppercase tracking-wider block px-3" style={{ color: 'var(--nav-section-label)' }}>
-              Projects
+              Boards
             </span>
             {projects.map((project) => {
               const href = `/projects/${project.slug}`

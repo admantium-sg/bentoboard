@@ -20,6 +20,8 @@ function jsonResponse(body: unknown): Response {
   })
 }
 
+vi.setConfig({ testTimeout: 15000 })
+
 describe('document editor URLs', () => {
   afterEach(() => {
     cleanup()

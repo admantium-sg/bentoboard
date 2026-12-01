@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FileText, FolderOpen } from 'lucide-react'
-import { folderHref } from '@/lib/workspace-links'
+import { folderHref, folderLabel } from '@/lib/workspace-links'
 
 interface RootEntry {
   name: string
@@ -88,7 +88,7 @@ export default function WorkspaceIndexPage() {
                   ? <FolderOpen size={18} style={{ color: 'var(--accent)' }} />
                   : <FileText size={18} style={{ color: 'var(--text-muted)' }} />}
                 <span className="text-[14px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                  {entry.name}
+                  {entry.type === 'directory' ? folderLabel(entry.name) : entry.name}
                 </span>
               </Link>
             )

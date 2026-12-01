@@ -14,8 +14,8 @@ Each folder is a workspace. `kanban/` holds your boards, with one folder per pro
 one folder per status. `research/` holds research documents. `inbox/` holds items you
 capture for later.
 
-The sidebar lists the folders in your repository. Choosing `kanban` opens the boards
-overview at `/projects`; choosing `inbox` or `research` opens that view. Any other
+The sidebar lists the folders in your repository. Choosing **Projects** opens the boards
+overview at `/projects`; choosing **Inbox** or **Research** opens that view. Any other
 folder opens in the file browser.
 
 ## How a board is laid out
@@ -59,7 +59,7 @@ your authorization, and the history in your repository records every change.
 
 - Drag and drop ticket management with @dnd-kit.
 - Workspace and file management in a connected GitHub repository.
-- Views for boards, inbox, research, workspace folders, status and settings.
+- Views for projects, inbox, research, workspace folders, status and settings.
 - Markdown rendering with react-markdown and remark-gfm.
 - Client state with Zustand.
 
