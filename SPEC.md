@@ -363,7 +363,7 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 
 ## 11. Tests and checks
 
-`npm run test:run` runs 32 test files (206 tests). The suites cover:
+`npm run test:run` runs the suites that cover:
 
 - the path guard (traversal, absolute paths, NUL bytes, symlink escapes, safe segments);
 - configuration loading and startup validation;
