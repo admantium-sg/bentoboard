@@ -290,7 +290,8 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 
 ### 9.1 Layout
 
-- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox, Skills, Projects and Files.
+- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox, Skills, Projects and Files. The
+  tab bar opens the same entries as the sidebar.
 - The sidebar can be collapsed to icons; the main area's padding follows the sidebar width.
 - The sidebar shows the name of the folder the user is looking at, one link per
   top-level folder in the repository, a list of boards found in `projects/`, Settings,

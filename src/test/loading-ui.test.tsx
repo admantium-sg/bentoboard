@@ -243,4 +243,14 @@ describe('navigation cleanup', () => {
     expect(hrefs).not.toContain('/tasks')
     expect(hrefs).toContain('/files')
   })
+
+  it('opens the same entries as the desktop menu', () => {
+    render(createElement(MobileNav))
+
+    const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
+    expect(hrefs).toContain('/workspace/inbox')
+    expect(hrefs).toContain('/workspace/skills')
+    expect(hrefs).toContain('/projects')
+    expect(hrefs).toContain('/files')
+  })
 })
