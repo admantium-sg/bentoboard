@@ -5,6 +5,7 @@ import path from 'node:path'
 
 import { AuthStore } from '../auth/session-store'
 import { PHASES } from '../phases'
+import { isSafeSegment } from '../path-guard'
 import {
   cloneProject,
   commitPaths,
@@ -139,13 +140,28 @@ export async function startConnect(
       await writeFile(path.join(repoPath, folder, '.gitkeep'), '')
       created.push(`${folder}/.gitkeep`)
     }
-    if (!committed) {
-      // An empty repository gets a default Kanban project with one folder per status.
+    let projects: string[] = []
+    if (committed && present.has('kanban')) {
+      const projectEntries = await listTree(repo, 'HEAD:kanban', '').catch(() => [])
+      projects = projectEntries
+        .filter((entry) => entry.type === 'tree')
+        .map((entry) => entry.path)
+        .filter((name) => name !== 'sessions' && isSafeSegment(name))
+    }
+    if (projects.length === 0) projects = [DEFAULT_PROJECT]
+
+    for (const project of projects) {
+      const phaseEntries = await listTree(repo, `HEAD:kanban/${project}`, '').catch(() => [])
+      const phases = new Set(phaseEntries
+        .filter((entry) => entry.type === 'tree')
+        .map((entry) => entry.path))
+
       for (const phase of PHASES) {
-        const dir = path.join(repoPath, 'kanban', DEFAULT_PROJECT, phase)
+        if (phases.has(phase)) continue
+        const dir = path.join(repoPath, 'kanban', project, phase)
         await mkdir(dir, { recursive: true })
         await writeFile(path.join(dir, '.gitkeep'), '')
-        created.push(`kanban/${DEFAULT_PROJECT}/${phase}/.gitkeep`)
+        created.push(`kanban/${project}/${phase}/.gitkeep`)
       }
     }
     if (created.length > 0) {

@@ -125,18 +125,19 @@ The connect job (`src/lib/git/connect.ts`):
    an askpass script, never in the remote URL. If the directory already exists and points at
    the same remote it is reused; if it points elsewhere it is renamed to
    `<repo>.previous-<uuid>`.
-2. **listing** — reads the tree at HEAD to see which of the four folders exist.
-3. **preparing** — creates the missing folders with a `.gitkeep` file each and commits them
-   as `chore: add workspace folders`.
+2. **listing** — reads the tree at HEAD to find the workspace folders and any project
+   folders under `kanban/`.
+3. **preparing** — creates missing workspace folders and missing status folders for every
+   project, with a `.gitkeep` file each, and commits them as `chore: add workspace folders`.
 4. **publishing** — pushes the branch to GitHub.
 5. **done** — stores the connection (repository id, path, branch, repo path, encrypted token).
 
 If the remote has no branches at all, the app initialises an empty git repository in the
 target folder and adds the remote instead.
 
-A repository with no commits also gets a default project `project-default-kanban` with one
-folder per phase, so the board has all eight lanes from the start. A repository that already
-has content keeps its own layout.
+A repository with no project gets a default project `project-default-kanban`. Every project,
+including one in a repository that already has commits, gets all eight phase folders. Existing
+files and folders are kept.
 
 The `/connect` page polls the status every 500 ms while a job runs and offers a retry
 button on failure. It shows an "Authorize GitHub" button when no token is stored yet and a
@@ -362,7 +363,7 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 
 ## 11. Tests and checks
 
-`npm run test:run` runs 32 test files (205 tests). The suites cover:
+`npm run test:run` runs 32 test files (206 tests). The suites cover:
 
 - the path guard (traversal, absolute paths, NUL bytes, symlink escapes, safe segments);
 - configuration loading and startup validation;

@@ -6,8 +6,8 @@ BentoBoard is a kanban board with drag and drop, workspace-based project managem
 
 In GitHub mode, BentoBoard works on a GitHub repository that you own. You sign in with
 GitHub, grant the `repo` scope, and choose one of your repositories. BentoBoard clones that
-repository over HTTPS and creates four folders at its root if they are missing: `kanban/`,
-`research/`, `inbox/` and `skills/`. The app uses the GitHub HTTPS API and the git CLI; it
+repository over HTTPS and creates the workspace folders at its root if they are missing:
+`kanban/`, `research/`, `inbox/` and `skills/`. The app uses the GitHub HTTPS API and the git CLI; it
 does not call the `gh` command.
 
 Each folder is a workspace. `kanban/` holds your boards, with one folder per project and
@@ -37,9 +37,9 @@ kanban/project-default-kanban/
 The board draws one lane per status folder, and dragging a card to another lane moves the
 file to that folder and records the move in the ticket's Phase History table.
 
-When you connect a repository that has no content yet, BentoBoard creates a default project
-called `project-default-kanban` with all eight status folders, plus the four workspace
-folders.
+When you connect a repository, BentoBoard creates any missing workspace folders. It also
+creates the eight status folders in every project it finds. A repository with no project
+gets a default project called `project-default-kanban`.
 
 A ticket is one markdown file inside a status folder. Its name gives the ticket id, the
 acronym and the number, so `DASH-019-dark-mode.md` is ticket `DASH-019` of acronym `DASH`.

@@ -10,6 +10,7 @@ vi.mock('server-only', () => ({}))
 import { listGitHubRepositories } from '../lib/github/repos'
 import { cloneProject } from '../lib/git/repo'
 import { getConnectStatus, startConnect } from '../lib/git/connect'
+import { PHASES } from '../lib/phases'
 
 // Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
@@ -19,6 +20,7 @@ const TOKEN = 'glpat-task6-secret-token-654321'
 const LOGIN = 'alice'
 const FOLDERS = ['inbox', 'kanban', 'research', 'skills']
 const KEEPS = FOLDERS.map((folder) => `${folder}/.gitkeep`)
+const DEFAULT_LANES = PHASES.map((phase) => `kanban/project-default-kanban/${phase}/.gitkeep`)
 
 let root: string
 let stateDir: string
@@ -38,7 +40,7 @@ async function gitCommit(dir: string, message: string): Promise<void> {
   await git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', message], dir)
 }
 
-async function createRemote(name: string, seed: 'none' | 'note' | 'folder' | 'full'): Promise<{
+async function createRemote(name: string, seed: 'none' | 'note' | 'folder' | 'full' | 'project'): Promise<{
   input: Parameters<typeof startConnect>[0]
   remoteDir: string
 }> {
@@ -61,6 +63,11 @@ async function createRemote(name: string, seed: 'none' | 'note' | 'folder' | 'fu
         await mkdir(path.join(seedDir, folder))
         await writeFile(path.join(seedDir, folder, 'kept.md'), `keep ${folder}\n`)
       }
+    }
+    if (seed === 'project') {
+      const backlog = path.join(seedDir, 'kanban', 'demo', 'backlog')
+      await mkdir(backlog, { recursive: true })
+      await writeFile(path.join(backlog, 'DEMO-001-one.md'), '# DEMO-001 One\n')
     }
     await gitCommit(seedDir, 'chore: seed')
     await git(['remote', 'add', 'origin', `file://${remoteDir}`], seedDir)
@@ -116,11 +123,11 @@ describe('startConnect', () => {
     const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
 
     expect(status).toEqual({ stage: 'done', project: 'site' })
-    expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual([
-      'inbox/.gitkeep', 'kanban/.gitkeep', 'note.md', 'research/.gitkeep', 'skills/.gitkeep',
-    ])
+    expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual(
+      lines([...KEEPS, 'note.md', ...DEFAULT_LANES].join('\n'))
+    )
     expect((await git(['show', '-s', '--format=%s', 'HEAD'], repoDir)).trim()).toBe('chore: add workspace folders')
-    expect(lines(await git(['show', '--name-only', '--format=', 'HEAD'], repoDir))).toEqual(KEEPS)
+    expect(lines(await git(['show', '--name-only', '--format=', 'HEAD'], repoDir))).toEqual(lines([...KEEPS, ...DEFAULT_LANES].join('\n')))
     expect((await git(['rev-list', '--count', 'HEAD'], repoDir)).trim()).toBe('2')
   })
 
@@ -130,13 +137,13 @@ describe('startConnect', () => {
     await startConnect(input)
     const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
 
-    expect(lines(await git(['show', '--name-only', '--format=', 'HEAD'], repoDir))).toEqual([
-      'inbox/.gitkeep', 'research/.gitkeep', 'skills/.gitkeep',
-    ])
+    expect(lines(await git(['show', '--name-only', '--format=', 'HEAD'], repoDir))).toEqual(
+      lines(['inbox/.gitkeep', 'research/.gitkeep', 'skills/.gitkeep', ...DEFAULT_LANES].join('\n'))
+    )
     expect((await git(['show', 'HEAD:kanban/existing.md'], repoDir)).trim()).toBe('keep me')
-    expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual([
-      'inbox/.gitkeep', 'kanban/existing.md', 'note.md', 'research/.gitkeep', 'skills/.gitkeep',
-    ])
+    expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual(
+      lines(['inbox/.gitkeep', 'kanban/existing.md', 'note.md', 'research/.gitkeep', 'skills/.gitkeep', ...DEFAULT_LANES].join('\n'))
+    )
   })
 
   it('checks the repository out so its files reach the working tree', async () => {
@@ -182,6 +189,23 @@ describe('startConnect', () => {
       'kanban/project-default-kanban/to-do/.gitkeep',
     ])
     expect(await readFile(path.join(repoDir, 'kanban', 'project-default-kanban', 'backlog', '.gitkeep'), 'utf8')).toBe('')
+  })
+
+  it('adds every missing status folder to an existing project', async () => {
+    const { input } = await createRemote('project-phases', 'project')
+
+    await startConnect(input)
+    const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
+    const tree = lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))
+    const phases = tree
+      .filter((entry) => entry.startsWith('kanban/demo/'))
+      .map((entry) => entry.split('/')[2])
+
+    expect(phases).toEqual([
+      'backlog', 'blocked', 'cancelled', 'done',
+      'in-progress', 'in-review', 'pull-request', 'to-do',
+    ])
+    expect(tree.filter((entry) => entry.startsWith('kanban/project-default-kanban/'))).toEqual([])
   })
 
   it('reports cloning before the job finishes and done after publishing', async () => {
@@ -251,9 +275,9 @@ describe('startConnect', () => {
     expect(status.stage).toBe('done')
     expect((await git(['show', 'HEAD:local.md'], repoDir)).trim()).toBe('local work')
     expect((await git(['show', 'main:local.md'], remoteDir)).trim()).toBe('local work')
-    expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual([
-      'inbox/.gitkeep', 'kanban/.gitkeep', 'local.md', 'note.md', 'research/.gitkeep', 'skills/.gitkeep',
-    ])
+    expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual(
+      lines([...KEEPS, 'local.md', 'note.md', ...DEFAULT_LANES].join('\n'))
+    )
   })
 
   it('moves a clone with a different origin aside before retrying', async () => {
