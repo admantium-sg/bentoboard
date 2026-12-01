@@ -43,11 +43,19 @@ interface LsEntry {
   type: 'file' | 'directory'
 }
 
+interface TreeNode {
+  name: string
+  path: string
+  type: 'file' | 'directory'
+  children?: TreeNode[]
+}
+
 let root: string
 let repoDir: string
 let savedStateDir: string | undefined
 let docsRoute: typeof import('../app/api/docs/list/route')
 let lsRoute: typeof import('../app/api/fs/ls/route')
+let treeRoute: typeof import('../app/api/fs/tree/route')
 let projectsRoute: typeof import('../app/api/kanban/projects/route')
 
 async function git(args: string[], cwd: string): Promise<string> {
@@ -105,6 +113,7 @@ beforeAll(async () => {
   docsRoute = await import('../app/api/docs/list/route')
   projectsRoute = await import('../app/api/kanban/projects/route')
   lsRoute = await import('../app/api/fs/ls/route')
+  treeRoute = await import('../app/api/fs/tree/route')
 })
 
 afterAll(async () => {
@@ -187,6 +196,40 @@ describe('object-store listings', () => {
     expect(repoModule.readBlob).not.toHaveBeenCalled()
     expect(await readdir(repoDir)).toEqual(['.git'])
   })
+
+  it('returns the whole repository tree, rooted at the repository root', async () => {
+    vi.mocked(repoModule.readBlob).mockClear()
+
+    const response = await treeRoute.GET(apiRequest('/api/fs/tree?path='))
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as { path: string; tree: TreeNode[] }
+    expect(data.path).toBe('')
+
+    const names = data.tree.map((node) => node.name)
+    expect(names).toEqual(['inbox', 'projects', 'research'])
+
+    const projects = data.tree.find((node) => node.name === 'projects')
+    expect(projects?.children?.map((node) => node.name)).toEqual(['demo'])
+
+    const demo = projects?.children?.[0]
+    expect(demo?.children?.map((node) => node.name)).toEqual(['backlog'])
+
+    const backlog = demo?.children?.[0]
+    expect(backlog?.children?.map((node) => node.name)).toEqual(['DEMO-001-one.md'])
+
+    expect(repoModule.readBlob).not.toHaveBeenCalled()
+    expect(await readdir(repoDir)).toEqual(['.git'])
+  })
+
+  it('returns the tree of one folder of the repository', async () => {
+    const response = await treeRoute.GET(apiRequest('/api/fs/tree?path=projects'))
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as { path: string; tree: Array<{ name: string }> }
+    expect(data.path).toBe('projects')
+    expect(data.tree.map((node) => node.name)).toEqual(['demo'])
+  })
 })
 
 describe('sidebar links', () => {
@@ -214,7 +257,7 @@ describe('sidebar links', () => {
     ]))
     expect(hrefs).not.toContain('/ideas')
     expect(hrefs).not.toContain('/tasks')
-    expect(hrefs).not.toContain('/files')
+    expect(hrefs).toContain('/files')
     vi.unstubAllGlobals()
   }, 20000)
 })

@@ -16,7 +16,8 @@ capture for later. `skills/` holds reusable knowledge for the project.
 
 The sidebar lists the folders in your repository. Choosing **Projects** opens the boards
 overview at `/projects`; choosing **Inbox**, **Research** or **Skills** opens that view. Any other
-folder opens in the file browser.
+folder opens in the file browser. **Files** opens the file explorer: the whole tree of the
+repository, starting at its root, with every folder in it.
 
 ## How a board is laid out
 

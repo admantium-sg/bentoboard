@@ -95,6 +95,7 @@ export function Sidebar() {
     if (pathname === '/inbox' || pathname.startsWith('/inbox/')) return 'inbox'
     if (pathname === '/research' || pathname.startsWith('/research/')) return 'research'
     if (pathname.startsWith('/projects')) return BOARD_ROOT
+    if (pathname.startsWith('/files')) return 'repository'
     return null
   })()
 
@@ -177,6 +178,19 @@ export function Sidebar() {
         {/* Workspace folders - shown when not collapsed */}
         {!sidebarCollapsed && (
           <>
+            <Link
+              href="/files"
+              className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
+              style={{
+                background: pathname.startsWith('/files') ? 'var(--nav-item-active)' : 'transparent',
+                color: pathname.startsWith('/files') ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
+              }}
+              onMouseEnter={(e) => { if (!pathname.startsWith('/files')) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
+              onMouseLeave={(e) => { if (!pathname.startsWith('/files')) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+            >
+              <FolderOpen size={18} strokeWidth={1.6} />
+              <span className="flex-1 text-[14px]">Files</span>
+            </Link>
             {folders.filter((folder) => folder !== 'skills').map((folder) => {
               const href = folderHref(folder)
               const isActive = pathname === href || pathname.startsWith(`${href}/`)

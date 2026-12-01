@@ -3,7 +3,6 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
-import { BOARD_ROOT } from '@/lib/board'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
 /**
@@ -14,7 +13,7 @@ export async function GET(request: NextRequest) {
   try {
     const workspaceRoot = await workspaceForRequest(request)
     const { searchParams } = new URL(request.url)
-    const exclude = searchParams.get('exclude')?.split(',') || [BOARD_ROOT]
+    const exclude = searchParams.get('exclude')?.split(',') || []
 
     if (!fs.existsSync(workspaceRoot)) {
       return NextResponse.json({

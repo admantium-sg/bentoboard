@@ -166,6 +166,7 @@ A rejected path gives 400, or 403 for a symlink escape.
 | Method | Route | Behaviour |
 |---|---|---|
 | GET | `/api/fs/ls?path=` | Lists one directory. Hidden entries (dot-files, `.git`, `node_modules`) and symlinks are skipped. Directories come before files, each group sorted by name. A `.json` file returns its own metadata. |
+| GET | `/api/fs/tree?path=` | Returns the tree below a path: every folder and file, nested. The tree starts at the repository root and holds every folder of the repository; no folder is treated specially. Hidden entries are skipped. |
 | GET | `/api/fs/read?path=` | Returns a file's content, its SHA-256 hash, size and modification time. Files over 5 MB are refused. |
 | POST | `/api/fs/write` | Writes `{path, content, expectedHash}`. Writes to a temp file and renames it over the target. If the current file's hash differs from `expectedHash`, the write is refused with 409 and the current hash is returned. |
 | POST | `/api/fs/create` | Creates `{path, content?}`. Refuses to overwrite: an existing file gives 409. Content over 5 MB is refused. |
@@ -311,7 +312,8 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 | `/projects/[project]` | The kanban board for one project. |
 | `/projects/[project]/ticket/[id]` | Ticket detail and editor. |
 | `/workspace` | The workspace root: folders and files as cards. A folder entry opens its own view when it has one. |
-| `/workspace/[...path]` | One folder: breadcrumb, folders and files, multi-select with checkboxes, delete, new folder, new file. `/workspace/projects` redirects to `/projects`; paths below it stay in the file browser. |
+| `/workspace/[...path]` | One folder: breadcrumb, folders and files, multi-select with checkboxes, delete, new folder, new file. Every folder is treated the same. |
+| `/files` | File explorer: the whole tree of the connected repository, starting at its root, with a name filter. Folders open on a click, files open in the document editor. |
 | `/status` | Agent status cards. |
 | `/settings` | List of projects and a five-way theme picker. |
 | `/connect` | GitHub repository picker and connect progress. |

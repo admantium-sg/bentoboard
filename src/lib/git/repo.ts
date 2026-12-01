@@ -119,9 +119,10 @@ async function listTreeEntries(
   repo: GitRepo,
   treeish: string,
   treePath: string,
-  recursive: boolean
+  recursive: boolean,
+  includeTrees = false
 ): Promise<TreeEntry[]> {
-  const args = ['ls-tree', ...(recursive ? ['-r'] : []), '-l', treeish]
+  const args = ['ls-tree', ...(recursive ? ['-r'] : []), ...(includeTrees ? ['-t'] : []), '-l', treeish]
   if (treePath !== '') args.push('--', treePath)
 
   const output = await runGit(repo, args)
@@ -138,6 +139,18 @@ export function listTreeRecursive(
   treePath: string
 ): Promise<TreeEntry[]> {
   return listTreeEntries(repo, treeish, treePath, true)
+}
+
+/**
+ * List every file and folder below a path, folders included.
+ * A folder that holds nothing but a `.gitkeep` still shows up.
+ */
+export function listTreeRecursiveWithDirs(
+  repo: GitRepo,
+  treeish: string,
+  treePath: string
+): Promise<TreeEntry[]> {
+  return listTreeEntries(repo, treeish, treePath, true, true)
 }
 
 export async function readBlob(repo: GitRepo, oid: string): Promise<string> {
