@@ -3,9 +3,8 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
-import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
-import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
+import { commitPaths, headHasPath, runGit, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject } from '@/lib/security'
 import { gitPathFor, realInside, resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
@@ -26,9 +25,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'github'
-      ? { dir: workspaceRoot, env: process.env }
-      : null
+    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
 
     const lexicalPath = resolveInside(workspaceRoot, filePath)
     if (lexicalPath === path.resolve(workspaceRoot)) {
@@ -53,8 +50,8 @@ export async function DELETE(request: NextRequest) {
     return await runSerialized(workspaceRoot, async () => {
       let mutating = false
       try {
-        if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
-        if (!fs.existsSync(fullPath)) {
+        await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
+        if (!fs.existsSync(fullPath) && !(await headHasPath(repo, gitPath))) {
           return NextResponse.json({ error: 'Path not found', path: filePath }, { status: 404 })
         }
 
@@ -66,11 +63,9 @@ export async function DELETE(request: NextRequest) {
           fs.unlinkSync(fullPath)
         }
 
-        if (repo !== null) {
-          const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
-          const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
-          if (changed.length > 0) await commitPaths(repo, changed, `fs: delete ${filePath}`)
-        }
+        const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
+        const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
+        if (changed.length > 0) await commitPaths(repo, changed, `fs: delete ${filePath}`)
 
         return NextResponse.json({
           success: true,
@@ -78,7 +73,7 @@ export async function DELETE(request: NextRequest) {
           type: stats.isDirectory() ? 'directory' : 'file',
         })
       } catch (error) {
-        if (mutating && repo !== null) {
+        if (mutating) {
           await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')
           await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
         }

@@ -75,7 +75,6 @@ afterAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks()
   const config: GitHubConfig = {
-    kind: 'github',
     appOrigin: 'https://bentoboard.example',
     githubClientId: 'github-client',
     githubClientSecret: 'github-secret',

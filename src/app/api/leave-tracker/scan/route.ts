@@ -11,7 +11,7 @@ import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 export async function POST(request: NextRequest) {
   try {
     const workspaceRoot = await workspaceForRequest(request)
-    const entries = scanWorkspace(workspaceRoot)
+    const entries = await scanWorkspace(workspaceRoot)
     return NextResponse.json({ entries })
   } catch (error) {
     if (error instanceof HttpError) {

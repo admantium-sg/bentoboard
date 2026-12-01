@@ -1,19 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
-import fs from 'fs'
-import path from 'path'
 
+import { listTree, readBlob, type GitRepo } from '@/lib/git/repo'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+
+interface AgentStatus {
+  agent: string
+  state: string
+  currentTask: string
+  progress: string
+  blockers: string[]
+  inputFiles: string[]
+  outputFiles: string[]
+  updatedAt: string
+}
 
 /**
  * Get agent status
  * GET /api/status
+ *
+ * The status files come from the repository, not from the working copy on disk.
  */
 export async function GET(request: NextRequest) {
   try {
     const workspaceRoot = await workspaceForRequest(request)
-    const getStatusDir = () => `${workspaceRoot}/status`
-    if (!fs.existsSync(getStatusDir())) {
+    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
+
+    const entries = await listTree(repo, 'HEAD:status', '').catch(() => [])
+    const jsonFiles = entries.filter(
+      (entry) => entry.type === 'blob' && entry.mode !== '120000' && entry.path.endsWith('.json')
+    )
+
+    if (jsonFiles.length === 0) {
       return NextResponse.json({
         statuses: [],
         workspace: workspaceRoot,
@@ -21,29 +39,16 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    const entries = fs.readdirSync(getStatusDir())
-    const jsonFiles = entries.filter((f) => f.endsWith('.json'))
+    const statuses: AgentStatus[] = []
 
-    const statuses: {
-      agent: string
-      state: string
-      currentTask: string
-      progress: string
-      blockers: string[]
-      inputFiles: string[]
-      outputFiles: string[]
-      updatedAt: string
-    }[] = []
-
-    for (const file of jsonFiles) {
+    for (const entry of jsonFiles) {
       try {
-        const filePath = path.join(getStatusDir(), file)
-        const content = fs.readFileSync(filePath, 'utf-8')
+        const content = await readBlob(repo, entry.oid)
         const data = JSON.parse(content)
 
         // Normalize field names (some use camelCase, some use snake_case)
         statuses.push({
-          agent: data.agent || data.agent_name || file.replace('.json', ''),
+          agent: data.agent || data.agent_name || entry.path.replace('.json', ''),
           state: data.state || data.status || 'unknown',
           currentTask: data.current_task || data.currentTask || data.task || '',
           progress: data.progress || '',
@@ -53,7 +58,7 @@ export async function GET(request: NextRequest) {
           updatedAt: data.updated_at || data.updatedAt || new Date().toISOString(),
         })
       } catch (error) {
-        console.error('Failed to parse status file:', file, error)
+        console.error('Failed to parse status file:', entry.path, error)
       }
     }
 

@@ -35,7 +35,6 @@ describe('loadConfig', () => {
 
   it('uses documented defaults for a valid config', () => {
     expect(loadConfig(githubEnv())).toEqual({
-      kind: 'github',
       appOrigin: 'https://bentoboard.example',
       githubClientId: 'github-client',
       githubClientSecret: 'github-secret',
@@ -52,7 +51,6 @@ describe('loadConfig', () => {
     })
 
     expect(config).toMatchObject({
-      kind: 'github',
       stateDir: '/srv/bentoboard',
       pushIntervalMs: 60000,
     })

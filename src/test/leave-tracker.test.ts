@@ -1,22 +1,38 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 
 vi.mock('server-only', () => ({}))
 
 import { markDone, readEntries, scanWorkspace, upsertEntry, type LeaveEntry } from '../lib/leave-tracker'
 
+const execFileAsync = promisify(execFile)
+
+async function git(args: string[], cwd: string): Promise<void> {
+  await execFileAsync('git', args, { cwd })
+}
+
 describe('leave-tracker', () => {
   let workspace: string
 
-  beforeEach(() => {
+  beforeEach(async () => {
     workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'bentoboard-leave-'))
+    await git(['init', '-q', '.'], workspace)
+    await git(['config', 'user.email', 'test@example.com'], workspace)
+    await git(['config', 'user.name', 'Test'], workspace)
   })
 
   afterEach(() => {
     fs.rmSync(workspace, { recursive: true, force: true })
   })
+
+  async function commitAll(): Promise<void> {
+    await git(['add', '-A'], workspace)
+    await git(['commit', '-q', '-m', 'change'], workspace)
+  }
 
   it('keeps the latest change per path and preserves the original created_at', () => {
     upsertEntry(workspace, {
@@ -67,73 +83,82 @@ describe('leave-tracker', () => {
     }])
   })
 
-  it('reports a file that changed after it was marked done', () => {
-    const filePath = path.join(workspace, 'note.md')
-    fs.writeFileSync(filePath, '# Note')
-    markDone(workspace, 'note.md')
+  it('reports a file that changed after it was marked done', async () => {
+    fs.writeFileSync(path.join(workspace, 'note.md'), '# Note')
+    await commitAll()
+    await markDone(workspace, 'note.md')
 
-    expect(scanWorkspace(workspace).find((item) => item.path === 'note.md')?.status).toBe('done')
+    expect((await scanWorkspace(workspace)).find((item) => item.path === 'note.md')?.status).toBe('done')
 
-    fs.writeFileSync(filePath, '# Note changed')
-    fs.utimesSync(filePath, new Date(Date.now() + 5000), new Date(Date.now() + 5000))
+    fs.writeFileSync(path.join(workspace, 'note.md'), '# Note changed')
+    await commitAll()
 
-    expect(scanWorkspace(workspace).find((item) => item.path === 'note.md')?.status).toBe('modified')
+    expect((await scanWorkspace(workspace)).find((item) => item.path === 'note.md')?.status).toBe('modified')
   })
 
-  it('detects a same-size binary change that decodes to the same text', () => {
-    const filePath = path.join(workspace, 'note.md')
-    fs.writeFileSync(filePath, Buffer.from([0xff]))
-    markDone(workspace, 'note.md')
+  it('detects a same-size binary change that decodes to the same text', async () => {
+    fs.writeFileSync(path.join(workspace, 'note.md'), Buffer.from([0xff]))
+    await commitAll()
+    await markDone(workspace, 'note.md')
 
-    fs.writeFileSync(filePath, Buffer.from([0xfe]))
-    const changedTime = new Date('2026-02-01T00:00:00.000Z')
-    fs.utimesSync(filePath, changedTime, changedTime)
+    fs.writeFileSync(path.join(workspace, 'note.md'), Buffer.from([0xfe]))
+    await commitAll()
 
-    expect(scanWorkspace(workspace).find((item) => item.path === 'note.md')?.status).toBe('modified')
+    expect((await scanWorkspace(workspace)).find((item) => item.path === 'note.md')?.status).toBe('modified')
   })
 
-  it('detects a same-size change when the modification time is restored', () => {
-    const filePath = path.join(workspace, 'note.md')
-    const fixedTime = new Date('2026-01-01T00:00:00.000Z')
-    fs.writeFileSync(filePath, 'a')
-    fs.utimesSync(filePath, fixedTime, fixedTime)
-    markDone(workspace, 'note.md')
+  it('detects a same-size change', async () => {
+    fs.writeFileSync(path.join(workspace, 'note.md'), 'a')
+    await commitAll()
+    await markDone(workspace, 'note.md')
 
-    fs.writeFileSync(filePath, 'b')
-    fs.utimesSync(filePath, fixedTime, fixedTime)
+    fs.writeFileSync(path.join(workspace, 'note.md'), 'b')
+    await commitAll()
 
-    expect(scanWorkspace(workspace).find((item) => item.path === 'note.md')?.status).toBe('modified')
+    expect((await scanWorkspace(workspace)).find((item) => item.path === 'note.md')?.status).toBe('modified')
   })
 
-  it('keeps the stored hash when the file did not change', () => {
-    const filePath = path.join(workspace, 'note.md')
-    fs.writeFileSync(filePath, '# Note')
-    markDone(workspace, 'note.md')
+  it('keeps the stored hash when the file did not change', async () => {
+    fs.writeFileSync(path.join(workspace, 'note.md'), '# Note')
+    await commitAll()
+    await markDone(workspace, 'note.md')
     const stored = readEntries(workspace).find((entry) => entry.path === 'note.md')
 
-    scanWorkspace(workspace)
+    await scanWorkspace(workspace)
 
     expect(readEntries(workspace).find((entry) => entry.path === 'note.md')?.md5).toBe(stored?.md5)
     expect(readEntries(workspace).find((entry) => entry.path === 'note.md')?.status).toBe('done')
   })
 
-  it('prunes deleted paths from the database while keeping created_at', () => {
+  it('ignores files that are not committed', async () => {
+    fs.writeFileSync(path.join(workspace, 'note.md'), '# Note')
+    await commitAll()
+    fs.writeFileSync(path.join(workspace, 'loose.md'), '# Loose')
+
+    const paths = (await scanWorkspace(workspace)).map((item) => item.path)
+    expect(paths).toContain('note.md')
+    expect(paths).not.toContain('loose.md')
+  })
+
+  it('prunes deleted paths from the database while keeping created_at', async () => {
     fs.writeFileSync(path.join(workspace, 'deleted.md'), '# Gone')
     fs.writeFileSync(path.join(workspace, 'kept.md'), '# Kept')
-    markDone(workspace, 'deleted.md')
-    const kept = markDone(workspace, 'kept.md')
+    await commitAll()
+    await markDone(workspace, 'deleted.md')
+    const kept = await markDone(workspace, 'kept.md')
 
     fs.unlinkSync(path.join(workspace, 'deleted.md'))
-    scanWorkspace(workspace)
+    await commitAll()
+    await scanWorkspace(workspace)
 
     const stored = readEntries(workspace)
     expect(stored.map((entry) => entry.path)).toEqual(['kept.md'])
     expect(stored.find((entry) => entry.path === 'kept.md')?.created_at).toBe(kept.created_at)
   })
 
-  it('drops a deleted path from scan output', () => {
-    const filePath = path.join(workspace, 'note.md')
-    fs.writeFileSync(filePath, '# Note')
+  it('drops a deleted path from scan output', async () => {
+    fs.writeFileSync(path.join(workspace, 'note.md'), '# Note')
+    await commitAll()
     const entry: LeaveEntry = {
       path: 'note.md',
       status: 'open',
@@ -142,10 +167,11 @@ describe('leave-tracker', () => {
     }
     upsertEntry(workspace, entry)
 
-    expect(scanWorkspace(workspace).some((item) => item.path === 'note.md')).toBe(true)
+    expect((await scanWorkspace(workspace)).some((item) => item.path === 'note.md')).toBe(true)
 
-    fs.unlinkSync(filePath)
+    fs.unlinkSync(path.join(workspace, 'note.md'))
+    await commitAll()
 
-    expect(scanWorkspace(workspace).some((item) => item.path === 'note.md')).toBe(false)
+    expect((await scanWorkspace(workspace)).some((item) => item.path === 'note.md')).toBe(false)
   })
 })

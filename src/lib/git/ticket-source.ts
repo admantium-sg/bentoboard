@@ -1,7 +1,7 @@
 import 'server-only'
 import path from 'node:path'
 
-import { isTicketFilename } from '../parsers/ticketParser'
+import { isTicketFilename, ticketIdFromFilename } from '../parsers/ticketParser'
 import { listTree, listTreeRecursive, readBlob, runGit, type GitRepo } from './repo'
 
 export interface TicketFile {
@@ -44,6 +44,39 @@ export async function ticketFiles(workspaceRoot: string, relativeDir: string): P
     })
   }
   return files
+}
+
+export interface TicketHit {
+  /** Absolute path of the ticket in the working copy. */
+  filePath: string
+  /** Path of the ticket inside the repository. */
+  gitPath: string
+  /** Phase folder the ticket sits in. */
+  phase: string
+  filename: string
+  content: string
+}
+
+/**
+ * Find a ticket by its id in HEAD.
+ * The working copy path is derived from the repository path.
+ */
+export async function findTicketFile(
+  workspaceRoot: string,
+  relativeDir: string,
+  ticketId: string
+): Promise<TicketHit | null> {
+  const files = await ticketFiles(workspaceRoot, relativeDir)
+  const match = files.find((file) => ticketIdFromFilename(file.filename) === ticketId)
+  if (match === undefined) return null
+
+  return {
+    filePath: path.join(workspaceRoot, relativeDir, match.relativePath),
+    gitPath: `${relativeDir}/${match.relativePath}`,
+    phase: match.relativePath.split('/')[0] ?? '',
+    filename: match.filename,
+    content: match.content,
+  }
 }
 
 /** Check whether a directory exists in HEAD, without materializing it. */

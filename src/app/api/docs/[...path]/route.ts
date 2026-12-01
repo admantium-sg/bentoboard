@@ -4,9 +4,8 @@ import fs from 'fs'
 import path from 'path'
 
 import { MAX_FILE_SIZE } from '@/lib/file-size'
-import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
-import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
+import { commitPaths, headFile, lastCommitTime, readBlob, runGit, workingCopyDiffers, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
@@ -21,6 +20,8 @@ function docPathFrom(params: unknown): string | null {
 /**
  * Get a doc and its content hash.
  * GET /api/docs/[...path]
+ *
+ * The content comes from the repository, not from the working copy on disk.
  */
 export async function GET(
   request: NextRequest,
@@ -31,29 +32,19 @@ export async function GET(
     if (!docPath) return NextResponse.json({ error: 'Invalid doc path' }, { status: 400 })
 
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'github'
-      ? { dir: workspaceRoot, env: process.env }
-      : null
+    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
     const fullPath = realInside(workspaceRoot, docPath)
     const gitPath = gitPathFor(workspaceRoot, fullPath)
-    const onDisk = fs.existsSync(fullPath)
-    const stats = onDisk ? fs.statSync(fullPath) : null
-    if (stats !== null && (!stats.isFile() || stats.size > MAX_FILE_SIZE)) {
-      return NextResponse.json({ error: 'File too large', path: docPath, maxSize: MAX_FILE_SIZE }, { status: 400 })
-    }
-    let content: string
-    if (onDisk) {
-      content = fs.readFileSync(fullPath, 'utf-8')
-    } else if (repo !== null) {
-      try {
-        content = await runGit(repo, ['show', `HEAD:${gitPath}`])
-      } catch {
-        return NextResponse.json({ error: 'File not found' }, { status: 404 })
-      }
-    } else {
+
+    const file = await headFile(repo, gitPath)
+    if (file === null) {
       return NextResponse.json({ error: 'File not found' }, { status: 404 })
     }
+    if (file.size > MAX_FILE_SIZE) {
+      return NextResponse.json({ error: 'File too large', path: docPath, maxSize: MAX_FILE_SIZE }, { status: 400 })
+    }
 
+    const content = await readBlob(repo, file.oid)
     if (Buffer.byteLength(content, 'utf8') > MAX_FILE_SIZE) {
       return NextResponse.json({ error: 'File too large', path: docPath, maxSize: MAX_FILE_SIZE }, { status: 400 })
     }
@@ -66,7 +57,7 @@ export async function GET(
       title,
       content,
       hash: sha256(content),
-      modifiedAt: stats ? stats.mtime.toISOString() : new Date().toISOString(),
+      modifiedAt: await lastCommitTime(repo),
     })
   } catch (error) {
     const unsafeStatus = unsafePathStatus(error)
@@ -102,9 +93,7 @@ export async function POST(
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'github'
-      ? { dir: workspaceRoot, env: process.env }
-      : null
+    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
     const fullPath = realInside(workspaceRoot, docPath)
     const gitPath = gitPathFor(workspaceRoot, fullPath)
 
@@ -113,8 +102,9 @@ export async function POST(
       let existed = false
       let mutating = false
       try {
-        existed = fs.existsSync(fullPath)
-        const currentContent = existed ? fs.readFileSync(fullPath, 'utf-8') : ''
+        const current = await headFile(repo, gitPath)
+        existed = current !== null
+        const currentContent = current === null ? '' : await readBlob(repo, current.oid)
         const currentHash = sha256(currentContent)
         const expected = body.expectedHash
 
@@ -130,6 +120,15 @@ export async function POST(
           return NextResponse.json({ error: 'content and expectedHash are required' }, { status: 400 })
         }
 
+        // A change in the working copy that is not committed yet must not be lost.
+        if (current !== null && workingCopyDiffers(fullPath, currentContent)) {
+          return NextResponse.json({
+            error: 'Conflict detected',
+            message: 'The file has uncommitted changes',
+            currentHash,
+          }, { status: 409 })
+        }
+
         const parentDir = path.dirname(fullPath)
         if (!fs.existsSync(parentDir)) fs.mkdirSync(parentDir, { recursive: true })
         tempPath = uuidTempPath(parentDir, path.basename(fullPath))
@@ -138,11 +137,9 @@ export async function POST(
         fs.renameSync(tempPath, fullPath)
         tempPath = undefined
 
-        if (repo !== null) {
-          const status = await runGit(repo, ['status', '--porcelain', '-z', '--no-renames', '--', gitPath])
-          const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
-          if (changed.length > 0) await commitPaths(repo, changed, `docs: write ${docPath}`)
-        }
+        const status = await runGit(repo, ['status', '--porcelain', '-z', '--no-renames', '--', gitPath])
+        const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
+        if (changed.length > 0) await commitPaths(repo, changed, `docs: write ${docPath}`)
 
         return NextResponse.json({
           success: true,
@@ -152,7 +149,7 @@ export async function POST(
         })
       } catch (error) {
         if (tempPath !== undefined) fs.rmSync(tempPath, { force: true })
-        if (mutating && repo !== null) {
+        if (mutating) {
           await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')
           if (existed) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
           else fs.rmSync(fullPath, { force: true })

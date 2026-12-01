@@ -1,7 +1,6 @@
 import path from 'node:path'
 
 export interface GitHubConfig {
-  kind: 'github'
   appOrigin: string
   githubClientId: string
   githubClientSecret: string
@@ -35,7 +34,6 @@ function pushIntervalMs(env: NodeJS.ProcessEnv): number {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
-    kind: 'github',
     appOrigin: required(env, 'BENTOBOARD_APP_ORIGIN'),
     githubClientId: required(env, 'BENTOBOARD_GITHUB_CLIENT_ID'),
     githubClientSecret: required(env, 'BENTOBOARD_GITHUB_CLIENT_SECRET'),

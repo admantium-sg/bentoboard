@@ -1,12 +1,16 @@
 /**
  * Leave File Tracker - JSON Lines DB
  * Server-only module - do not import from client components
+ *
+ * The files come from the repository, the database is local app bookkeeping.
  */
 
 import 'server-only'
 import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
+
+import { headFile, lastCommitTime, listTreeRecursive, readBlobBytes, type GitRepo } from './git/repo'
 
 const DB_FILE = '.leave-db.jsonl'
 const TRACKED_EXTENSIONS = ['.md', '.txt', '.pdf', '.json', '.yaml', '.yml']
@@ -29,18 +33,12 @@ function getDbPath(workspaceRoot: string): string {
   return path.join(workspaceRoot, DB_FILE)
 }
 
+function gitRepo(workspaceRoot: string): GitRepo {
+  return { dir: workspaceRoot, env: process.env }
+}
+
 function computeMd5(content: Buffer): string {
   return crypto.createHash('md5').update(content).digest('hex')
-}
-
-function computeFileMd5(fullPath: string): string {
-  const content = fs.readFileSync(fullPath)
-  return computeMd5(content)
-}
-
-function fileStat(fullPath: string): { size: number; mtime: number } {
-  const stats = fs.statSync(fullPath)
-  return { size: stats.size, mtime: stats.mtimeMs }
 }
 
 /** Read all entries from the JSON Lines DB */
@@ -101,20 +99,42 @@ function writeEntries(workspaceRoot: string, byPath: Map<string, LeaveEntry>): v
   }
 }
 
+interface FileState {
+  md5: string
+  size: number
+  mtime: number
+}
+
+/** The content hash and size of a file in HEAD. */
+async function fileState(workspaceRoot: string, filePath: string): Promise<FileState | null> {
+  const repo = gitRepo(workspaceRoot)
+  const file = await headFile(repo, filePath)
+  if (file === null) return null
+
+  const content = await readBlobBytes(repo, file.oid)
+  const mtime = Date.parse(await lastCommitTime(repo))
+  return {
+    md5: computeMd5(content),
+    size: file.size,
+    mtime: Number.isFinite(mtime) ? mtime : 0,
+  }
+}
+
 /** Mark a file as done */
-export function markDone(workspaceRoot: string, filePath: string): LeaveEntry {
-  const fullPath = path.join(workspaceRoot, filePath)
-  const md5 = computeFileMd5(fullPath)
+export async function markDone(workspaceRoot: string, filePath: string): Promise<LeaveEntry> {
+  const state = await fileState(workspaceRoot, filePath)
+  if (state === null) throw new Error(`File not found in the repository: ${filePath}`)
   const now = new Date().toISOString()
 
   const entry: LeaveEntry = {
     path: filePath,
     status: 'done',
-    md5,
+    md5: state.md5,
     created_at: now,
     done_at: now,
-    md5_at_done: md5,
-    ...fileStat(fullPath),
+    md5_at_done: state.md5,
+    size: state.size,
+    mtime: state.mtime,
   }
 
   upsertEntry(workspaceRoot, entry)
@@ -122,17 +142,18 @@ export function markDone(workspaceRoot: string, filePath: string): LeaveEntry {
 }
 
 /** Reopen a file (mark as open) */
-export function markOpen(workspaceRoot: string, filePath: string): LeaveEntry {
-  const fullPath = path.join(workspaceRoot, filePath)
-  const md5 = computeFileMd5(fullPath)
+export async function markOpen(workspaceRoot: string, filePath: string): Promise<LeaveEntry> {
+  const state = await fileState(workspaceRoot, filePath)
+  if (state === null) throw new Error(`File not found in the repository: ${filePath}`)
   const now = new Date().toISOString()
 
   const entry: LeaveEntry = {
     path: filePath,
     status: 'open',
-    md5,
+    md5: state.md5,
     created_at: now,
-    ...fileStat(fullPath),
+    size: state.size,
+    mtime: state.mtime,
   }
 
   upsertEntry(workspaceRoot, entry)
@@ -140,40 +161,42 @@ export function markOpen(workspaceRoot: string, filePath: string): LeaveEntry {
 }
 
 /** Keep done (update md5_at_done to current md5) */
-export function keepDone(workspaceRoot: string, filePath: string): LeaveEntry {
-  const fullPath = path.join(workspaceRoot, filePath)
-  const md5 = computeFileMd5(fullPath)
+export async function keepDone(workspaceRoot: string, filePath: string): Promise<LeaveEntry> {
+  const state = await fileState(workspaceRoot, filePath)
+  if (state === null) throw new Error(`File not found in the repository: ${filePath}`)
   const now = new Date().toISOString()
 
   const entry: LeaveEntry = {
     path: filePath,
     status: 'done',
-    md5,
+    md5: state.md5,
     created_at: now,
     done_at: now,
-    md5_at_done: md5,
-    ...fileStat(fullPath),
+    md5_at_done: state.md5,
+    size: state.size,
+    mtime: state.mtime,
   }
 
   upsertEntry(workspaceRoot, entry)
   return entry
 }
 
-/** Scan workspace and return all tracked files with current state */
-export function scanWorkspace(workspaceRoot: string): LeaveEntry[] {
+/** Scan the repository and return all tracked files with current state */
+export async function scanWorkspace(workspaceRoot: string): Promise<LeaveEntry[]> {
   const entries = readEntries(workspaceRoot)
   const entryMap = new Map(entries.map((e) => [e.path, e]))
 
-  const trackedFiles = walkDir(workspaceRoot, '')
+  const repo = gitRepo(workspaceRoot)
+  const trackedFiles = await trackedPaths(repo)
+  const mtime = Date.parse(await lastCommitTime(repo))
+  const fileMtime = Number.isFinite(mtime) ? mtime : 0
 
   const result: LeaveEntry[] = []
 
-  for (const filePath of trackedFiles) {
-    const fullPath = path.join(workspaceRoot, filePath)
-    const existing = entryMap.get(filePath)
-    const stat = fileStat(fullPath)
-
-    const currentMd5 = computeFileMd5(fullPath)
+  for (const file of trackedFiles) {
+    const existing = entryMap.get(file.path)
+    const content = await readBlobBytes(repo, file.oid)
+    const currentMd5 = computeMd5(content)
     const now = new Date().toISOString()
 
     if (existing) {
@@ -183,18 +206,18 @@ export function scanWorkspace(workspaceRoot: string): LeaveEntry[] {
         ...existing,
         status: matchesDone ? 'done' : modified ? 'modified' : existing.status,
         md5: currentMd5,
-        size: stat.size,
-        mtime: stat.mtime,
+        size: file.size,
+        mtime: fileMtime,
       }
       result.push(entry)
     } else {
       const entry: LeaveEntry = {
-        path: filePath,
+        path: file.path,
         status: 'open',
         md5: currentMd5,
         created_at: now,
-        size: stat.size,
-        mtime: stat.mtime,
+        size: file.size,
+        mtime: fileMtime,
       }
       result.push(entry)
     }
@@ -205,35 +228,22 @@ export function scanWorkspace(workspaceRoot: string): LeaveEntry[] {
   return result
 }
 
-/** Recursively walk directory and return relative paths of tracked files */
-function walkDir(dir: string, relativeBase: string): string[] {
-  const results: string[] = []
+/** Every tracked file of the repository, relative to the workspace root. */
+async function trackedPaths(repo: GitRepo): Promise<{ path: string; oid: string; size: number }[]> {
+  const results: { path: string; oid: string; size: number }[] = []
 
-  if (!fs.existsSync(dir)) return results
-
-  const entries = fs.readdirSync(dir, { withFileTypes: true })
-
-  for (const entry of entries) {
-    if (entry.name === 'node_modules' || entry.name === '.git') continue
-    if (entry.name === DB_FILE) continue // skip the DB file itself
-
-    const relPath = relativeBase ? `${relativeBase}/${entry.name}` : entry.name
-
-    if (entry.isDirectory()) {
-      results.push(...walkDir(path.join(dir, entry.name), relPath))
-    } else if (entry.isFile()) {
-      const ext = path.extname(entry.name).toLowerCase()
-      if (TRACKED_EXTENSIONS.includes(ext)) {
-        results.push(relPath)
-      }
-    }
+  for (const entry of await listTreeRecursive(repo, 'HEAD', '')) {
+    if (entry.type !== 'blob' || entry.mode === '120000') continue
+    const ext = path.extname(entry.path).toLowerCase()
+    if (!TRACKED_EXTENSIONS.includes(ext)) continue
+    results.push({ path: entry.path, oid: entry.oid, size: entry.size })
   }
 
   return results
 }
 
 /** Get status summary for all tracked files */
-export function getStatusMap(workspaceRoot: string): Map<string, LeaveStatus> {
-  const entries = scanWorkspace(workspaceRoot)
+export async function getStatusMap(workspaceRoot: string): Promise<Map<string, LeaveStatus>> {
+  const entries = await scanWorkspace(workspaceRoot)
   return new Map(entries.map((e) => [e.path, e.status]))
 }

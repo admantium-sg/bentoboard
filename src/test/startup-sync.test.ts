@@ -37,7 +37,6 @@ beforeEach(async () => {
   stateDir = await mkdtemp(path.join(tmpdir(), 'bentoboard-startup-sync-'))
   await mkdir(path.join(stateDir, 'users', 'alice'), { recursive: true })
   mocks.loadConfig.mockReturnValue({
-    kind: 'github',
     appOrigin: 'https://bentoboard.example',
     githubClientId: 'github-client',
     githubClientSecret: 'github-secret',

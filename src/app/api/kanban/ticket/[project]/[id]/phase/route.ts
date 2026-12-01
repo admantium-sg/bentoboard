@@ -4,13 +4,12 @@ import fs from 'fs'
 import path from 'path'
 
 import { BOARD_ROOT } from '@/lib/board'
-import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
-import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
+import { commitPaths, headHasPath, runGit, type GitRepo } from '@/lib/git/repo'
 import { isPhase } from '@/lib/phases'
 import { readJsonObject } from '@/lib/security'
-import { gitPathFor, isSafeSegment, safeChild, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
-import { findTicketFile } from '@/lib/ticket-lookup'
+import { isSafeSegment, safeChild, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
+import { findTicketFile } from '@/lib/git/ticket-source'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 import type { KanbanPhase } from '@/lib/types'
 
@@ -69,21 +68,22 @@ export async function POST(
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'github'
-      ? { dir: workspaceRoot, env: process.env }
-      : null
+    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
     return await runSerialized(workspaceRoot, async () => {
-      const ticketInfo = findTicketFile(workspaceRoot, project, id)
+      const ticketInfo = await findTicketFile(workspaceRoot, `${BOARD_ROOT}/${project}`, id)
       if (!ticketInfo) return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
+      if (!isPhase(ticketInfo.phase)) {
+        return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
+      }
       if (ticketInfo.phase === phase) {
         return NextResponse.json({ success: true, id, phase, message: 'Ticket already in this phase' })
       }
 
       const base = safeChild(path.join(workspaceRoot, BOARD_ROOT), project)
       const targetDir = safeChild(base, phase)
-      const targetPath = path.join(targetDir, path.basename(ticketInfo.filePath))
-      const oldGitPath = gitPathFor(workspaceRoot, ticketInfo.filePath)
-      const targetGitPath = gitPathFor(workspaceRoot, targetPath)
+      const targetPath = path.join(targetDir, ticketInfo.filename)
+      const oldGitPath = ticketInfo.gitPath
+      const targetGitPath = `${BOARD_ROOT}/${project}/${phase}/${ticketInfo.filename}`
 
       let moved = false
       let tempPath: string | undefined
@@ -94,10 +94,18 @@ export async function POST(
         } catch (error) {
           if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error
         }
+        if (await headHasPath(repo, targetGitPath)) {
+          return NextResponse.json({ error: 'Target ticket already exists', id }, { status: 409 })
+        }
 
-        const content = fs.readFileSync(ticketInfo.filePath, 'utf-8')
+        const content = ticketInfo.content
         const updatedContent = updatePhaseHistory(content, phase, notes)
         if (!fs.existsSync(targetDir)) fs.mkdirSync(targetDir, { recursive: true })
+        if (!fs.existsSync(ticketInfo.filePath)) {
+          // The working copy is behind the repository, write the ticket back first.
+          fs.mkdirSync(path.dirname(ticketInfo.filePath), { recursive: true })
+          fs.writeFileSync(ticketInfo.filePath, content, 'utf-8')
+        }
         // Move first, then replace the moved file through a temp file, so the ticket is
         // never left half written.
         fs.renameSync(ticketInfo.filePath, targetPath)
@@ -108,12 +116,10 @@ export async function POST(
         tempPath = undefined
 
         const stats = fs.statSync(targetPath)
-        if (repo !== null) {
-          const status = await runGit(repo, ['status', '--porcelain', '-z', '--no-renames', '--', oldGitPath, targetGitPath])
-          const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
-          if (changed.length > 0) {
-            await commitPaths(repo, changed, `fix(kanban): move ${project}/${id} to ${phase}`)
-          }
+        const status = await runGit(repo, ['status', '--porcelain', '-z', '--no-renames', '--', oldGitPath, targetGitPath])
+        const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
+        if (changed.length > 0) {
+          await commitPaths(repo, changed, `fix(kanban): move ${project}/${id} to ${phase}`)
         }
 
         return NextResponse.json({
@@ -128,13 +134,9 @@ export async function POST(
       } catch (error) {
         if (tempPath !== undefined) fs.rmSync(tempPath, { force: true })
         if (moved) {
-          if (repo !== null) {
-            await runGit(repo, ['reset', 'HEAD', '--', oldGitPath, targetGitPath]).catch(() => '')
-            await runGit(repo, ['checkout', 'HEAD', '--', oldGitPath]).catch(() => '')
-            fs.rmSync(targetPath, { force: true })
-          } else {
-            fs.renameSync(targetPath, ticketInfo.filePath)
-          }
+          await runGit(repo, ['reset', 'HEAD', '--', oldGitPath, targetGitPath]).catch(() => '')
+          await runGit(repo, ['checkout', 'HEAD', '--', oldGitPath]).catch(() => '')
+          fs.rmSync(targetPath, { force: true })
         }
         throw error
       }

@@ -5,34 +5,12 @@ import path from 'path'
 
 import { BOARD_ROOT } from '@/lib/board'
 import { MAX_FILE_SIZE } from '@/lib/file-size'
-import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
-import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
+import { commitPaths, runGit, workingCopyDiffers, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject, sha256 } from '@/lib/security'
-import { gitPathFor, isSafeSegment, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
-import { findTicketFile } from '@/lib/ticket-lookup'
-import { ticketFiles } from '@/lib/git/ticket-source'
-import { ticketIdFromFilename } from '@/lib/parsers/ticketParser'
+import { isSafeSegment, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
+import { findTicketFile } from '@/lib/git/ticket-source'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
-
-async function findTicketContent(
-  workspaceRoot: string,
-  project: string,
-  id: string
-): Promise<{ filePath: string; content: string } | null> {
-  const hit = findTicketFile(workspaceRoot, project, id)
-  if (hit !== null) {
-    return { filePath: hit.filePath, content: fs.readFileSync(hit.filePath, 'utf-8') }
-  }
-
-  const files = await ticketFiles(workspaceRoot, `${BOARD_ROOT}/${project}`)
-  const match = files.find((file) => ticketIdFromFilename(file.filename) === id)
-  if (match === undefined) return null
-  return {
-    filePath: path.join(workspaceRoot, BOARD_ROOT, project, match.relativePath),
-    content: match.content,
-  }
-}
 
 function normalizeId(rawId: string): string | null {
   const id = rawId.toUpperCase()
@@ -53,7 +31,7 @@ export async function GET(
     if (!isSafeSegment(project) || !id) return NextResponse.json({ error: 'Invalid project or ticket id' }, { status: 400 })
 
     const workspaceRoot = await workspaceForRequest(request)
-    const found = await findTicketContent(workspaceRoot, project, id)
+    const found = await findTicketFile(workspaceRoot, `${BOARD_ROOT}/${project}`, id)
     if (found === null) return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
 
     return NextResponse.json({ id, content: found.content, hash: sha256(found.content) })
@@ -93,14 +71,11 @@ export async function POST(
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'github'
-      ? { dir: workspaceRoot, env: process.env }
-      : null
-    let gitPath = ''
+    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
     return await runSerialized(workspaceRoot, async () => {
-      const found = await findTicketContent(workspaceRoot, project, id)
+      const found = await findTicketFile(workspaceRoot, `${BOARD_ROOT}/${project}`, id)
       if (found === null) return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
-      gitPath = gitPathFor(workspaceRoot, found.filePath)
+      const gitPath = found.gitPath
 
       let mutating = false
       try {
@@ -114,6 +89,15 @@ export async function POST(
           }, { status: 409 })
         }
 
+        // A change in the working copy that is not committed yet must not be lost.
+        if (workingCopyDiffers(found.filePath, currentContent)) {
+          return NextResponse.json({
+            error: 'Conflict detected',
+            message: 'The ticket has uncommitted changes',
+            currentHash,
+          }, { status: 409 })
+        }
+
         fs.mkdirSync(path.dirname(found.filePath), { recursive: true })
         const tempPath = uuidTempPath(path.dirname(found.filePath), path.basename(found.filePath))
         mutating = true
@@ -121,12 +105,10 @@ export async function POST(
         fs.renameSync(tempPath, found.filePath)
 
         const stats = fs.statSync(found.filePath)
-        if (repo !== null) {
-          const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
-          const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
-          if (changed.length > 0) {
-            await commitPaths(repo, changed, `fix(kanban): update ${project}/${id}`)
-          }
+        const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
+        const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
+        if (changed.length > 0) {
+          await commitPaths(repo, changed, `fix(kanban): update ${project}/${id}`)
         }
 
         return NextResponse.json({
@@ -136,7 +118,7 @@ export async function POST(
           modifiedAt: stats.mtime.toISOString(),
         })
       } catch (error) {
-        if (mutating && repo !== null) {
+        if (mutating) {
           await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')
           await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
         }

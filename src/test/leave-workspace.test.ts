@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { NextRequest } from 'next/server'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -9,6 +11,8 @@ vi.mock('../lib/git/config', () => ({ loadConfig: vi.fn() }))
 
 import { loadConfig, type GitHubConfig } from '../lib/git/config'
 import { setWorkspaceLookup } from '../lib/workspace-request'
+
+const execFileAsync = promisify(execFile)
 
 let root: string
 let cloneDir: string
@@ -26,6 +30,11 @@ beforeAll(async () => {
   cloneDir = path.join(root, 'clone')
   await mkdir(cloneDir, { recursive: true })
   await writeFile(path.join(cloneDir, 'connected.md'), '# Connected\n')
+  await execFileAsync('git', ['init', '-q', '.'], { cwd: cloneDir })
+  await execFileAsync('git', ['config', 'user.email', 'test@example.com'], { cwd: cloneDir })
+  await execFileAsync('git', ['config', 'user.name', 'Test'], { cwd: cloneDir })
+  await execFileAsync('git', ['add', '-A'], { cwd: cloneDir })
+  await execFileAsync('git', ['commit', '-q', '-m', 'init'], { cwd: cloneDir })
   scanRoute = await import('../app/api/leave-tracker/scan/route')
 })
 
@@ -36,7 +45,6 @@ afterAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks()
   const config: GitHubConfig = {
-    kind: 'github',
     appOrigin: 'https://bentoboard.example',
     githubClientId: 'github-client',
     githubClientSecret: 'github-secret',

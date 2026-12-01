@@ -3,9 +3,8 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
-import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
-import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
+import { commitPaths, headHasPath, runGit, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject } from '@/lib/security'
 import { gitPathFor, realInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
@@ -26,34 +25,30 @@ export async function POST(request: NextRequest) {
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'github'
-      ? { dir: workspaceRoot, env: process.env }
-      : null
+    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
     const fullPath = realInside(workspaceRoot, dirPath)
     const gitPath = gitPathFor(workspaceRoot, fullPath)
 
     return await runSerialized(workspaceRoot, async () => {
       let mutating = false
       try {
-        if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
-        if (fs.existsSync(fullPath)) {
+        await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
+        if (fs.existsSync(fullPath) || (await headHasPath(repo, gitPath))) {
           return NextResponse.json({ error: 'Directory already exists', path: dirPath }, { status: 409 })
         }
 
-        const keepPath = repo === null ? null : path.posix.join(gitPath, '.gitkeep')
+        const keepPath = path.posix.join(gitPath, '.gitkeep')
         mutating = true
         fs.mkdirSync(fullPath, { recursive: true })
-        if (repo !== null && keepPath !== null) fs.writeFileSync(path.join(fullPath, '.gitkeep'), '')
+        fs.writeFileSync(path.join(fullPath, '.gitkeep'), '')
 
-        if (repo !== null && keepPath !== null) {
-          const status = await runGit(repo, ['status', '--porcelain', '-z', '--', keepPath])
-          const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
-          if (changed.length > 0) await commitPaths(repo, changed, `fs: mkdir ${dirPath}`)
-        }
+        const status = await runGit(repo, ['status', '--porcelain', '-z', '--', keepPath])
+        const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
+        if (changed.length > 0) await commitPaths(repo, changed, `fs: mkdir ${dirPath}`)
 
         return NextResponse.json({ success: true, path: dirPath })
       } catch (error) {
-        if (mutating && repo !== null) {
+        if (mutating) {
           await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')
           fs.rmSync(fullPath, { recursive: true, force: true })
         }

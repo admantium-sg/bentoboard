@@ -4,9 +4,8 @@ import fs from 'fs'
 import path from 'path'
 
 import { BOARD_ROOT } from '@/lib/board'
-import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
-import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
+import { commitPaths, headHasPath, listTree, runGit, type GitRepo } from '@/lib/git/repo'
 import { PHASES, isPhase } from '@/lib/phases'
 import { ticketDirectoryExists, ticketFiles } from '@/lib/git/ticket-source'
 import { readJsonObject, sha256 } from '@/lib/security'
@@ -103,22 +102,19 @@ export async function POST(request: NextRequest) {
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'github'
-      ? { dir: workspaceRoot, env: process.env }
-      : null
+    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
     const base = repoFullName(workspaceRoot, project)
 
     return await runSerialized(workspaceRoot, async () => {
       // The number is picked inside the queue, so two parallel creates cannot pick the
-      // same number.
+      // same number. The numbers come from the repository.
       let acronym: string | null = null
       let maxNumber = 0
       for (const p of PHASES) {
-        const dir = phasePath(base, p)
-        if (!fs.existsSync(dir)) continue
-        for (const file of fs.readdirSync(dir, { withFileTypes: true })) {
-          if (!file.isFile() || file.isSymbolicLink()) continue
-          const match = file.name.replace(/\.md$/, '').match(/^([A-Z]+)-(\d+)(?:-|$)/)
+        const entries = await listTree(repo, `HEAD:${BOARD_ROOT}/${project}/${p}`, '').catch(() => [])
+        for (const entry of entries) {
+          if (entry.type !== 'blob') continue
+          const match = entry.path.replace(/\.md$/, '').match(/^([A-Z]+)-(\d+)(?:-|$)/)
           if (!match) continue
           acronym ??= match[1]
           maxNumber = Math.max(maxNumber, Number.parseInt(match[2], 10))
@@ -136,7 +132,7 @@ export async function POST(request: NextRequest) {
 
       let owned = false
       try {
-        if (fs.existsSync(target)) {
+        if (fs.existsSync(target) || (await headHasPath(repo, gitPath))) {
           return NextResponse.json({ error: 'Ticket already exists', path: `${BOARD_ROOT}/${project}/${phase}/${filename}` }, { status: 409 })
         }
 
@@ -148,12 +144,10 @@ export async function POST(request: NextRequest) {
         fs.writeFileSync(target, content, { encoding: 'utf8', flag: 'wx' })
         owned = true
 
-        if (repo !== null) {
-          const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
-          const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
-          if (changed.length > 0) {
-            await commitPaths(repo, changed, `feat(kanban): create ${project}/${id}`)
-          }
+        const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
+        const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
+        if (changed.length > 0) {
+          await commitPaths(repo, changed, `feat(kanban): create ${project}/${id}`)
         }
 
         return NextResponse.json({
@@ -171,7 +165,7 @@ export async function POST(request: NextRequest) {
         if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
           return NextResponse.json({ error: 'Ticket already exists', path: `${BOARD_ROOT}/${project}/${phase}/${filename}` }, { status: 409 })
         }
-        if (owned && repo !== null) {
+        if (owned) {
           await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')
           fs.rmSync(target, { force: true })
         }

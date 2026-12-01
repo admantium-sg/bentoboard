@@ -56,6 +56,13 @@ Every change you make in the app becomes one git commit. Commits accumulate on t
 and BentoBoard pushes all of them to GitHub every five minutes. Nothing is pushed without
 your authorization, and the history in your repository records every change.
 
+The repository is the only source of truth. Every folder list, file list, document and
+ticket is read from the git objects of `HEAD`. The clone on the server is only the staging
+area that commits and pushes are made from; there is no local file view.
+
+A change that another tool made on disk but did not commit stays invisible until the sync
+commits it, and the app refuses to overwrite it in the meantime.
+
 ## Features
 
 - Drag and drop ticket management with @dnd-kit.

@@ -3,9 +3,8 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
-import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
-import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
+import { commitPaths, headHasPath, runGit, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject } from '@/lib/security'
 import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { gitPathFor, realInside, unsafePathStatus } from '@/lib/path-guard'
@@ -30,17 +29,15 @@ export async function POST(request: NextRequest) {
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'github'
-      ? { dir: workspaceRoot, env: process.env }
-      : null
+    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
     const fullPath = realInside(workspaceRoot, filePath)
     const gitPath = gitPathFor(workspaceRoot, fullPath)
 
     return await runSerialized(workspaceRoot, async () => {
       let owned = false
       try {
-        if (repo !== null) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
-        if (fs.existsSync(fullPath)) {
+        await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
+        if (fs.existsSync(fullPath) || (await headHasPath(repo, gitPath))) {
           return NextResponse.json({ error: 'File already exists', path: filePath }, { status: 409 })
         }
 
@@ -49,11 +46,9 @@ export async function POST(request: NextRequest) {
         fs.writeFileSync(fullPath, content, { encoding: 'utf8', flag: 'wx' })
         owned = true
 
-        if (repo !== null) {
-          const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
-          const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
-          if (changed.length > 0) await commitPaths(repo, changed, `fs: create ${filePath}`)
-        }
+        const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
+        const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
+        if (changed.length > 0) await commitPaths(repo, changed, `fs: create ${filePath}`)
 
         const stats = fs.statSync(fullPath)
         return NextResponse.json({
@@ -62,7 +57,7 @@ export async function POST(request: NextRequest) {
           modifiedAt: stats.mtime.toISOString(),
         })
       } catch (error) {
-        if (owned && repo !== null) {
+        if (owned) {
           await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')
           fs.rmSync(fullPath, { force: true })
         }

@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
-import fs from 'fs'
-import path from 'path'
 
+import { lastCommitTime, listTree, type GitRepo } from '@/lib/git/repo'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
 /**
- * List all folders in the workspace (excluding specified ones)
+ * List the top level folders of the repository (excluding specified ones)
  * GET /api/fs/folders
  */
 export async function GET(request: NextRequest) {
@@ -14,37 +13,28 @@ export async function GET(request: NextRequest) {
     const workspaceRoot = await workspaceForRequest(request)
     const { searchParams } = new URL(request.url)
     const exclude = searchParams.get('exclude')?.split(',') || []
+    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
 
-    if (!fs.existsSync(workspaceRoot)) {
-      return NextResponse.json({
-        folders: [],
-        workspace: workspaceRoot,
-        message: 'Workspace not found',
-      })
-    }
+    const modifiedAt = await lastCommitTime(repo)
+    const entries = await listTree(repo, 'HEAD', '')
 
-    const entries = fs.readdirSync(workspaceRoot, { withFileTypes: true })
     const folders = entries
       .filter((entry) => {
-        if (!entry.isDirectory()) return false
-        if (exclude.includes(entry.name)) return false
+        if (entry.type !== 'tree') return false
+        if (exclude.includes(entry.path)) return false
         // Skip hidden directories
-        if (entry.name.startsWith('.')) return false
+        if (entry.path.startsWith('.')) return false
         return true
       })
-      .map((entry) => {
-        const folderPath = path.join(workspaceRoot, entry.name)
-        const stats = fs.statSync(folderPath)
-        return {
-          name: entry.name,
-          displayName: entry.name
-            .split('-')
-            .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-            .join(' '),
-          path: entry.name,
-          modifiedAt: stats.mtime.toISOString(),
-        }
-      })
+      .map((entry) => ({
+        name: entry.path,
+        displayName: entry.path
+          .split('-')
+          .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+          .join(' '),
+        path: entry.path,
+        modifiedAt,
+      }))
       .sort((a, b) => a.name.localeCompare(b.name))
 
     return NextResponse.json({

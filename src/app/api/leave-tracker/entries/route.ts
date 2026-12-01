@@ -48,15 +48,18 @@ export async function POST(request: NextRequest) {
     realInside(workspaceRoot, body.path)
 
     let entry
-    if (body.action === 'done') entry = markDone(workspaceRoot, body.path)
-    else if (body.action === 'open') entry = markOpen(workspaceRoot, body.path)
-    else if (body.action === 'keep-done') entry = keepDone(workspaceRoot, body.path)
+    if (body.action === 'done') entry = await markDone(workspaceRoot, body.path)
+    else if (body.action === 'open') entry = await markOpen(workspaceRoot, body.path)
+    else if (body.action === 'keep-done') entry = await keepDone(workspaceRoot, body.path)
     else return NextResponse.json({ error: 'Invalid action' }, { status: 400 })
 
     return NextResponse.json({ entry })
   } catch (error) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
+    if (error instanceof Error && error.message.startsWith('File not found in the repository')) {
+      return NextResponse.json({ error: error.message }, { status: 404 })
+    }
     if (error instanceof HttpError) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }

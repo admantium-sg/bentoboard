@@ -17,7 +17,6 @@ vi.mock('@/lib/auth/github', () => ({
 }))
 vi.mock('@/lib/git/config', () => ({
   loadConfig: () => ({
-    kind: 'github',
     stateDir: process.env.BENTOBOARD_STATE_DIR ?? '/tmp/bentoboard-sync-unused',
     pushIntervalMs: 300000,
   }),

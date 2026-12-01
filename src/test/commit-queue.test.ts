@@ -129,7 +129,6 @@ afterAll(async () => {
 beforeEach(() => {
   vi.restoreAllMocks()
   vi.mocked(loadConfig).mockReturnValue({
-    kind: 'github',
     appOrigin: 'https://bentoboard.example',
     githubClientId: 'github-client',
     githubClientSecret: 'github-secret',
@@ -332,6 +331,8 @@ describe('mutating routes in GitHub mode', () => {
     await mkdir(ticketDir, { recursive: true })
     const initial = '# DEMO-001 One\n'
     await writeFile(path.join(ticketDir, 'DEMO-001-one.md'), initial)
+    await runGit(repo, ['add', '--', 'projects/demo/backlog/DEMO-001-one.md'])
+    await runGit(repo, ['-c', 'user.name=Test', '-c', 'user.email=test@example', 'commit', '-m', 'chore: seed ticket'])
     const params = { params: Promise.resolve({ project: 'demo', id: 'DEMO-001' }) }
 
     const [first, second] = await Promise.all(['first\n', 'second\n'].map((content) =>
@@ -344,7 +345,7 @@ describe('mutating routes in GitHub mode', () => {
     expect([first.status, second.status].sort()).toEqual([200, 409])
   })
 
-  it('keeps the winner when a create loses an EEXIST race', async () => {
+  it('refuses to overwrite a file another request already committed', async () => {
     const { repo, repoDir } = await cloneFixture('route-create-race')
     activeRepoDir = repoDir
     await materialize(repo)
@@ -356,25 +357,12 @@ describe('mutating routes in GitHub mode', () => {
     expect(winner.status).toBe(200)
 
     const target = path.join(repoDir, 'race.md')
-    const realExists = fs.existsSync
-    const existsSpy = vi.spyOn(fs, 'existsSync').mockImplementation((candidate) => (
-      candidate === target ? false : realExists(candidate)
-    ))
-    const writeSpy = vi.spyOn(fs, 'writeFileSync').mockImplementationOnce(() => {
-      throw new Error('EEXIST')
-    })
+    const loser = await createRoute.POST(bodyRequest('/api/fs/create', 'POST', {
+      path: 'race.md',
+      content: '# Loser\n',
+    }))
 
-    try {
-      const loser = await createRoute.POST(bodyRequest('/api/fs/create', 'POST', {
-        path: 'race.md',
-        content: '# Loser\n',
-      }))
-      expect(loser.status).toBe(500)
-    } finally {
-      existsSpy.mockRestore()
-      writeSpy.mockRestore()
-    }
-
+    expect(loser.status).toBe(409)
     expect(await readFile(target, 'utf8')).toBe('# Winner\n')
     expect(await runGit(repo, ['show', 'HEAD:race.md'])).toBe('# Winner\n')
     expect((await runGit(repo, ['rev-list', '--count', 'HEAD'])).trim()).toBe('2')
@@ -400,7 +388,7 @@ describe('mutating routes in GitHub mode', () => {
     expect(await runGit(repo, ['show', 'HEAD:note.md'])).toBe('# Linked\n')
   })
 
-  it('reads docs without resetting the working tree', async () => {
+  it('reads docs from the repository without resetting the working tree', async () => {
     const { repo, repoDir } = await cloneFixture('route-get')
     activeRepoDir = repoDir
     await materialize(repo)
@@ -412,7 +400,7 @@ describe('mutating routes in GitHub mode', () => {
     const editedBody = await edited.json()
 
     expect(edited.status).toBe(200)
-    expect(editedBody.content).toBe('# Local edit\n')
+    expect(editedBody.content).toBe(SEED_NOTE)
     expect(await readFile(path.join(repoDir, 'note.md'), 'utf8')).toBe('# Local edit\n')
 
     fs.rmSync(path.join(repoDir, 'note.md'))

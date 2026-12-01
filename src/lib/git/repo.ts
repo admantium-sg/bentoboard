@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -155,6 +155,57 @@ export function listTreeRecursiveWithDirs(
 
 export async function readBlob(repo: GitRepo, oid: string): Promise<string> {
   return runGit(repo, ['cat-file', 'blob', oid])
+}
+
+/** The raw bytes of a blob, for content hashes. */
+export async function readBlobBytes(repo: GitRepo, oid: string): Promise<Buffer> {
+  const result = await execFileAsync('git', ['cat-file', 'blob', oid], {
+    cwd: repo.dir,
+    env: { ...process.env, ...repo.env },
+    encoding: 'buffer',
+    maxBuffer: 64 * 1024 * 1024,
+  })
+  return result.stdout
+}
+
+/**
+ * The blob of a file in HEAD, with its size.
+ * Returns null when the path holds no file in HEAD.
+ */
+export async function headFile(
+  repo: GitRepo,
+  gitPath: string
+): Promise<{ oid: string; size: number } | null> {
+  if (gitPath === '') return null
+  const entries = await listTree(repo, 'HEAD', gitPath).catch(() => [])
+  const entry = entries.find((candidate) => candidate.type === 'blob' && candidate.path === gitPath)
+  if (entry === undefined || entry.mode === '120000') return null
+  return { oid: entry.oid, size: entry.size }
+}
+
+/** The time of the last commit of the repository. */
+export async function lastCommitTime(repo: GitRepo): Promise<string> {
+  return (await runGit(repo, ['log', '-1', '--format=%cI'])).trim()
+}
+
+/** Whether a path holds anything in HEAD. */
+export async function headHasPath(repo: GitRepo, gitPath: string): Promise<boolean> {
+  if (gitPath === '') return true
+  const entries = await listTree(repo, 'HEAD', gitPath).catch(() => [])
+  return entries.length > 0
+}
+
+/**
+ * Whether the working copy of a file differs from its committed content.
+ * A write must not silently overwrite a change that is not committed yet.
+ */
+export function workingCopyDiffers(fullPath: string, headContent: string): boolean {
+  if (!existsSync(fullPath)) return false
+  try {
+    return readFileSync(fullPath, 'utf-8') !== headContent
+  } catch {
+    return false
+  }
 }
 
 function identityArgs(): string[] {

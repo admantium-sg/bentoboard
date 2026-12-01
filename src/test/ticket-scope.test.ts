@@ -149,7 +149,6 @@ afterAll(async () => {
 beforeEach(() => {
   vi.restoreAllMocks()
   vi.mocked(loadConfig).mockReturnValue({
-    kind: 'github',
     appOrigin: 'https://bentoboard.example',
     githubClientId: 'github-client',
     githubClientSecret: 'github-secret',
@@ -258,26 +257,18 @@ describe('project-scoped tickets', () => {
   it('returns 409 when the generated ticket filename already exists', async () => {
     const { repo, repoDir } = await cloneFixture()
     activeRepoDir = repoDir
-    const target = await seedTicket(repoDir, 'demo-b', 'backlog', 'DB-001-one.md', '# Existing\n')
-    await commitPaths(repo, [target], 'chore: seed duplicate')
+    const seeded = await seedTicket(repoDir, 'demo-b', 'backlog', 'DEMO-001-one.md', '# Existing\n')
+    await commitPaths(repo, [seeded], 'chore: seed duplicate')
+    // A ticket that another tool wrote but did not commit yet.
+    const target = await seedTicket(repoDir, 'demo-b', 'backlog', 'DEMO-002-one.md', '# Draft\n')
 
-    const originalReaddirSync = fs.readdirSync
-    const hideProject = vi.spyOn(fs, 'readdirSync').mockImplementation((dir, options) => {
-      if (String(dir).includes(path.join('projects', 'demo-b'))) return []
-      return originalReaddirSync(dir, options)
-    })
+    const response = await ticketsRoute.POST(bodyRequest('/api/kanban/tickets', 'POST', {
+      project: 'demo-b',
+      title: 'One',
+    }))
 
-    try {
-      const response = await ticketsRoute.POST(bodyRequest('/api/kanban/tickets', 'POST', {
-        project: 'demo-b',
-        title: 'One',
-      }))
-      expect(response.status).toBe(409)
-    } finally {
-      hideProject.mockRestore()
-    }
-
-    expect(await readFile(path.join(repoDir, target), 'utf8')).toBe('# Existing\n')
+    expect(response.status).toBe(409)
+    expect(await readFile(path.join(repoDir, target), 'utf8')).toBe('# Draft\n')
     expect(await commitCount(repo)).toBe(2)
   })
 

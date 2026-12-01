@@ -4,9 +4,8 @@ import fs from 'fs'
 import path from 'path'
 
 import { MAX_FILE_SIZE } from '@/lib/file-size'
-import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
-import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
+import { commitPaths, headFile, readBlob, runGit, workingCopyDiffers, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
@@ -35,9 +34,7 @@ export async function POST(request: NextRequest) {
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'github'
-      ? { dir: workspaceRoot, env: process.env }
-      : null
+    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
     const fullPath = realInside(workspaceRoot, relativePath)
     const gitPath = gitPathFor(workspaceRoot, fullPath)
 
@@ -46,7 +43,8 @@ export async function POST(request: NextRequest) {
       let existed = false
       let mutating = false
       try {
-        const currentContent = fs.existsSync(fullPath) ? fs.readFileSync(fullPath, 'utf-8') : ''
+        const current = await headFile(repo, gitPath)
+        const currentContent = current === null ? '' : await readBlob(repo, current.oid)
         const currentHash = sha256(currentContent)
         if (currentHash !== expected) {
           return NextResponse.json({
@@ -56,7 +54,17 @@ export async function POST(request: NextRequest) {
           }, { status: 409 })
         }
 
-        existed = fs.existsSync(fullPath)
+        existed = current !== null
+
+        // A change in the working copy that is not committed yet must not be lost.
+        if (current !== null && workingCopyDiffers(fullPath, currentContent)) {
+          return NextResponse.json({
+            error: 'Conflict detected',
+            message: 'The file has uncommitted changes',
+            currentHash,
+          }, { status: 409 })
+        }
+
         const parentDir = path.dirname(fullPath)
         tempPath = uuidTempPath(parentDir, relativePath)
         mutating = true
@@ -65,11 +73,9 @@ export async function POST(request: NextRequest) {
         fs.renameSync(tempPath, fullPath)
         tempPath = undefined
 
-        if (repo !== null) {
-          const status = await runGit(repo, ['status', '--porcelain', '-z', '--no-renames', '--', gitPath])
-          const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
-          if (changed.length > 0) await commitPaths(repo, changed, `fs: write ${relativePath}`)
-        }
+        const status = await runGit(repo, ['status', '--porcelain', '-z', '--no-renames', '--', gitPath])
+        const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
+        if (changed.length > 0) await commitPaths(repo, changed, `fs: write ${relativePath}`)
 
         return NextResponse.json({
           success: true,
@@ -80,7 +86,7 @@ export async function POST(request: NextRequest) {
         })
       } catch (error) {
         if (tempPath !== undefined) fs.rmSync(tempPath, { force: true })
-        if (mutating && repo !== null) {
+        if (mutating) {
           await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')
           if (existed) await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
           else fs.rmSync(fullPath, { force: true })

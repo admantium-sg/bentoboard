@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
-import fs from 'fs'
 import path from 'path'
 
-import { loadConfig } from '@/lib/git/config'
 import { listTree, runGit, type GitRepo, type TreeEntry } from '@/lib/git/repo'
 import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
@@ -70,80 +68,21 @@ async function listGitDocs(repo: GitRepo, categoryFilter: string | null): Promis
   return docs
 }
 
-function scanDirectory(dirPath: string, workspaceRoot: string, docs: Doc[]): void {
-  let entries: fs.Dirent[]
-  try {
-    entries = fs.readdirSync(dirPath, { withFileTypes: true })
-  } catch {
-    return
-  }
-
-  for (const entry of entries) {
-    if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue
-    const fullPath = path.join(dirPath, entry.name)
-
-    if (entry.isDirectory()) {
-      scanDirectory(fullPath, workspaceRoot, docs)
-      continue
-    }
-    if (!entry.isFile() || !isDocument(entry.name)) continue
-
-    let stats: fs.Stats
-    try {
-      stats = fs.statSync(fullPath)
-    } catch {
-      continue
-    }
-
-    const relPath = path.relative(workspaceRoot, fullPath)
-    docs.push({
-      path: relPath,
-      title: extractTitle(fullPath),
-      category: relPath.split(path.sep)[0] ?? '',
-      project: path.dirname(relPath),
-      modifiedAt: stats.mtime.toISOString(),
-    })
-  }
-}
-
 /**
  * List metadata for .md and .txt documents in workspace subdirectories.
  * GET /api/docs/list
  * GET /api/docs/list?category=<name>
+ *
+ * The list comes from the repository, not from the working copy on disk.
  */
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const categoryFilter = searchParams.get('category')
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo | null = loadConfig().kind === 'github'
-      ? { dir: workspaceRoot, env: process.env }
-      : null
+    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
 
-    if (repo !== null) {
-      const docs = await listGitDocs(repo, categoryFilter)
-      return NextResponse.json({ docs, workspace: workspaceRoot, count: docs.length })
-    }
-
-    if (!fs.existsSync(workspaceRoot)) {
-      return NextResponse.json({ docs: [], workspace: workspaceRoot, message: 'Workspace not found' })
-    }
-
-    const docs: Doc[] = []
-    let entries: fs.Dirent[]
-    try {
-      entries = fs.readdirSync(workspaceRoot, { withFileTypes: true })
-    } catch {
-      return NextResponse.json({ docs: [], workspace: workspaceRoot })
-    }
-
-    for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith('.') || entry.isSymbolicLink()) continue
-      if (categoryFilter !== null && entry.name !== categoryFilter) continue
-      scanDirectory(path.join(workspaceRoot, entry.name), workspaceRoot, docs)
-    }
-
-    docs.sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime())
+    const docs = await listGitDocs(repo, categoryFilter)
     return NextResponse.json({ docs, workspace: workspaceRoot, count: docs.length })
   } catch (error) {
     if (error instanceof HttpError) {

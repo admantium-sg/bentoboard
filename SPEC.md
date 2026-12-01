@@ -24,6 +24,15 @@ The workspace root holds four folders, each a workspace:
 
 Everything the user changes becomes a git commit.
 
+The repository is the only source of truth. Every folder list, every file list, every
+document and every ticket is read from the git objects of `HEAD`, never from the working
+copy on disk. The clone on the server is only the staging area that git commits and
+pushes from.
+
+A change that exists only on disk is invisible to every view: it is neither listed nor
+read. A write refuses to overwrite such a change and answers 409. The change becomes
+visible when the sync commits it, which happens within `BENTOBOARD_PUSH_INTERVAL_MS`.
+
 ---
 
 ## 2. Startup and request guard
@@ -147,7 +156,9 @@ button on failure. It shows an "Authorize GitHub" button when no token is stored
 
 ## 4. Filesystem API
 
-All paths are relative to the workspace root and are checked before use.
+All paths are relative to the workspace root and are checked before use. Lists and reads
+come from the repository (`HEAD`); writes land in the working copy and are committed right
+after.
 
 ### 4.1 Path guard (`src/lib/path-guard.ts`)
 
@@ -185,8 +196,8 @@ index. Each write is also committed with a message naming the path.
 | GET | `/api/docs/[...path]` | Returns a document's content, SHA-256 hash, title (first `# ` heading, else the file name) and the time of the repository's last commit. |
 | POST | `/api/docs/[...path]` | Writes a document. `expectedHash` is optional: for a new file it may be omitted, for an existing file it is required and a mismatch gives 409. |
 
-In GitHub mode a document that is not on disk is read from `HEAD` so files that only exist
-in the repository can still be opened.
+Documents are read from the repository, not from the working copy on disk, so a document
+that only exists in a commit is opened like any other.
 
 ---
 
@@ -263,7 +274,7 @@ timestamps and MD5 recorded when it was marked done.
 
 | Method | Route | Behaviour |
 |---|---|---|
-| POST | `/api/leave-tracker/scan` | Walks the workspace, hashes every tracked file (`.md`, `.txt`, `.pdf`, `.json`, `.yaml`, `.yml`, skipping `node_modules`, `.git` and the database itself) and returns the current state of each. A file marked done whose content changed comes back as `modified`. |
+| POST | `/api/leave-tracker/scan` | Walks the repository, hashes every tracked file (`.md`, `.txt`, `.pdf`, `.json`, `.yaml`, `.yml`) and returns the current state of each. A file marked done whose content changed comes back as `modified`. The scan reads the repository (`HEAD`), so it sees a change only after the sync has committed it. The scan database itself stays local and is never committed. |
 | GET | `/api/leave-tracker/entries?path=` | Returns the entry for one path. |
 | POST | `/api/leave-tracker/entries` | `{action: 'done' \| 'open' \| 'keep-done', path}` changes the status and records the new hash. |
 
@@ -275,10 +286,14 @@ a circular arrow (modified). Opening a folder with a modified file shows a dialo
 
 ## 8. Status page
 
-`GET /api/status` reads the JSON files in `<workspace>/status/` and normalises them: it
-accepts both camelCase and snake_case field names, falls back to the file name for the agent
-name and to `unknown` for the state, and sorts by the `updatedAt` field in each file, newest
-first. A file without that field uses the current time.
+`GET /api/status` reads the JSON files in `status/` from the repository (`HEAD`) and
+normalises them: it accepts both camelCase and snake_case field names, falls back to the
+file name for the agent name and to `unknown` for the state, and sorts by the `updatedAt`
+field in each file, newest first. A file without that field uses the current time.
+
+Because the files come from the repository, a status file that another tool wrote on disk
+appears on the status page only after the sync has committed it, at the latest after
+`BENTOBOARD_PUSH_INTERVAL_MS` (default 5 minutes).
 
 The `/status` page shows one card per agent with a coloured dot, the agent name, its
 current task, a progress bar, its blockers and the last update time. States are labelled:

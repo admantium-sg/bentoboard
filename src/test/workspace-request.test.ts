@@ -13,7 +13,6 @@ import {
 vi.mock('../lib/git/config', () => ({ loadConfig: vi.fn() }))
 
 const githubConfig: GitHubConfig = {
-  kind: 'github',
   appOrigin: 'https://bentoboard.example',
   githubClientId: 'github-client',
   githubClientSecret: 'github-secret',
