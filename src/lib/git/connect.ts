@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
+import { BOARD_ROOT } from '../board'
 import { AuthStore } from '../auth/session-store'
 import { PHASES } from '../phases'
 import { isSafeSegment } from '../path-guard'
@@ -35,9 +36,9 @@ type ConnectInput = {
   remoteBaseUrl?: string
 }
 
-const FOLDERS = ['kanban', 'research', 'inbox', 'skills'] as const
+const FOLDERS = [BOARD_ROOT, 'research', 'inbox', 'skills'] as const
 /** The project created in a repository that has no content yet. */
-const DEFAULT_PROJECT = 'project-default-kanban'
+const DEFAULT_PROJECT = 'project-default'
 const statuses = new Map<string, ConnectStatus>()
 const activeLogins = new Set<string>()
 
@@ -141,8 +142,8 @@ export async function startConnect(
       created.push(`${folder}/.gitkeep`)
     }
     let projects: string[] = []
-    if (committed && present.has('kanban')) {
-      const projectEntries = await listTree(repo, 'HEAD:kanban', '').catch(() => [])
+    if (committed && present.has(BOARD_ROOT)) {
+      const projectEntries = await listTree(repo, `HEAD:${BOARD_ROOT}`, '').catch(() => [])
       projects = projectEntries
         .filter((entry) => entry.type === 'tree')
         .map((entry) => entry.path)
@@ -151,17 +152,17 @@ export async function startConnect(
     if (projects.length === 0) projects = [DEFAULT_PROJECT]
 
     for (const project of projects) {
-      const phaseEntries = await listTree(repo, `HEAD:kanban/${project}`, '').catch(() => [])
+      const phaseEntries = await listTree(repo, `HEAD:${BOARD_ROOT}/${project}`, '').catch(() => [])
       const phases = new Set(phaseEntries
         .filter((entry) => entry.type === 'tree')
         .map((entry) => entry.path))
 
       for (const phase of PHASES) {
         if (phases.has(phase)) continue
-        const dir = path.join(repoPath, 'kanban', project, phase)
+        const dir = path.join(repoPath, BOARD_ROOT, project, phase)
         await mkdir(dir, { recursive: true })
         await writeFile(path.join(dir, '.gitkeep'), '')
-        created.push(`kanban/${project}/${phase}/.gitkeep`)
+        created.push(`${BOARD_ROOT}/${project}/${phase}/.gitkeep`)
       }
     }
     if (created.length > 0) {

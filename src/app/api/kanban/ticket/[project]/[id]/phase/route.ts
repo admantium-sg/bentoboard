@@ -3,6 +3,7 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
+import { BOARD_ROOT } from '@/lib/board'
 import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
 import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
@@ -78,7 +79,7 @@ export async function POST(
         return NextResponse.json({ success: true, id, phase, message: 'Ticket already in this phase' })
       }
 
-      const base = safeChild(path.join(workspaceRoot, 'kanban'), project)
+      const base = safeChild(path.join(workspaceRoot, BOARD_ROOT), project)
       const targetDir = safeChild(base, phase)
       const targetPath = path.join(targetDir, path.basename(ticketInfo.filePath))
       const oldGitPath = gitPathFor(workspaceRoot, ticketInfo.filePath)

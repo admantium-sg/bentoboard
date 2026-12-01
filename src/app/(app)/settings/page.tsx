@@ -61,7 +61,7 @@ export default function SettingsPage() {
           ))}
           {projects.length === 0 && (
             <p className="text-[13px] px-3 py-2" style={{ color: 'var(--text-muted)' }}>
-              No projects found in kanban folder
+              No projects found in the projects folder
             </p>
           )}
         </div>

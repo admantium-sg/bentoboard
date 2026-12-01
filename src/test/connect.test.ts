@@ -18,9 +18,9 @@ vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 const execFileAsync = promisify(execFile)
 const TOKEN = 'glpat-task6-secret-token-654321'
 const LOGIN = 'alice'
-const FOLDERS = ['inbox', 'kanban', 'research', 'skills']
+const FOLDERS = ['inbox', 'projects', 'research', 'skills']
 const KEEPS = FOLDERS.map((folder) => `${folder}/.gitkeep`)
-const DEFAULT_LANES = PHASES.map((phase) => `kanban/project-default-kanban/${phase}/.gitkeep`)
+const DEFAULT_LANES = PHASES.map((phase) => `projects/project-default/${phase}/.gitkeep`)
 
 let root: string
 let stateDir: string
@@ -55,8 +55,8 @@ async function createRemote(name: string, seed: 'none' | 'note' | 'folder' | 'fu
     await git(['init', '--initial-branch=main'], seedDir)
     await writeFile(path.join(seedDir, 'note.md'), 'seed note\n')
     if (seed === 'folder') {
-      await mkdir(path.join(seedDir, 'kanban'))
-      await writeFile(path.join(seedDir, 'kanban', 'existing.md'), 'keep me\n')
+      await mkdir(path.join(seedDir, 'projects'))
+      await writeFile(path.join(seedDir, 'projects', 'existing.md'), 'keep me\n')
     }
     if (seed === 'full') {
       for (const folder of FOLDERS) {
@@ -65,7 +65,7 @@ async function createRemote(name: string, seed: 'none' | 'note' | 'folder' | 'fu
       }
     }
     if (seed === 'project') {
-      const backlog = path.join(seedDir, 'kanban', 'demo', 'backlog')
+      const backlog = path.join(seedDir, 'projects', 'demo', 'backlog')
       await mkdir(backlog, { recursive: true })
       await writeFile(path.join(backlog, 'DEMO-001-one.md'), '# DEMO-001 One\n')
     }
@@ -140,9 +140,9 @@ describe('startConnect', () => {
     expect(lines(await git(['show', '--name-only', '--format=', 'HEAD'], repoDir))).toEqual(
       lines(['inbox/.gitkeep', 'research/.gitkeep', 'skills/.gitkeep', ...DEFAULT_LANES].join('\n'))
     )
-    expect((await git(['show', 'HEAD:kanban/existing.md'], repoDir)).trim()).toBe('keep me')
+    expect((await git(['show', 'HEAD:projects/existing.md'], repoDir)).trim()).toBe('keep me')
     expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual(
-      lines(['inbox/.gitkeep', 'kanban/existing.md', 'note.md', 'research/.gitkeep', 'skills/.gitkeep', ...DEFAULT_LANES].join('\n'))
+      lines(['inbox/.gitkeep', 'projects/existing.md', 'note.md', 'research/.gitkeep', 'skills/.gitkeep', ...DEFAULT_LANES].join('\n'))
     )
   })
 
@@ -153,7 +153,7 @@ describe('startConnect', () => {
     const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
 
     expect(await readFile(path.join(repoDir, 'note.md'), 'utf8')).toBe('seed note\n')
-    expect(await readFile(path.join(repoDir, 'kanban', 'kept.md'), 'utf8')).toBe('keep kanban\n')
+    expect(await readFile(path.join(repoDir, 'projects', 'kept.md'), 'utf8')).toBe('keep projects\n')
   })
 
   it('initializes an empty bare repository with one commit and the four folders', async () => {
@@ -165,30 +165,30 @@ describe('startConnect', () => {
     expect(status.stage).toBe('done')
     expect((await git(['rev-list', '--count', 'main'], remoteDir)).trim()).toBe('1')
     const tree = lines(await git(['ls-tree', '-r', '--name-only', 'main'], remoteDir))
-    expect(tree.filter((path) => !path.startsWith('kanban/project-default-kanban/'))).toEqual(KEEPS)
-    expect(tree.filter((path) => path.startsWith('kanban/project-default-kanban/'))).toHaveLength(8)
+    expect(tree.filter((path) => !path.startsWith('projects/project-default/'))).toEqual(KEEPS)
+    expect(tree.filter((path) => path.startsWith('projects/project-default/'))).toHaveLength(8)
     expect((await git(['rev-list', '--count', 'HEAD'], repoDir)).trim()).toBe('1')
   })
 
-  it('creates the default kanban project with one folder per status in an empty repository', async () => {
+  it('creates the default board project with one folder per status in an empty repository', async () => {
     const { input, remoteDir } = await createRemote('default-kanban', 'none')
 
     await startConnect(input)
     const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
     const lanes = lines(await git(['ls-tree', '-r', '--name-only', 'main'], remoteDir))
-      .filter((path) => path.startsWith('kanban/project-default-kanban/'))
+      .filter((path) => path.startsWith('projects/project-default/'))
 
     expect(lanes).toEqual([
-      'kanban/project-default-kanban/backlog/.gitkeep',
-      'kanban/project-default-kanban/blocked/.gitkeep',
-      'kanban/project-default-kanban/cancelled/.gitkeep',
-      'kanban/project-default-kanban/done/.gitkeep',
-      'kanban/project-default-kanban/in-progress/.gitkeep',
-      'kanban/project-default-kanban/in-review/.gitkeep',
-      'kanban/project-default-kanban/pull-request/.gitkeep',
-      'kanban/project-default-kanban/to-do/.gitkeep',
+      'projects/project-default/backlog/.gitkeep',
+      'projects/project-default/blocked/.gitkeep',
+      'projects/project-default/cancelled/.gitkeep',
+      'projects/project-default/done/.gitkeep',
+      'projects/project-default/in-progress/.gitkeep',
+      'projects/project-default/in-review/.gitkeep',
+      'projects/project-default/pull-request/.gitkeep',
+      'projects/project-default/to-do/.gitkeep',
     ])
-    expect(await readFile(path.join(repoDir, 'kanban', 'project-default-kanban', 'backlog', '.gitkeep'), 'utf8')).toBe('')
+    expect(await readFile(path.join(repoDir, 'projects', 'project-default', 'backlog', '.gitkeep'), 'utf8')).toBe('')
   })
 
   it('adds every missing status folder to an existing project', async () => {
@@ -198,14 +198,14 @@ describe('startConnect', () => {
     const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
     const tree = lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))
     const phases = tree
-      .filter((entry) => entry.startsWith('kanban/demo/'))
+      .filter((entry) => entry.startsWith('projects/demo/'))
       .map((entry) => entry.split('/')[2])
 
     expect(phases).toEqual([
       'backlog', 'blocked', 'cancelled', 'done',
       'in-progress', 'in-review', 'pull-request', 'to-do',
     ])
-    expect(tree.filter((entry) => entry.startsWith('kanban/project-default-kanban/'))).toEqual([])
+    expect(tree.filter((entry) => entry.startsWith('projects/project-default/'))).toEqual([])
   })
 
   it('reports cloning before the job finishes and done after publishing', async () => {

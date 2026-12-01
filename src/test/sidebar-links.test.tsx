@@ -26,7 +26,7 @@ describe('desktop sidebar', () => {
   it('renders one link per folder in the repository', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => lsResponse([
       { path: 'inbox', type: 'directory' },
-      { path: 'kanban', type: 'directory' },
+      { path: 'projects', type: 'directory' },
       { path: 'research', type: 'directory' },
       { path: 'skills', type: 'directory' },
       { path: 'README.md', type: 'file' },
@@ -39,7 +39,7 @@ describe('desktop sidebar', () => {
     const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
 
     expect(hrefs).toContain('/projects')
-    expect(hrefs).not.toContain('/workspace/kanban')
+    expect(hrefs).not.toContain('/workspace/projects')
     expect(hrefs).toContain('/inbox')
     expect(hrefs).toContain('/research')
     expect(hrefs.filter((href) => href === '/skills')).toHaveLength(1)
@@ -51,7 +51,7 @@ describe('desktop sidebar', () => {
   it('lists every folder exactly once', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => lsResponse([
       { path: 'inbox', type: 'directory' },
-      { path: 'kanban', type: 'directory' },
+      { path: 'projects', type: 'directory' },
     ])))
 
     const { Sidebar } = await import('../components/layout/Sidebar')
@@ -59,8 +59,12 @@ describe('desktop sidebar', () => {
 
     await waitFor(() => expect(screen.getByRole('link', { name: 'Inbox' })).toBeTruthy())
     const names = screen.getAllByRole('link').map((link) => link.textContent?.trim())
+    const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
 
     expect(names.filter((name) => name === 'Inbox')).toHaveLength(1)
+    expect(names.filter((name) => name === 'Projects')).toHaveLength(1)
+    expect(hrefs.filter((href) => href === '/projects')).toHaveLength(1)
+    expect(hrefs).not.toContain('/workspace/projects')
   })
 
   it('names the current workspace without offering a workspace picker', async () => {

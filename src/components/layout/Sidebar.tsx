@@ -8,6 +8,7 @@ import { useBentoStore } from '@/lib/store'
 import { useThemeStore } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { folderHref, folderLabel } from '@/lib/workspace-links'
+import { BOARD_ROOT } from '@/lib/board'
 import {
   FolderOpen,
   Settings,
@@ -93,7 +94,7 @@ export function Sidebar() {
     if (workspaceMatch) return workspaceMatch[1]
     if (pathname === '/inbox' || pathname.startsWith('/inbox/')) return 'inbox'
     if (pathname === '/research' || pathname.startsWith('/research/')) return 'research'
-    if (pathname.startsWith('/projects')) return 'kanban'
+    if (pathname.startsWith('/projects')) return BOARD_ROOT
     return null
   })()
 

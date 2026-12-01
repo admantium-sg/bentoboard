@@ -2,6 +2,7 @@ import 'server-only'
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { BOARD_ROOT } from '@/lib/board'
 import { safeChild } from '@/lib/path-guard'
 import { PHASES } from '@/lib/phases'
 import { ticketIdFromFilename } from '@/lib/parsers/ticketParser'
@@ -15,7 +16,7 @@ export interface TicketHit {
 }
 
 export function findTicketFile(workspaceRoot: string, project: string, ticketId: string): TicketHit | null {
-  const base = safeChild(path.join(workspaceRoot, 'kanban'), project)
+  const base = safeChild(path.join(workspaceRoot, BOARD_ROOT), project)
   if (!fs.existsSync(base)) return null
 
   for (const phase of PHASES) {

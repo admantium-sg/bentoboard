@@ -3,6 +3,7 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
+import { BOARD_ROOT } from '@/lib/board'
 import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
@@ -24,11 +25,11 @@ async function findTicketContent(
     return { filePath: hit.filePath, content: fs.readFileSync(hit.filePath, 'utf-8') }
   }
 
-  const files = await ticketFiles(workspaceRoot, `kanban/${project}`)
+  const files = await ticketFiles(workspaceRoot, `${BOARD_ROOT}/${project}`)
   const match = files.find((file) => ticketIdFromFilename(file.filename) === id)
   if (match === undefined) return null
   return {
-    filePath: path.join(workspaceRoot, 'kanban', project, match.relativePath),
+    filePath: path.join(workspaceRoot, BOARD_ROOT, project, match.relativePath),
     content: match.content,
   }
 }

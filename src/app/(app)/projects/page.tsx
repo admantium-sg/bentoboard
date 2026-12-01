@@ -54,7 +54,7 @@ export default function ProjectsPage() {
           <FolderOpen size={48} className="mx-auto mb-4" style={{ color: 'var(--text-muted)', opacity: 0.5 }} />
           <h3 className="text-lg font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>No projects found</h3>
           <p className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>
-            Projects are managed by AI agents in the shared-workspace directory.
+            Projects are managed by AI agents in the projects folder.
           </p>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
+import { BOARD_ROOT } from '@/lib/board'
 import { isPhase } from '@/lib/phases'
 import { ticketFiles } from '@/lib/git/ticket-source'
 import { sha256 } from '@/lib/security'
@@ -24,7 +25,7 @@ export async function GET(
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const files = await ticketFiles(workspaceRoot, `kanban/${project}`)
+    const files = await ticketFiles(workspaceRoot, `${BOARD_ROOT}/${project}`)
     const hit = files.flatMap((file) => {
       const phase = file.relativePath.split('/')[0]
       return isPhase(phase) && ticketIdFromFilename(file.filename) === id ? [{ file, phase }] : []
@@ -34,7 +35,7 @@ export async function GET(
     }
 
     const content = hit.file.content
-    const parsed = parseTicketMarkdown(content, `kanban/${project}/${hit.file.relativePath}`, {
+    const parsed = parseTicketMarkdown(content, `${BOARD_ROOT}/${project}/${hit.file.relativePath}`, {
       phase: hit.phase,
       project,
       modifiedAt: hit.file.modifiedAt,

@@ -25,7 +25,7 @@ const ticket: KanbanTicket = {
   phase: 'backlog',
   phaseHistory: [],
   attempts: [],
-  filePath: '/tmp/kanban/demo/backlog/DEMO-001-one.md',
+  filePath: '/tmp/projects/demo/backlog/DEMO-001-one.md',
   modifiedAt: '2026-11-28T00:00:00Z',
 }
 

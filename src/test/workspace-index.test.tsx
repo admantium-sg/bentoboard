@@ -18,7 +18,7 @@ describe('workspace root page', () => {
       if (String(input) !== '/api/fs/ls?path=') throw new Error(`Unexpected fetch to ${String(input)}`)
       return new Response(JSON.stringify({
         entries: [
-          { name: 'kanban', path: 'kanban', type: 'directory' },
+          { name: 'projects', path: 'projects', type: 'directory' },
           { name: 'note.md', path: 'note.md', type: 'file' },
         ],
       }), { status: 200, headers: { 'content-type': 'application/json' } })

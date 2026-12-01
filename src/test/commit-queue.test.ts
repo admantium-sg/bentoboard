@@ -328,7 +328,7 @@ describe('mutating routes in GitHub mode', () => {
     activeRepoDir = repoDir
     await materialize(repo)
 
-    const ticketDir = path.join(repoDir, 'kanban', 'demo', 'backlog')
+    const ticketDir = path.join(repoDir, 'projects', 'demo', 'backlog')
     await mkdir(ticketDir, { recursive: true })
     const initial = '# DEMO-001 One\n'
     await writeFile(path.join(ticketDir, 'DEMO-001-one.md'), initial)

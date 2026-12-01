@@ -17,7 +17,7 @@ The workspace root holds four folders, each a workspace:
 
 | Folder | Purpose |
 |---|---|
-| `kanban/` | one folder per project, one folder per phase, one `.md` file per ticket |
+| `projects/` | one folder per project|, one folder per phase, one `.md` file per ticket |
 | `research/` | research documents, grouped by project folder |
 | `inbox/` | quick capture, items waiting for a decision |
 | `skills/` | reusable knowledge for the project |
@@ -126,7 +126,7 @@ The connect job (`src/lib/git/connect.ts`):
    the same remote it is reused; if it points elsewhere it is renamed to
    `<repo>.previous-<uuid>`.
 2. **listing** — reads the tree at HEAD to find the workspace folders and any project
-   folders under `kanban/`.
+   folders under `projects/`.
 3. **preparing** — creates missing workspace folders and missing status folders for every
    project, with a `.gitkeep` file each, and commits them as `chore: add workspace folders`.
 4. **publishing** — pushes the branch to GitHub.
@@ -135,7 +135,7 @@ The connect job (`src/lib/git/connect.ts`):
 If the remote has no branches at all, the app initialises an empty git repository in the
 target folder and adds the remote instead.
 
-A repository with no project gets a default project `project-default-kanban`. Every project,
+A repository with no project gets a default project `project-default`. Every project,
 including one in a repository that already has commits, gets all eight phase folders. Existing
 files and folders are kept.
 
@@ -198,7 +198,7 @@ The eight phases, in board order: `backlog`, `to-do`, `in-progress`, `in-review`
 
 ### 6.2 Ticket file format
 
-A ticket is a markdown file at `kanban/<project>/<phase>/<ACRONYM>-<NNN>-<slug>.md`. The
+A ticket is a markdown file at `projects/<project>/<phase>/<ACRONYM>-<NNN>-<slug>.md`. The
 file name gives the ticket id (`DASH-019`), the acronym and the number. An optional symbol
 (`⏳`, `⏸`, `❌`) may sit between the number and the slug. A file whose name does not follow
 this pattern is not a ticket and never reaches the board.
@@ -221,7 +221,7 @@ The serializer changes in-memory tickets. Route handlers write the markdown file
 
 | Method | Route | Behaviour |
 |---|---|---|
-| GET | `/api/kanban/projects` | Lists the folders under `kanban/` (excluding `sessions`) with a generated name, acronym and colour, the ticket count per phase and the total. |
+| GET | `/api/kanban/projects` | Lists the folders under `projects/` (excluding `sessions`) with a generated name, acronym and colour, the ticket count per phase and the total. |
 | GET | `/api/kanban/tickets?project=&phase=` | Lists the tickets of one project, optionally one phase, newest first, each with its content hash. |
 | POST | `/api/kanban/tickets` | Creates a ticket with `{project, title, phase}`. Picks the acronym from existing files (or from the project name), takes the next free number, and writes a template file. Refuses to overwrite. |
 | GET | `/api/kanban/ticket/[project]/[id]` | Returns one ticket with its hash. |
@@ -292,7 +292,7 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 - A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox, Skills and Projects.
 - The sidebar can be collapsed to icons; the main area's padding follows the sidebar width.
 - The sidebar shows the name of the folder the user is looking at, one link per
-  top-level folder in the repository, a list of boards found in `kanban/`, Settings,
+  top-level folder in the repository, a list of boards found in `projects/`, Settings,
   a collapse toggle, a theme cycle button and the git sync status line
   (`git: <branch> · <result>`).
 - The folder list comes from the repository. The `Projects` entry opens the boards overview, `inbox` and
@@ -311,7 +311,7 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 | `/projects/[project]` | The kanban board for one project. |
 | `/projects/[project]/ticket/[id]` | Ticket detail and editor. |
 | `/workspace` | The workspace root: folders and files as cards. A folder entry opens its own view when it has one. |
-| `/workspace/[...path]` | One folder: breadcrumb, folders and files, multi-select with checkboxes, delete, new folder, new file. `/workspace/kanban` redirects to `/projects`; paths below it stay in the file browser. |
+| `/workspace/[...path]` | One folder: breadcrumb, folders and files, multi-select with checkboxes, delete, new folder, new file. `/workspace/projects` redirects to `/projects`; paths below it stay in the file browser. |
 | `/status` | Agent status cards. |
 | `/settings` | List of projects and a five-way theme picker. |
 | `/connect` | GitHub repository picker and connect progress. |

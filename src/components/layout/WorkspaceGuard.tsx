@@ -3,13 +3,14 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 
+import { BOARD_ROOT } from '@/lib/board'
 import type { ConnectStage, ConnectStatus } from '@/lib/git/connect'
 import type { SyncStatus } from '@/lib/git/sync'
 
 const CONNECT_STAGES: readonly ConnectStage[] = [
   'cloning', 'listing', 'preparing', 'publishing', 'done', 'failed',
 ]
-const WORKSPACE_FOLDERS = ['kanban', 'research', 'inbox'] as const
+const WORKSPACE_FOLDERS = [BOARD_ROOT, 'research', 'inbox'] as const
 const LOADING_STEPS = ['connected', 'listed', 'folders ready', 'ready'] as const
 
 type Listing = { entries: Array<{ path: string; type: string }> }

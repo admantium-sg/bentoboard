@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 
+import { BOARD_ROOT } from '@/lib/board'
 import { PHASES } from '@/lib/phases'
 import { isSafeSegment, unsafePathStatus } from '@/lib/path-guard'
 import { phaseTicketCounts, subdirectoryNames } from '@/lib/git/ticket-source'
@@ -22,9 +23,9 @@ interface ProjectInfo {
 export async function GET(request: NextRequest) {
   try {
     const workspaceRoot = await workspaceForRequest(request)
-    const kanbanRoot = `${workspaceRoot}/kanban`
+    const boardRoot = `${workspaceRoot}/${BOARD_ROOT}`
 
-    const projectDirs = (await subdirectoryNames(workspaceRoot, 'kanban')).filter(
+    const projectDirs = (await subdirectoryNames(workspaceRoot, BOARD_ROOT)).filter(
       (name) => isSafeSegment(name) && name !== 'sessions'
     )
 
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
         const ticketCounts: Record<string, number> = {}
         let totalTickets = 0
 
-        const counts = await phaseTicketCounts(workspaceRoot, `kanban/${slug}`)
+        const counts = await phaseTicketCounts(workspaceRoot, `${BOARD_ROOT}/${slug}`)
         PHASES.forEach((phase) => {
           ticketCounts[phase] = counts[phase] ?? 0
           totalTickets += ticketCounts[phase]
@@ -65,7 +66,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       projects,
-      workspace: kanbanRoot,
+      workspace: boardRoot,
     })
   } catch (error) {
     if (error instanceof HttpError) {

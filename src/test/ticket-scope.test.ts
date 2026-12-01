@@ -85,9 +85,9 @@ async function seedTicket(
   filename: string,
   content: string
 ): Promise<string> {
-  const dir = path.join(repoDir, 'kanban', project, phase)
+  const dir = path.join(repoDir, 'projects', project, phase)
   await mkdir(dir, { recursive: true })
-  const relative = `kanban/${project}/${phase}/${filename}`
+  const relative = `projects/${project}/${phase}/${filename}`
   await writeFile(path.join(repoDir, relative), content, 'utf8')
   return relative
 }
@@ -243,16 +243,16 @@ describe('project-scoped tickets', () => {
       fromPhase: 'backlog',
       toPhase: 'done',
     })
-    const newPath = path.join(repoDir, 'kanban', 'demo-b', 'done', 'DEMO-001-one.md')
+    const newPath = path.join(repoDir, 'projects', 'demo-b', 'done', 'DEMO-001-one.md')
     expect(fs.existsSync(path.join(repoDir, oldPath))).toBe(false)
     expect(await readFile(newPath, 'utf8')).toContain('| done |')
     expect(await readFile(newPath, 'utf8')).toContain('Task 9')
     expect(await commitCount(repo)).toBe(3)
     expect(await pathsIn('HEAD', repo)).toEqual([
-      'kanban/demo-b/backlog/DEMO-001-one.md',
-      'kanban/demo-b/done/DEMO-001-one.md',
+      'projects/demo-b/backlog/DEMO-001-one.md',
+      'projects/demo-b/done/DEMO-001-one.md',
     ])
-    expect(await runGit(repo, ['ls-tree', '-r', '--name-only', 'HEAD', '--', 'kanban/demo-b/backlog'])).toBe('')
+    expect(await runGit(repo, ['ls-tree', '-r', '--name-only', 'HEAD', '--', 'projects/demo-b/backlog'])).toBe('')
   })
 
   it('returns 409 when the generated ticket filename already exists', async () => {
@@ -263,7 +263,7 @@ describe('project-scoped tickets', () => {
 
     const originalReaddirSync = fs.readdirSync
     const hideProject = vi.spyOn(fs, 'readdirSync').mockImplementation((dir, options) => {
-      if (String(dir).includes(path.join('kanban', 'demo-b'))) return []
+      if (String(dir).includes(path.join('projects', 'demo-b'))) return []
       return originalReaddirSync(dir, options)
     })
 

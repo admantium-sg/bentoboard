@@ -41,7 +41,7 @@ describe('path guard', () => {
   })
 
   it('rejects parent traversal', () => {
-    expect(() => resolveInside(root, 'kanban/../../secret.txt')).toThrowError(UnsafePathError)
+    expect(() => resolveInside(root, 'projects/../../secret.txt')).toThrowError(UnsafePathError)
   })
 
   it('rejects a symlink that points outside the root', () => {

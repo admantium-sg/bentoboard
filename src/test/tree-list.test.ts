@@ -78,8 +78,8 @@ beforeAll(async () => {
   const files: Record<string, string> = {
     'research/openai/note.md': LONG_NOTE,
     'inbox/note.md': '# Inbox Note',
-    'kanban/.gitkeep': '',
-    'kanban/demo/backlog/DEMO-001-one.md': '# DEMO-001 One',
+    'projects/.gitkeep': '',
+    'projects/demo/backlog/DEMO-001-one.md': '# DEMO-001 One',
   }
   for (const [name, content] of Object.entries(files)) {
     const fullPath = path.join(seedDir, name)
@@ -153,7 +153,7 @@ describe('object-store listings', () => {
     const cases: Array<[string, string]> = [
       ['research', 'research/openai/note.md'],
       ['inbox', 'inbox/note.md'],
-      ['kanban', 'kanban/demo/backlog/DEMO-001-one.md'],
+      ['projects', 'projects/demo/backlog/DEMO-001-one.md'],
     ]
 
     for (const [category, expectedPath] of cases) {
@@ -182,7 +182,7 @@ describe('object-store listings', () => {
     expect(response.status).toBe(200)
 
     const data = (await response.json()) as { entries: LsEntry[] }
-    expect(data.entries.map((entry) => entry.path)).toEqual(['inbox', 'kanban', 'research'])
+    expect(data.entries.map((entry) => entry.path)).toEqual(['inbox', 'projects', 'research'])
     expect(data.entries.every((entry) => entry.type === 'directory')).toBe(true)
     expect(repoModule.readBlob).not.toHaveBeenCalled()
     expect(await readdir(repoDir)).toEqual(['.git'])
@@ -196,7 +196,7 @@ describe('sidebar links', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
       entries: [
         { path: 'inbox', type: 'directory' },
-        { path: 'kanban', type: 'directory' },
+        { path: 'projects', type: 'directory' },
         { path: 'research', type: 'directory' },
       ],
     }), { status: 200, headers: { 'content-type': 'application/json' } })))

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
+import { BOARD_ROOT } from '@/lib/board'
 import { PHASES, isPhase } from '@/lib/phases'
 import { ticketDirectoryExists, ticketFiles, type TicketFile } from '@/lib/git/ticket-source'
 import { isSafeSegment, unsafePathStatus } from '@/lib/path-guard'
@@ -38,7 +39,7 @@ function calculateProjectStats(files: TicketFile[], project: string): Stats {
     stats.byPhase[phase]++
 
     try {
-      const parsed = parseTicketMarkdown(file.content, `kanban/${project}/${file.relativePath}`, { phase, project })
+      const parsed = parseTicketMarkdown(file.content, `${BOARD_ROOT}/${project}/${file.relativePath}`, { phase, project })
       if (!parsed.ticket) continue
 
       const ticket = parsed.ticket
@@ -77,14 +78,14 @@ export async function GET(request: NextRequest) {
 
     const workspaceRoot = await workspaceForRequest(request)
 
-    if (!(await ticketDirectoryExists(workspaceRoot, `kanban/${project}`))) {
+    if (!(await ticketDirectoryExists(workspaceRoot, `${BOARD_ROOT}/${project}`))) {
       return NextResponse.json(
         { error: 'Project not found', project },
         { status: 404 }
       )
     }
 
-    const stats = calculateProjectStats(await ticketFiles(workspaceRoot, `kanban/${project}`), project)
+    const stats = calculateProjectStats(await ticketFiles(workspaceRoot, `${BOARD_ROOT}/${project}`), project)
 
     return NextResponse.json({
       project,

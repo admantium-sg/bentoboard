@@ -3,6 +3,7 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
+import { BOARD_ROOT } from '@/lib/board'
 import { loadConfig } from '@/lib/git/config'
 import { runSerialized } from '@/lib/git/queue'
 import { commitPaths, runGit, type GitRepo } from '@/lib/git/repo'
@@ -28,7 +29,7 @@ const TICKET_TEMPLATE = `# {TITLE}
 type TicketWithHash = KanbanTicket & { hash: string }
 
 function repoFullName(workspaceRoot: string, project: string): string {
-  return safeChild(path.join(workspaceRoot, 'kanban'), project)
+  return safeChild(path.join(workspaceRoot, BOARD_ROOT), project)
 }
 
 function phasePath(base: string, phase: string): string {
@@ -51,17 +52,17 @@ export async function GET(request: NextRequest) {
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    if (!(await ticketDirectoryExists(workspaceRoot, `kanban/${project}`))) {
+    if (!(await ticketDirectoryExists(workspaceRoot, `${BOARD_ROOT}/${project}`))) {
       return NextResponse.json({ project, phase, tickets: [], message: 'Project not found' })
     }
 
     const phases: readonly KanbanPhase[] = phase ? [phase] : PHASES
-    const files = await ticketFiles(workspaceRoot, `kanban/${project}`)
+    const files = await ticketFiles(workspaceRoot, `${BOARD_ROOT}/${project}`)
     const tickets: TicketWithHash[] = files.flatMap((file) => {
       const filePhase = file.relativePath.split('/')[0]
       if (!isPhase(filePhase) || !phases.includes(filePhase)) return []
       try {
-        const parsed = parseTicketMarkdown(file.content, `kanban/${project}/${file.relativePath}`, {
+        const parsed = parseTicketMarkdown(file.content, `${BOARD_ROOT}/${project}/${file.relativePath}`, {
           phase: filePhase,
           project,
           modifiedAt: file.modifiedAt,
@@ -136,7 +137,7 @@ export async function POST(request: NextRequest) {
       let owned = false
       try {
         if (fs.existsSync(target)) {
-          return NextResponse.json({ error: 'Ticket already exists', path: `kanban/${project}/${phase}/${filename}` }, { status: 409 })
+          return NextResponse.json({ error: 'Ticket already exists', path: `${BOARD_ROOT}/${project}/${phase}/${filename}` }, { status: 409 })
         }
 
         if (!fs.existsSync(base)) fs.mkdirSync(base, { recursive: true })
@@ -160,7 +161,7 @@ export async function POST(request: NextRequest) {
           ticket: {
             id,
             project,
-            path: `kanban/${project}/${phase}/${filename}`,
+            path: `${BOARD_ROOT}/${project}/${phase}/${filename}`,
             filename,
             title,
             phase,
@@ -168,7 +169,7 @@ export async function POST(request: NextRequest) {
         })
       } catch (error) {
         if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
-          return NextResponse.json({ error: 'Ticket already exists', path: `kanban/${project}/${phase}/${filename}` }, { status: 409 })
+          return NextResponse.json({ error: 'Ticket already exists', path: `${BOARD_ROOT}/${project}/${phase}/${filename}` }, { status: 409 })
         }
         if (owned && repo !== null) {
           await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')

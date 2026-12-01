@@ -33,7 +33,7 @@ Add a toggle.
 |---|-------|------------------|----------|------------|
 | 1 | in-progress | How? | 3 | Variables |
 `
-    const result = parseTicketMarkdown(content, '/workspace/kanban/dashboard/in-progress/DASH-019-dark-mode.md', {
+    const result = parseTicketMarkdown(content, '/workspace/projects/dashboard/in-progress/DASH-019-dark-mode.md', {
       phase: 'in-progress',
       project: 'dashboard',
     })

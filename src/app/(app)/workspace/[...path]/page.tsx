@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { pathHref } from '@/lib/path-href'
+import { BOARD_ROOT } from '@/lib/board'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { JsonViewer } from '@/components/ui/JsonViewer'
@@ -84,9 +85,9 @@ export default function WorkspacePage() {
   // URL format: /workspace/{folder}/{subfolder}/{...}
   const workspacePath = pathname.replace('/workspace/', '')
 
-  // The kanban folder has its own board view; the file browser starts below it.
+  // The board folder has its own board view; the file browser starts below it.
   useEffect(() => {
-    if (workspacePath === 'kanban') router.replace('/projects')
+    if (workspacePath === BOARD_ROOT) router.replace('/projects')
   }, [workspacePath, router])
 
   useEffect(() => {
@@ -111,7 +112,7 @@ export default function WorkspacePage() {
       }
     }
 
-    if (workspacePath && workspacePath !== 'kanban') {
+    if (workspacePath && workspacePath !== BOARD_ROOT) {
       fetchDirectory()
     }
   }, [workspacePath])

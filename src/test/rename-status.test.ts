@@ -14,7 +14,7 @@ vi.mock('../lib/git/repo', async (importOriginal) => {
     ...actual,
     runGit: vi.fn(async (repo: Parameters<typeof actual.runGit>[0], args: string[]) => {
       if (args.includes('status') && args.includes('-z') && !args.includes('--no-renames')) {
-        return 'R  kanban/demo/done/DEMO-001-one.md\0kanban/demo/backlog/DEMO-001-one.md\0'
+        return 'R  projects/demo/done/DEMO-001-one.md\0projects/demo/backlog/DEMO-001-one.md\0'
       }
       return actual.runGit(repo, args)
     }),
@@ -30,8 +30,8 @@ vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)
 const TOKEN = 'glpat-rename-status-secret-456'
-const OLD_PATH = 'kanban/demo/backlog/DEMO-001-one.md'
-const NEW_PATH = 'kanban/demo/done/DEMO-001-one.md'
+const OLD_PATH = 'projects/demo/backlog/DEMO-001-one.md'
+const NEW_PATH = 'projects/demo/done/DEMO-001-one.md'
 const TICKET = '# DEMO-001 One\n\n## Tasks\n- [ ] Work\n'
 
 let root: string
@@ -110,6 +110,6 @@ describe('route status parsing', () => {
     const paths = (await runGit(repo, ['show', '--name-only', '--format=', 'HEAD']))
       .trim().split('\n').filter((line) => line !== '').sort()
     expect(paths).toEqual([NEW_PATH, OLD_PATH].sort())
-    expect(await readdir(path.join(repoDir, 'kanban', 'demo', 'done'))).toEqual(['DEMO-001-one.md'])
+    expect(await readdir(path.join(repoDir, 'projects', 'demo', 'done'))).toEqual(['DEMO-001-one.md'])
   })
 })

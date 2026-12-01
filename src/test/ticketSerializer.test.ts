@@ -22,7 +22,7 @@ describe('ticketSerializer', () => {
     ],
     attempts: [],
     symbol: undefined,
-    filePath: '/workspace/kanban/project/backlog/DASH-019-dark-mode.md',
+    filePath: '/workspace/projects/project/backlog/DASH-019-dark-mode.md',
     modifiedAt: '2026-04-20T18:24:00Z',
   }
 
