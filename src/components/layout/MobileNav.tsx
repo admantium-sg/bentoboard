@@ -2,10 +2,11 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Inbox, FolderOpen } from 'lucide-react'
+import { Inbox, FileText, FolderOpen } from 'lucide-react'
 
 const TABS = [
   { href: '/inbox',   label: 'Inbox',  icon: <Inbox       size={20} strokeWidth={1.75} /> },
+  { href: '/skills',  label: 'Skills', icon: <FileText    size={20} strokeWidth={1.75} /> },
   { href: '/projects', label: 'Projects', icon: <FolderOpen  size={20} strokeWidth={1.75} /> },
 ]
 

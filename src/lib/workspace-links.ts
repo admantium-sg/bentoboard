@@ -3,6 +3,7 @@ const FOLDER_VIEWS: Record<string, string> = {
   kanban: '/projects',
   inbox: '/inbox',
   research: '/research',
+  skills: '/skills',
 }
 
 export function folderHref(name: string): string {

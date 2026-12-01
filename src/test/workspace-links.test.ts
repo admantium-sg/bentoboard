@@ -9,6 +9,7 @@ describe('folderHref', () => {
   it('opens the other workspace folders at their own views', () => {
     expect(folderHref('inbox')).toBe('/inbox')
     expect(folderHref('research')).toBe('/research')
+    expect(folderHref('skills')).toBe('/skills')
   })
 
   it('opens any other folder in the file browser', () => {

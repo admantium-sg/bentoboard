@@ -28,6 +28,7 @@ describe('desktop sidebar', () => {
       { path: 'inbox', type: 'directory' },
       { path: 'kanban', type: 'directory' },
       { path: 'research', type: 'directory' },
+      { path: 'skills', type: 'directory' },
       { path: 'README.md', type: 'file' },
     ])))
 
@@ -41,6 +42,7 @@ describe('desktop sidebar', () => {
     expect(hrefs).not.toContain('/workspace/kanban')
     expect(hrefs).toContain('/inbox')
     expect(hrefs).toContain('/research')
+    expect(hrefs.filter((href) => href === '/skills')).toHaveLength(1)
     expect(hrefs).not.toContain('/workspace/inbox')
     expect(hrefs).not.toContain('/workspace/research')
     expect(hrefs).not.toContain('/workspace/README.md')

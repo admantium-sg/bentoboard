@@ -20,6 +20,7 @@ The workspace root holds four folders, each a workspace:
 | `kanban/` | one folder per project, one folder per phase, one `.md` file per ticket |
 | `research/` | research documents, grouped by project folder |
 | `inbox/` | quick capture, items waiting for a decision |
+| `skills/` | reusable knowledge for the project |
 
 Everything the user changes becomes a git commit.
 
@@ -287,7 +288,7 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 
 ### 9.1 Layout
 
-- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox and Projects.
+- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox, Skills and Projects.
 - The sidebar can be collapsed to icons; the main area's padding follows the sidebar width.
 - The sidebar shows the name of the folder the user is looking at, one link per
   top-level folder in the repository, a list of boards found in `kanban/`, Settings,
@@ -303,6 +304,7 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 | `/` | Landing page with "Sign in with GitHub". |
 | `/inbox` | Lists inbox items with preview and time; **New File** creates `inbox/<slug>.md`. |
 | `/docs/[...path]` | Document editor: rendered markdown, an edit mode, Save and Cancel, a **Mark Done** button, and a back link labelled with the top-level folder. |
+| `/skills` | Lists markdown documents from the `skills/` folder; **New Skill** creates one. |
 | `/research` | Groups research documents by project folder, collapsible, with a search box; **New Folder** and **New File** create items under `research/`. |
 | `/projects` | One card per project with colour, name, ticket counts per phase and total. |
 | `/projects/[project]` | The kanban board for one project. |
@@ -360,7 +362,7 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 
 ## 11. Tests and checks
 
-`npm run test:run` runs 31 test files (204 tests). The suites cover:
+`npm run test:run` runs 32 test files (205 tests). The suites cover:
 
 - the path guard (traversal, absolute paths, NUL bytes, symlink escapes, safe segments);
 - configuration loading and startup validation;

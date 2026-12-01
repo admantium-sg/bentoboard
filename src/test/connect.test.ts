@@ -17,7 +17,7 @@ vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 const execFileAsync = promisify(execFile)
 const TOKEN = 'glpat-task6-secret-token-654321'
 const LOGIN = 'alice'
-const FOLDERS = ['inbox', 'kanban', 'research']
+const FOLDERS = ['inbox', 'kanban', 'research', 'skills']
 const KEEPS = FOLDERS.map((folder) => `${folder}/.gitkeep`)
 
 let root: string
@@ -117,7 +117,7 @@ describe('startConnect', () => {
 
     expect(status).toEqual({ stage: 'done', project: 'site' })
     expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual([
-      'inbox/.gitkeep', 'kanban/.gitkeep', 'note.md', 'research/.gitkeep',
+      'inbox/.gitkeep', 'kanban/.gitkeep', 'note.md', 'research/.gitkeep', 'skills/.gitkeep',
     ])
     expect((await git(['show', '-s', '--format=%s', 'HEAD'], repoDir)).trim()).toBe('chore: add workspace folders')
     expect(lines(await git(['show', '--name-only', '--format=', 'HEAD'], repoDir))).toEqual(KEEPS)
@@ -131,11 +131,11 @@ describe('startConnect', () => {
     const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
 
     expect(lines(await git(['show', '--name-only', '--format=', 'HEAD'], repoDir))).toEqual([
-      'inbox/.gitkeep', 'research/.gitkeep',
+      'inbox/.gitkeep', 'research/.gitkeep', 'skills/.gitkeep',
     ])
     expect((await git(['show', 'HEAD:kanban/existing.md'], repoDir)).trim()).toBe('keep me')
     expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual([
-      'inbox/.gitkeep', 'kanban/existing.md', 'note.md', 'research/.gitkeep',
+      'inbox/.gitkeep', 'kanban/existing.md', 'note.md', 'research/.gitkeep', 'skills/.gitkeep',
     ])
   })
 
@@ -252,7 +252,7 @@ describe('startConnect', () => {
     expect((await git(['show', 'HEAD:local.md'], repoDir)).trim()).toBe('local work')
     expect((await git(['show', 'main:local.md'], remoteDir)).trim()).toBe('local work')
     expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual([
-      'inbox/.gitkeep', 'kanban/.gitkeep', 'local.md', 'note.md', 'research/.gitkeep',
+      'inbox/.gitkeep', 'kanban/.gitkeep', 'local.md', 'note.md', 'research/.gitkeep', 'skills/.gitkeep',
     ])
   })
 

@@ -176,7 +176,7 @@ export function Sidebar() {
         {/* Workspace folders - shown when not collapsed */}
         {!sidebarCollapsed && (
           <>
-            {folders.map((folder) => {
+            {folders.filter((folder) => folder !== 'skills').map((folder) => {
               const href = folderHref(folder)
               const isActive = pathname === href || pathname.startsWith(`${href}/`)
               return (
@@ -196,6 +196,19 @@ export function Sidebar() {
                 </Link>
               )
             })}
+            <Link
+              href="/skills"
+              className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
+              style={{
+                background: pathname.startsWith('/skills') ? 'var(--nav-item-active)' : 'transparent',
+                color: pathname.startsWith('/skills') ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
+              }}
+              onMouseEnter={(e) => { if (!pathname.startsWith('/skills')) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
+              onMouseLeave={(e) => { if (!pathname.startsWith('/skills')) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+            >
+              <FolderOpen size={18} strokeWidth={1.6} />
+              <span className="flex-1 text-[14px]">Skills</span>
+            </Link>
           </>
         )}
 
