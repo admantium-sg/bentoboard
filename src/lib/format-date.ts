@@ -20,7 +20,7 @@ type DatePart = 'year' | 'month' | 'day' | 'hour' | 'minute' | 'timeZoneName'
  * timezone of the browser that renders it. A missing or broken value
  * renders as the placeholder.
  */
-export function formatBerlinTimestamp(iso: string | undefined): string {
+export function formatTimestamp(iso: string | undefined): string {
   if (iso === undefined || iso.trim() === '') return NO_TIMESTAMP
 
   const date = new Date(iso)

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { formatBerlinTimestamp } from '@/lib/format-date'
+import { formatTimestamp } from '@/lib/format-date'
 import { pathHref } from '@/lib/path-href'
 import { useFolderTree } from '@/lib/use-folder-tree'
 
@@ -141,7 +141,7 @@ export default function InboxPage() {
                   className="text-[11px] font-mono flex-shrink-0 text-right w-[132px]"
                   style={{ color: 'var(--text-muted)' }}
                 >
-                  {formatBerlinTimestamp(file.modifiedAt)}
+                  {formatTimestamp(file.modifiedAt)}
                 </span>
               </div>
             ))}
