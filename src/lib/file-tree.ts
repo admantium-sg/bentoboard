@@ -122,6 +122,38 @@ export function filterTree(nodes: TreeNode[], term: string): TreeNode[] {
   return nodes.map(keep).filter((node): node is TreeNode => node !== null)
 }
 
+export interface FlatFile {
+  name: string
+  path: string
+  size?: number
+}
+
+/**
+ * Flatten a tree into a plain list of files, sorted by path. Used by the
+ * inbox, which shows files without any folder hierarchy.
+ */
+export function flattenFiles(nodes: TreeNode[]): FlatFile[] {
+  const files: FlatFile[] = []
+
+  const walk = (list: TreeNode[]) => {
+    for (const node of list) {
+      if (node.type === 'file') {
+        files.push({
+          name: node.name,
+          path: node.path,
+          ...(node.size === undefined ? {} : { size: node.size }),
+        })
+        continue
+      }
+      walk(node.children ?? [])
+    }
+  }
+
+  walk(nodes)
+  files.sort((a, b) => a.path.localeCompare(b.path))
+  return files
+}
+
 /** Count the files and folders of a tree. */
 export function countTree(nodes: TreeNode[]): { files: number; folders: number } {
   let files = 0

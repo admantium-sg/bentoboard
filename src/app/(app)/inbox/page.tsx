@@ -1,18 +1,31 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { useBentoStore } from '@/lib/store'
-import { PageHeader } from '@/components/ui/PageHeader'
-import { EmptyState } from '@/components/ui/EmptyState'
-import { formatRelativeTime, getDocPreview } from '@/lib/utils'
-import { Dialog } from '@/components/ui/Dialog'
-import { Button } from '@/components/ui/Button'
-import { Plus, FileText } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { FileText, Plus } from 'lucide-react'
+
+import { Button } from '@/components/ui/Button'
+import { Dialog } from '@/components/ui/Dialog'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { flattenFiles, type FlatFile, type TreeNode } from '@/lib/file-tree'
 import { pathHref } from '@/lib/path-href'
 
+const ROOT = 'inbox'
+
+function formatSize(size: number | undefined): string {
+  if (size === undefined) return ''
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} kB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function isDocument(name: string): boolean {
+  return name.endsWith('.md') || name.endsWith('.txt')
+}
+
 export default function InboxPage() {
-  const { docs, setDocs } = useBentoStore()
+  const [files, setFiles] = useState<FlatFile[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [newFileTitle, setNewFileTitle] = useState('')
@@ -20,24 +33,28 @@ export default function InboxPage() {
   const [isCreating, setIsCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    async function fetchInboxDocs() {
-      setIsLoading(true)
-      try {
-        const res = await fetch('/api/docs/list?category=inbox')
-        if (!res.ok) throw new Error('Failed to fetch inbox docs')
-        const data = await res.json()
-        setDocs(data.docs || [])
-      } catch (err) {
-        console.error('Failed to fetch inbox docs:', err)
-        setError('Failed to load inbox')
-      } finally {
-        setIsLoading(false)
+  const loadInbox = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const res = await fetch(`/api/fs/tree?path=${ROOT}`, { signal })
+      if (!res.ok) throw new Error('Failed to load inbox')
+      const data: unknown = await res.json()
+      const nodes = (data as { tree?: unknown }).tree
+      if (!Array.isArray(nodes)) throw new Error('Unexpected tree payload')
+      if (!signal?.aborted) setFiles(flattenFiles(nodes as TreeNode[]))
+    } catch (cause) {
+      if (!signal?.aborted) {
+        setError(cause instanceof Error ? cause.message : 'Failed to load inbox')
       }
+    } finally {
+      if (!signal?.aborted) setIsLoading(false)
     }
+  }, [])
 
-    fetchInboxDocs()
-  }, [setDocs])
+  useEffect(() => {
+    const controller = new AbortController()
+    void loadInbox(controller.signal)
+    return () => controller.abort()
+  }, [loadInbox])
 
   async function handleCreateFile() {
     if (!newFileTitle.trim()) return
@@ -46,7 +63,7 @@ export default function InboxPage() {
 
     try {
       const filename = newFileTitle.trim().replace(/[^a-zA-Z0-9\s-]/g, '').replace(/\s+/g, '-').toLowerCase()
-      const docPath = `inbox/${filename}.md`
+      const docPath = `${ROOT}/${filename}.md`
       const content = newFileContent || `# ${newFileTitle}\n\n`
       const fullContent = content.startsWith('# ') ? content : `# ${newFileTitle}\n\n${content}`
 
@@ -57,29 +74,20 @@ export default function InboxPage() {
       })
 
       if (!res.ok) {
-        const data = await res.json()
-        throw new Error(data.error || 'Failed to create file')
-      }
-
-      // Refresh docs list
-      const listRes = await fetch('/api/docs/list?category=inbox')
-      if (listRes.ok) {
-        const data = await listRes.json()
-        setDocs(data.docs || [])
+        const data: unknown = await res.json().catch(() => ({}))
+        throw new Error((data as { error?: string }).error ?? 'Failed to create file')
       }
 
       setIsDialogOpen(false)
       setNewFileTitle('')
       setNewFileContent('')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create file')
+      await loadInbox()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Failed to create file')
     } finally {
       setIsCreating(false)
     }
   }
-
-  // Filter to only inbox category
-  const inboxDocs = docs.filter((doc) => doc.category === 'inbox')
 
   if (isLoading) {
     return (
@@ -110,43 +118,51 @@ export default function InboxPage() {
         }
       />
 
-      {error && (
-        <div className="mb-4 p-3 rounded-lg text-[13px]" style={{ background: 'var(--danger)', color: 'white' }}>
+      {error !== null && (
+        <div role="alert" className="mb-4 p-3 rounded-lg text-[13px]" style={{ background: 'var(--danger)', color: 'white' }}>
           {error}
         </div>
       )}
 
-      {inboxDocs.length === 0 ? (
+      {files.length === 0 ? (
         <EmptyState
           title="Inbox is empty"
           description="Capture ideas, tasks, and notes here. Click 'New File' to add your first item."
         />
       ) : (
-        <div className="space-y-3">
-          {inboxDocs.map((doc) => (
-            <Link
-              key={doc.path}
-              href={pathHref('/docs', doc.path)}
-              className="glass-card p-4 cursor-pointer hover:opacity-80 transition-opacity block"
-            >
-              <div className="flex items-start gap-3">
-                <FileText size={18} className="flex-shrink-0 mt-0.5" style={{ color: 'var(--text-muted)' }} />
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-[15px] font-medium mb-1 truncate" style={{ color: 'var(--text-primary)' }}>
-                    {doc.title}
-                  </h3>
-                  {getDocPreview(doc.content, 150) && (
-                    <p className="text-[13px] line-clamp-2 mb-2" style={{ color: 'var(--text-secondary)' }}>
-                      {getDocPreview(doc.content, 150)}
-                    </p>
-                  )}
-                  <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                    {formatRelativeTime(doc.modifiedAt)}
+        <div className="glass-card p-2">
+          <div className="flex items-center gap-3 px-3 py-2 text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
+            <span>{files.length} files</span>
+          </div>
+          <div className="border-t" style={{ borderColor: 'var(--divider)' }}>
+            {files.map((file) => (
+              <div
+                key={file.path}
+                className="flex items-center gap-2 py-2 px-3 hover:bg-[var(--nav-item-hover)] rounded-lg transition-colors"
+              >
+                <FileText size={15} strokeWidth={1.6} className="flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
+                {isDocument(file.name) ? (
+                  <Link
+                    href={pathHref('/docs', `${ROOT}/${file.path}`)}
+                    className="text-[13px] truncate hover:underline"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {file.name}
+                  </Link>
+                ) : (
+                  <span className="text-[13px] truncate" style={{ color: 'var(--text-primary)' }}>
+                    {file.name}
                   </span>
-                </div>
+                )}
+                <span className="text-[11px] font-mono truncate" style={{ color: 'var(--text-muted)' }}>
+                  {file.path}
+                </span>
+                <span className="text-[11px] font-mono ml-auto flex-shrink-0" style={{ color: 'var(--text-muted)' }}>
+                  {formatSize(file.size)}
+                </span>
               </div>
-            </Link>
-          ))}
+            ))}
+          </div>
         </div>
       )}
 

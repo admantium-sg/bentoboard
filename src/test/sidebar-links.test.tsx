@@ -9,11 +9,14 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }))
 
-function lsResponse(entries: Array<{ path: string; type: string }>): Response {
-  return new Response(JSON.stringify({ entries }), {
-    status: 200,
-    headers: { 'content-type': 'application/json' },
-  })
+function gitStatusResponse(): Response {
+  return new Response(JSON.stringify({
+    repoPath: '/tmp/repo',
+    branch: 'main',
+    ahead: 0,
+    lastPushAt: null,
+    lastResult: 'ok',
+  }), { status: 200, headers: { 'content-type': 'application/json' } })
 }
 
 describe('desktop sidebar', () => {
@@ -23,93 +26,82 @@ describe('desktop sidebar', () => {
     navigation.pathname = '/'
   })
 
-  it('renders one link per folder in the repository', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => lsResponse([
-      { path: 'inbox', type: 'directory' },
-      { path: 'projects', type: 'directory' },
-      { path: 'research', type: 'directory' },
-      { path: 'skills', type: 'directory' },
-      { path: 'README.md', type: 'file' },
-    ])))
-
-    const { Sidebar } = await import('../components/layout/Sidebar')
-    render(createElement(Sidebar))
-
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Projects' })).toBeTruthy())
-    const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
-
-    expect(hrefs).toContain('/projects')
-    expect(hrefs).not.toContain('/workspace/projects')
-    expect(hrefs).toContain('/inbox')
-    expect(hrefs).toContain('/research')
-    expect(hrefs.filter((href) => href === '/skills')).toHaveLength(1)
-    expect(hrefs).not.toContain('/workspace/inbox')
-    expect(hrefs).not.toContain('/workspace/research')
-    expect(hrefs).not.toContain('/workspace/README.md')
-    expect(hrefs.filter((href) => href === '/files')).toHaveLength(1)
-  })
-
-  it('lists every folder exactly once', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => lsResponse([
-      { path: 'inbox', type: 'directory' },
-      { path: 'projects', type: 'directory' },
-    ])))
+  it('shows the menu in the order inbox, projects, skills, research', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => gitStatusResponse()))
 
     const { Sidebar } = await import('../components/layout/Sidebar')
     render(createElement(Sidebar))
 
     await waitFor(() => expect(screen.getByRole('link', { name: 'Inbox' })).toBeTruthy())
-    const names = screen.getAllByRole('link').map((link) => link.textContent?.trim())
-    const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
 
-    expect(names.filter((name) => name === 'Inbox')).toHaveLength(1)
-    expect(names.filter((name) => name === 'Projects')).toHaveLength(1)
-    expect(names.filter((name) => name === 'Files')).toHaveLength(1)
-    expect(hrefs.filter((href) => href === '/projects')).toHaveLength(1)
-    expect(hrefs).not.toContain('/workspace/projects')
+    const links = screen.getAllByRole('link').map((link) => link.textContent?.trim())
+    const order = ['Inbox', 'Projects', 'Skills', 'Research']
+    const positions = order.map((name) => links.indexOf(name))
+
+    expect(positions.every((position) => position >= 0)).toBe(true)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
   })
 
-  it('leads with the main entries and groups the dedicated views', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => lsResponse([
-      { path: 'inbox', type: 'directory' },
-      { path: 'projects', type: 'directory' },
-      { path: 'research', type: 'directory' },
-      { path: 'skills', type: 'directory' },
-      { path: 'notes', type: 'directory' },
-    ])))
+  it('links every menu entry to its own view', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => gitStatusResponse()))
 
     const { Sidebar } = await import('../components/layout/Sidebar')
     render(createElement(Sidebar))
 
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Skills' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Research' })).toBeTruthy())
 
-    expect(screen.getByText('Dedicated views')).toBeTruthy()
-    expect(screen.getByText('Folders')).toBeTruthy()
+    const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
+
+    expect(hrefs).toContain('/inbox')
+    expect(hrefs).toContain('/projects')
+    expect(hrefs).toContain('/skills')
+    expect(hrefs).toContain('/research')
+    expect(hrefs).toContain('/files')
+    expect(hrefs).toContain('/settings')
+  })
+
+  it('keeps the file explorer in its own bar', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => gitStatusResponse()))
+
+    const { Sidebar } = await import('../components/layout/Sidebar')
+    render(createElement(Sidebar))
+
+    await waitFor(() => expect(screen.getByRole('link', { name: 'File Explorer' })).toBeTruthy())
 
     const links = screen.getAllByRole('link').map((link) => ({
       name: link.textContent?.trim(),
       href: link.getAttribute('href'),
     }))
 
-    expect(links.find((link) => link.name === 'Projects')?.href).toBe('/projects')
-    expect(links.find((link) => link.name === 'Files')?.href).toBe('/files')
-    expect(links.find((link) => link.name === 'Inbox')?.href).toBe('/inbox')
-    expect(links.find((link) => link.name === 'Skills')?.href).toBe('/skills')
-    expect(links.find((link) => link.name === 'Research')?.href).toBe('/research')
-    expect(links.find((link) => link.name === 'Notes')?.href).toBe('/workspace/notes')
+    expect(links.find((link) => link.name === 'File Explorer')?.href).toBe('/files')
   })
 
-  it('names the current workspace without offering a workspace picker', async () => {
-    navigation.pathname = '/workspace/research'
-    vi.stubGlobal('fetch', vi.fn(async () => lsResponse([
-      { path: 'research', type: 'directory' },
-    ])))
+  it('shows no folders of the repository and no boards', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => gitStatusResponse()))
 
     const { Sidebar } = await import('../components/layout/Sidebar')
     render(createElement(Sidebar))
 
-    await waitFor(() => expect(screen.getByText('Workspace')).toBeTruthy())
-    expect(screen.getByText('Workspace').parentElement?.textContent).toContain('Research')
-    expect(screen.queryByRole('button', { name: /workspace/i })).toBeNull()
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Projects' })).toBeTruthy())
+
+    const names = screen.getAllByRole('link').map((link) => link.textContent?.trim())
+    const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
+
+    expect(names.filter((name) => name === 'Boards')).toHaveLength(0)
+    expect(names.filter((name) => name === 'Dedicated views')).toHaveLength(0)
+    expect(names.filter((name) => name === 'Folders')).toHaveLength(0)
+    expect(hrefs.filter((href) => href?.startsWith('/workspace/'))).toHaveLength(0)
+  })
+
+  it('puts the settings at the bottom of the bar', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => gitStatusResponse()))
+
+    const { Sidebar } = await import('../components/layout/Sidebar')
+    render(createElement(Sidebar))
+
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy())
+
+    const names = screen.getAllByRole('link').map((link) => link.textContent?.trim())
+    expect(names[names.length - 1]).toBe('Settings')
   })
 })

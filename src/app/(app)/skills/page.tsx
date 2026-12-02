@@ -1,27 +1,19 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import Link from 'next/link'
-import { FileText, Plus } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { pathHref } from '@/lib/path-href'
-import { useBentoStore } from '@/lib/store'
-import { formatRelativeTime } from '@/lib/utils'
+import { FolderTree } from '@/components/files/FolderTree'
+import type { TreeNode } from '@/lib/file-tree'
+import { Plus } from 'lucide-react'
 
-interface SkillDoc {
-  path: string
-  title: string
-  category: string
-  project: string
-  modifiedAt: string
-}
+const ROOT = 'skills'
 
 export default function SkillsPage() {
-  const { docs, setDocs } = useBentoStore()
+  const [tree, setTree] = useState<TreeNode[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [newTitle, setNewTitle] = useState('')
@@ -29,28 +21,28 @@ export default function SkillsPage() {
   const [isCreating, setIsCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const loadSkills = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const res = await fetch(`/api/fs/tree?path=${ROOT}`, { signal })
+      if (!res.ok) throw new Error('Failed to load skills')
+      const data: unknown = await res.json()
+      const nodes = (data as { tree?: unknown }).tree
+      if (!Array.isArray(nodes)) throw new Error('Unexpected tree payload')
+      if (!signal?.aborted) setTree(nodes as TreeNode[])
+    } catch (cause) {
+      if (!signal?.aborted) {
+        setError(cause instanceof Error ? cause.message : 'Failed to load skills')
+      }
+    } finally {
+      if (!signal?.aborted) setIsLoading(false)
+    }
+  }, [])
+
   useEffect(() => {
     const controller = new AbortController()
-
-    async function loadSkills() {
-      setIsLoading(true)
-      try {
-        const res = await fetch('/api/docs/list?category=skills', { signal: controller.signal })
-        if (!res.ok) throw new Error('Failed to fetch skills')
-        const data: unknown = await res.json()
-        if (!controller.signal.aborted) {
-          setDocs((data as { docs?: SkillDoc[] }).docs ?? [])
-        }
-      } catch {
-        if (!controller.signal.aborted) setError('Failed to load skills')
-      } finally {
-        if (!controller.signal.aborted) setIsLoading(false)
-      }
-    }
-
-    void loadSkills()
+    void loadSkills(controller.signal)
     return () => controller.abort()
-  }, [setDocs])
+  }, [loadSkills])
 
   async function handleCreate() {
     const name = newTitle.trim().replace(/[^a-zA-Z0-9\s-]/g, '').replace(/\s+/g, '-').toLowerCase()
@@ -59,7 +51,7 @@ export default function SkillsPage() {
     setIsCreating(true)
     setError(null)
     try {
-      const docPath = `skills/${name}.md`
+      const docPath = `${ROOT}/${name}.md`
       const content = newContent.trim() === '' ? `# ${newTitle.trim()}\n\n` : newContent
       const res = await fetch(`/api/docs/${docPath}`, {
         method: 'POST',
@@ -71,22 +63,16 @@ export default function SkillsPage() {
         throw new Error((data as { error?: string }).error ?? 'Failed to create skill')
       }
 
-      const listRes = await fetch('/api/docs/list?category=skills')
-      if (listRes.ok) {
-        const data: unknown = await listRes.json()
-        setDocs((data as { docs?: SkillDoc[] }).docs ?? [])
-      }
       setIsDialogOpen(false)
       setNewTitle('')
       setNewContent('')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create skill')
+      await loadSkills()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Failed to create skill')
     } finally {
       setIsCreating(false)
     }
   }
-
-  const skillDocs = docs.filter((doc) => doc.category === 'skills')
 
   return (
     <div className="animate-fade-in max-w-5xl">
@@ -110,34 +96,13 @@ export default function SkillsPage() {
         <div role="status" className="glass-card p-12 text-center" style={{ color: 'var(--text-muted)' }}>
           Loading skills...
         </div>
-      ) : skillDocs.length === 0 ? (
+      ) : tree.length === 0 ? (
         <EmptyState
           title="No skills yet"
           description="Add a document to the skills folder of your repository."
         />
       ) : (
-        <div className="space-y-3">
-          {skillDocs.map((doc) => (
-            <Link
-              key={doc.path}
-              href={pathHref('/docs', doc.path)}
-              className="glass-card p-4 flex items-center gap-3 hover:opacity-80 transition-opacity"
-            >
-              <FileText size={18} style={{ color: 'var(--text-muted)' }} />
-              <div className="flex-1 min-w-0">
-                <h3 className="text-[15px] font-medium truncate" style={{ color: 'var(--text-primary)' }}>
-                  {doc.title}
-                </h3>
-                <p className="text-[12px] font-mono truncate" style={{ color: 'var(--text-muted)' }}>
-                  {doc.path}
-                </p>
-              </div>
-              <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                {formatRelativeTime(doc.modifiedAt)}
-              </span>
-            </Link>
-          ))}
-        </div>
+        <FolderTree nodes={tree} root={ROOT} />
       )}
 
       <Dialog

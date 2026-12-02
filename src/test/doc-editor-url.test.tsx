@@ -9,8 +9,6 @@ vi.mock('next/navigation', () => ({
   useRouter: () => router,
 }))
 
-import { useBentoStore } from '../lib/store'
-
 const ENCODED = '/api/docs/research/what%3Fwhy%23note.md'
 
 function jsonResponse(body: unknown): Response {
@@ -74,22 +72,23 @@ describe('document editor URLs', () => {
   })
 
   it('encodes special characters in document links', async () => {
-    useBentoStore.setState({ docs: [] })
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({
-      docs: [{
-        path: 'what?why#note.md',
-        title: 'Odd name',
-        category: 'inbox',
-        project: 'general',
-        modifiedAt: '2026-01-01T00:00:00Z',
-      }],
-    })))
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.startsWith('/api/fs/tree')) {
+        return jsonResponse({
+          path: 'inbox',
+          tree: [{ name: 'what?why#note.md', path: 'what?why#note.md', type: 'file' }],
+        })
+      }
+      return jsonResponse({ docs: [] })
+    }))
     const { default: InboxPage } = await import('../app/(app)/inbox/page')
 
     render(createElement(InboxPage))
 
     await waitFor(() => {
-      expect(screen.getByText('Odd name').closest('a')?.getAttribute('href')).toBe('/docs/what%3Fwhy%23note.md')
+      expect(screen.getByRole('link', { name: 'what?why#note.md' }).getAttribute('href'))
+        .toBe('/docs/inbox/what%3Fwhy%23note.md')
     })
   })
 })
