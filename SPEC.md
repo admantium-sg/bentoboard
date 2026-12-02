@@ -358,7 +358,7 @@ The rules the gate holds:
 | Route | What it does |
 |---|---|
 | `/` | Landing page with "Sign in with GitHub". |
-| `/inbox` | Flat list of the files of the `inbox/` folder, no folders; **New File** creates `inbox/<slug>.md`. |
+| `/inbox` | Flat list of the files of the `inbox/` folder, no folders; **New File** creates `inbox/<slug>.md`. Every row shows the size and the last modification time. |
 | `/docs/[...path]` | Document editor: rendered markdown, an edit mode, Save and Cancel, a **Mark Done** button, and a back link labelled with the top-level folder. |
 | `/skills` | Folder navigation over the `skills/` folder; **New Skill** creates a markdown file. |
 | `/research` | Folder navigation over the `research/` folder, with a search box; **New Folder** and **New File** create items under `research/`. |
@@ -372,7 +372,21 @@ The rules the gate holds:
 | `/settings` | List of projects and a five-way theme picker. |
 | `/connect` | GitHub repository picker and connect progress. |
 
-### 9.4 File browser behaviours
+### 9.4 The modification time of a file
+
+A git tree holds no modification time, so the last change of a file comes from the commit that
+touched it. One `git log` run per folder gives the date of every path in it; the newest commit
+wins. A file that was never committed has no commit date and falls back to the modification time
+of the working copy.
+
+The value is transported as an ISO date in UTC and rendered in Berlin local time, so the result
+does not depend on the timezone of the browser: `2026-12-02 19:13 CET` in winter, `2026-07-01
+12:00 CEST` in summer. The offset in the label tells the reader which one it is. A file without a
+readable date shows a placeholder.
+
+In the inbox the time is the last column, right-aligned, behind the size.
+
+### 9.5 File browser behaviours
 
 - Files and folders are listed in separate groups, folders first.
 - Each item can be selected with a checkbox; "select all" per group; **Escape** clears the
@@ -385,20 +399,20 @@ The rules the gate holds:
 - Folder and file names are stripped to letters, digits, dashes and underscores before
   being sent.
 
-### 9.5 Themes
+### 9.6 Themes
 
 Five themes — Light, Dark, Forest, Desert and Mountain — defined as CSS custom properties in
 `src/app/globals.css`. The theme is stored in `localStorage` under `bb-theme`, applied as
 `data-theme` on `<html>`, and set by an inline script in the document head so there is no
 flash on load. The sidebar cycles through the themes; Settings offers all five at once.
 
-### 9.6 Shared UI components
+### 9.7 Shared UI components
 
 `Button` (five variants, three sizes, loading state), `Dialog` (Escape to close, click
 outside to close, body scroll locked while open), `EmptyState`, `ErrorPopup`, `PageHeader`,
 `AutoSaveIndicator` and its `useAutoSave` hook, `JsonViewer`.
 
-### 9.7 Client state (`src/lib/store.ts`)
+### 9.8 Client state (`src/lib/store.ts`)
 
 A Zustand store holds the projects, the ticket map keyed by `project/id`, the document
 list, the agent status list, the selected project, the sidebar collapsed flag and the
