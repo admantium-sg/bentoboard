@@ -1,20 +1,19 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { FolderTree } from '@/components/files/FolderTree'
-import type { TreeNode } from '@/lib/file-tree'
+import { useFolderTree } from '@/lib/use-folder-tree'
 import { Search, FolderPlus, FilePlus } from 'lucide-react'
 
 const ROOT = 'research'
 
 export default function ResearchPage() {
-  const [tree, setTree] = useState<TreeNode[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  const { nodes, error, isLoading, reload } = useFolderTree(ROOT)
   const [searchQuery, setSearchQuery] = useState('')
   const [isFolderDialogOpen, setIsFolderDialogOpen] = useState(false)
   const [isFileDialogOpen, setIsFileDialogOpen] = useState(false)
@@ -22,35 +21,12 @@ export default function ResearchPage() {
   const [newFileName, setNewFileName] = useState('')
   const [newFileContent, setNewFileContent] = useState('')
   const [isCreating, setIsCreating] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const loadResearch = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const res = await fetch(`/api/fs/tree?path=${ROOT}`, { signal })
-      if (!res.ok) throw new Error('Failed to load research')
-      const data: unknown = await res.json()
-      const nodes = (data as { tree?: unknown }).tree
-      if (!Array.isArray(nodes)) throw new Error('Unexpected tree payload')
-      if (!signal?.aborted) setTree(nodes as TreeNode[])
-    } catch (cause) {
-      if (!signal?.aborted) {
-        setError(cause instanceof Error ? cause.message : 'Failed to load research')
-      }
-    } finally {
-      if (!signal?.aborted) setIsLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void loadResearch(controller.signal)
-    return () => controller.abort()
-  }, [loadResearch])
+  const [createError, setCreateError] = useState<string | null>(null)
 
   async function handleCreateFolder() {
     if (!newFolderName.trim()) return
     setIsCreating(true)
-    setError(null)
+    setCreateError(null)
 
     try {
       const folderPath = `${ROOT}/${newFolderName.trim().replace(/[^a-zA-Z0-9-_]/g, '')}`
@@ -67,9 +43,9 @@ export default function ResearchPage() {
 
       setIsFolderDialogOpen(false)
       setNewFolderName('')
-      await loadResearch()
+      reload()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Failed to create folder')
+      setCreateError(cause instanceof Error ? cause.message : 'Failed to create folder')
     } finally {
       setIsCreating(false)
     }
@@ -78,7 +54,7 @@ export default function ResearchPage() {
   async function handleCreateFile() {
     if (!newFileName.trim()) return
     setIsCreating(true)
-    setError(null)
+    setCreateError(null)
 
     try {
       const fileName = newFileName.trim().replace(/[^a-zA-Z0-9-_]/g, '')
@@ -100,9 +76,9 @@ export default function ResearchPage() {
       setIsFileDialogOpen(false)
       setNewFileName('')
       setNewFileContent('')
-      await loadResearch()
+      reload()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Failed to create file')
+      setCreateError(cause instanceof Error ? cause.message : 'Failed to create file')
     } finally {
       setIsCreating(false)
     }
@@ -163,13 +139,13 @@ export default function ResearchPage() {
         </div>
       )}
 
-      {tree.length === 0 ? (
+      {nodes.length === 0 ? (
         <EmptyState
           title="No research yet"
           description="Research files from the research/ directory will appear here."
         />
       ) : (
-        <FolderTree nodes={tree} root={ROOT} filter={searchQuery} />
+        <FolderTree nodes={nodes} root={ROOT} filter={searchQuery} />
       )}
 
       {/* New Folder Dialog */}
@@ -193,6 +169,11 @@ export default function ResearchPage() {
               autoFocus
             />
           </div>
+          {createError !== null && (
+            <div role="alert" className="p-3 rounded-lg text-[13px]" style={{ background: 'var(--danger)', color: 'white' }}>
+              {createError}
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="ghost" size="sm" onClick={() => setIsFolderDialogOpen(false)}>
               Cancel
@@ -242,6 +223,11 @@ export default function ResearchPage() {
               className="input-glass w-full min-h-[150px] px-3 py-2 text-[13px] font-mono"
             />
           </div>
+          {createError !== null && (
+            <div role="alert" className="p-3 rounded-lg text-[13px]" style={{ background: 'var(--danger)', color: 'white' }}>
+              {createError}
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="ghost" size="sm" onClick={() => setIsFileDialogOpen(false)}>
               Cancel

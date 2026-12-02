@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { FileText, Plus } from 'lucide-react'
 
@@ -8,8 +8,8 @@ import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { flattenFiles, type FlatFile, type TreeNode } from '@/lib/file-tree'
 import { pathHref } from '@/lib/path-href'
+import { useFolderTree } from '@/lib/use-folder-tree'
 
 const ROOT = 'inbox'
 
@@ -25,41 +25,17 @@ function isDocument(name: string): boolean {
 }
 
 export default function InboxPage() {
-  const [files, setFiles] = useState<FlatFile[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  const { files, error, isLoading, reload } = useFolderTree(ROOT)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [newFileTitle, setNewFileTitle] = useState('')
   const [newFileContent, setNewFileContent] = useState('')
   const [isCreating, setIsCreating] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const loadInbox = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const res = await fetch(`/api/fs/tree?path=${ROOT}`, { signal })
-      if (!res.ok) throw new Error('Failed to load inbox')
-      const data: unknown = await res.json()
-      const nodes = (data as { tree?: unknown }).tree
-      if (!Array.isArray(nodes)) throw new Error('Unexpected tree payload')
-      if (!signal?.aborted) setFiles(flattenFiles(nodes as TreeNode[]))
-    } catch (cause) {
-      if (!signal?.aborted) {
-        setError(cause instanceof Error ? cause.message : 'Failed to load inbox')
-      }
-    } finally {
-      if (!signal?.aborted) setIsLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void loadInbox(controller.signal)
-    return () => controller.abort()
-  }, [loadInbox])
+  const [createError, setCreateError] = useState<string | null>(null)
 
   async function handleCreateFile() {
     if (!newFileTitle.trim()) return
     setIsCreating(true)
-    setError(null)
+    setCreateError(null)
 
     try {
       const filename = newFileTitle.trim().replace(/[^a-zA-Z0-9\s-]/g, '').replace(/\s+/g, '-').toLowerCase()
@@ -81,9 +57,9 @@ export default function InboxPage() {
       setIsDialogOpen(false)
       setNewFileTitle('')
       setNewFileContent('')
-      await loadInbox()
+      reload()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Failed to create file')
+      setCreateError(cause instanceof Error ? cause.message : 'Failed to create file')
     } finally {
       setIsCreating(false)
     }
@@ -197,6 +173,11 @@ export default function InboxPage() {
               className="input-glass w-full min-h-[150px] px-3 py-2 text-[13px] font-mono"
             />
           </div>
+          {createError !== null && (
+            <div role="alert" className="p-3 rounded-lg text-[13px]" style={{ background: 'var(--danger)', color: 'white' }}>
+              {createError}
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="ghost" size="sm" onClick={() => setIsDialogOpen(false)}>
               Cancel
