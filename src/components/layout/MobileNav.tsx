@@ -2,16 +2,17 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useBentoStore } from '@/lib/store'
-import { Inbox, FileText, Lightbulb, FolderOpen, CheckSquare } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Inbox, FileText, Folder, FolderOpen, FlaskConical } from 'lucide-react'
+import { MOBILE_ENTRIES } from '@/lib/navigation-spec'
 
-const TABS = [
-  { href: '/inbox',  label: 'Inbox',  icon: <Inbox       size={20} strokeWidth={1.75} /> },
-  { href: '/drafts', label: 'Drafts', icon: <FileText     size={20} strokeWidth={1.75} /> },
-  { href: '/ideas',  label: 'Ideas',  icon: <Lightbulb    size={20} strokeWidth={1.75} /> },
-  { href: '/files',  label: 'Files',  icon: <FolderOpen   size={20} strokeWidth={1.75} /> },
-  { href: '/tasks',  label: 'Tasks',  icon: <CheckSquare  size={20} strokeWidth={1.75} /> },
-]
+const ICONS: Record<string, ReactNode> = {
+  '/inbox': <Inbox size={20} strokeWidth={1.75} />,
+  '/projects': <FolderOpen size={20} strokeWidth={1.75} />,
+  '/skills': <FileText size={20} strokeWidth={1.75} />,
+  '/research': <FlaskConical size={20} strokeWidth={1.75} />,
+  '/files': <Folder size={20} strokeWidth={1.75} />,
+}
 
 export function MobileNav() {
   const pathname = usePathname()
@@ -27,19 +28,19 @@ export function MobileNav() {
           borderTop: '1px solid var(--divider)',
         }}
       >
-        {TABS.map((tab) => {
-          const isActive = pathname === tab.href || pathname.startsWith(tab.href + '/')
+        {MOBILE_ENTRIES.map((entry) => {
+          const isActive = pathname === entry.href || pathname.startsWith(entry.href + '/')
 
           return (
             <Link
-              key={tab.href}
-              href={tab.href}
+              key={entry.href}
+              href={entry.href}
               className="flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl transition-all duration-150 relative"
               style={{ color: isActive ? 'var(--nav-item-active-text)' : 'var(--text-muted)' }}
             >
-              {tab.icon}
+              {ICONS[entry.href]}
               <span className="text-[9px] font-medium tracking-wide">
-                {tab.label}
+                {entry.shortLabel ?? entry.label}
               </span>
             </Link>
           )

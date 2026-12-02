@@ -1,13 +1,16 @@
 /**
  * Leave File Tracker - JSON Lines DB
  * Server-only module - do not import from client components
+ *
+ * The files come from the repository, the database is local app bookkeeping.
  */
 
 import 'server-only'
 import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
-import { getWorkspacePath } from './workspace'
+
+import { headFile, lastCommitTime, listTreeRecursive, readBlobBytes, type GitRepo } from './git/repo'
 
 const DB_FILE = '.leave-db.jsonl'
 const TRACKED_EXTENSIONS = ['.md', '.txt', '.pdf', '.json', '.yaml', '.yml']
@@ -21,24 +24,26 @@ export interface LeaveEntry {
   created_at: string
   done_at?: string
   md5_at_done?: string
+  /** Size and modification time of the file when the entry was written. */
+  size?: number
+  mtime?: number
 }
 
-function getDbPath(): string {
-  return path.join(getWorkspacePath(), DB_FILE)
+function getDbPath(workspaceRoot: string): string {
+  return path.join(workspaceRoot, DB_FILE)
 }
 
-function computeMd5(content: string): string {
-  return crypto.createHash('md5').update(content, 'utf-8').digest('hex')
+function gitRepo(workspaceRoot: string): GitRepo {
+  return { dir: workspaceRoot, env: process.env }
 }
 
-function computeFileMd5(fullPath: string): string {
-  const content = fs.readFileSync(fullPath, 'utf-8')
-  return computeMd5(content)
+function computeMd5(content: Buffer): string {
+  return crypto.createHash('md5').update(content).digest('hex')
 }
 
 /** Read all entries from the JSON Lines DB */
-export function readEntries(): LeaveEntry[] {
-  const dbPath = getDbPath()
+export function readEntries(workspaceRoot: string): LeaveEntry[] {
+  const dbPath = getDbPath(workspaceRoot)
   if (!fs.existsSync(dbPath)) return []
 
   const lines = fs.readFileSync(dbPath, 'utf-8').split('\n').filter(Boolean)
@@ -58,148 +63,187 @@ export function readEntries(): LeaveEntry[] {
   return Array.from(byPath.values())
 }
 
-function appendEntry(entry: LeaveEntry): void {
-  const dbPath = getDbPath()
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true })
-  fs.appendFileSync(dbPath, JSON.stringify(entry) + '\n', 'utf-8')
-}
-
 /** Get a single entry by path */
-export function getEntry(filePath: string): LeaveEntry | null {
-  const entries = readEntries()
+export function getEntry(workspaceRoot: string, filePath: string): LeaveEntry | null {
+  const entries = readEntries(workspaceRoot)
   return entries.find((e) => e.path === filePath) ?? null
 }
 
-/** Append one change; reads resolve to the latest entry for a path */
-export function upsertEntry(entry: LeaveEntry): void {
-  const existing = getEntry(entry.path)
-  appendEntry({
+/** Replace one change; the file holds only the latest entry per path */
+export function upsertEntry(workspaceRoot: string, entry: LeaveEntry): void {
+  const byPath = new Map(readEntries(workspaceRoot).map((item) => [item.path, item]))
+  const existing = byPath.get(entry.path)
+  byPath.set(entry.path, {
     ...entry,
     created_at: existing?.created_at ?? entry.created_at,
   })
+
+  writeEntries(workspaceRoot, byPath)
+}
+
+function writeEntries(workspaceRoot: string, byPath: Map<string, LeaveEntry>): void {
+  const dbPath = getDbPath(workspaceRoot)
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true })
+  // Write through a temporary file and rename so a crash cannot truncate the database.
+  const tempPath = `${dbPath}.${crypto.randomBytes(8).toString('hex')}.tmp`
+  fs.writeFileSync(
+    tempPath,
+    Array.from(byPath.values()).map((item) => JSON.stringify(item)).join('\n') + '\n',
+    'utf-8',
+  )
+  try {
+    fs.renameSync(tempPath, dbPath)
+  } catch (error) {
+    fs.rmSync(tempPath, { force: true })
+    throw error
+  }
+}
+
+interface FileState {
+  md5: string
+  size: number
+  mtime: number
+}
+
+/** The content hash and size of a file in HEAD. */
+async function fileState(workspaceRoot: string, filePath: string): Promise<FileState | null> {
+  const repo = gitRepo(workspaceRoot)
+  const file = await headFile(repo, filePath)
+  if (file === null) return null
+
+  const content = await readBlobBytes(repo, file.oid)
+  const mtime = Date.parse(await lastCommitTime(repo))
+  return {
+    md5: computeMd5(content),
+    size: file.size,
+    mtime: Number.isFinite(mtime) ? mtime : 0,
+  }
 }
 
 /** Mark a file as done */
-export function markDone(filePath: string): LeaveEntry {
-  const fullPath = path.join(getWorkspacePath(), filePath)
-  const md5 = computeFileMd5(fullPath)
+export async function markDone(workspaceRoot: string, filePath: string): Promise<LeaveEntry> {
+  const state = await fileState(workspaceRoot, filePath)
+  if (state === null) throw new Error(`File not found in the repository: ${filePath}`)
   const now = new Date().toISOString()
 
   const entry: LeaveEntry = {
     path: filePath,
     status: 'done',
-    md5,
+    md5: state.md5,
     created_at: now,
     done_at: now,
-    md5_at_done: md5,
+    md5_at_done: state.md5,
+    size: state.size,
+    mtime: state.mtime,
   }
 
-  upsertEntry(entry)
+  upsertEntry(workspaceRoot, entry)
   return entry
 }
 
 /** Reopen a file (mark as open) */
-export function markOpen(filePath: string): LeaveEntry {
-  const fullPath = path.join(getWorkspacePath(), filePath)
-  const md5 = computeFileMd5(fullPath)
+export async function markOpen(workspaceRoot: string, filePath: string): Promise<LeaveEntry> {
+  const state = await fileState(workspaceRoot, filePath)
+  if (state === null) throw new Error(`File not found in the repository: ${filePath}`)
   const now = new Date().toISOString()
 
   const entry: LeaveEntry = {
     path: filePath,
     status: 'open',
-    md5,
+    md5: state.md5,
     created_at: now,
+    size: state.size,
+    mtime: state.mtime,
   }
 
-  upsertEntry(entry)
+  upsertEntry(workspaceRoot, entry)
   return entry
 }
 
 /** Keep done (update md5_at_done to current md5) */
-export function keepDone(filePath: string): LeaveEntry {
-  const fullPath = path.join(getWorkspacePath(), filePath)
-  const md5 = computeFileMd5(fullPath)
+export async function keepDone(workspaceRoot: string, filePath: string): Promise<LeaveEntry> {
+  const state = await fileState(workspaceRoot, filePath)
+  if (state === null) throw new Error(`File not found in the repository: ${filePath}`)
   const now = new Date().toISOString()
 
   const entry: LeaveEntry = {
     path: filePath,
     status: 'done',
-    md5,
+    md5: state.md5,
     created_at: now,
     done_at: now,
-    md5_at_done: md5,
+    md5_at_done: state.md5,
+    size: state.size,
+    mtime: state.mtime,
   }
 
-  upsertEntry(entry)
+  upsertEntry(workspaceRoot, entry)
   return entry
 }
 
-/** Scan workspace and return all tracked files with current state */
-export function scanWorkspace(): LeaveEntry[] {
-  const workspaceRoot = getWorkspacePath()
-  const entries = readEntries()
+/** Scan the repository and return all tracked files with current state */
+export async function scanWorkspace(workspaceRoot: string): Promise<LeaveEntry[]> {
+  const entries = readEntries(workspaceRoot)
   const entryMap = new Map(entries.map((e) => [e.path, e]))
 
-  const trackedFiles = walkDir(workspaceRoot, '')
+  const repo = gitRepo(workspaceRoot)
+  const trackedFiles = await trackedPaths(repo)
+  const mtime = Date.parse(await lastCommitTime(repo))
+  const fileMtime = Number.isFinite(mtime) ? mtime : 0
 
   const result: LeaveEntry[] = []
 
-  for (const filePath of trackedFiles) {
-    const fullPath = path.join(workspaceRoot, filePath)
-    const currentMd5 = computeFileMd5(fullPath)
-    const existing = entryMap.get(filePath)
+  for (const file of trackedFiles) {
+    const existing = entryMap.get(file.path)
+    const content = await readBlobBytes(repo, file.oid)
+    const currentMd5 = computeMd5(content)
     const now = new Date().toISOString()
 
     if (existing) {
-      // Detect modified state
-      if (existing.status === 'done' && existing.md5_at_done && currentMd5 !== existing.md5_at_done) {
-        result.push({ ...existing, status: 'modified', md5: currentMd5 })
-      } else {
-        result.push({ ...existing, md5: currentMd5 })
+      const matchesDone = existing.md5_at_done !== undefined && currentMd5 === existing.md5_at_done
+      const modified = !matchesDone && existing.status === 'done'
+      const entry: LeaveEntry = {
+        ...existing,
+        status: matchesDone ? 'done' : modified ? 'modified' : existing.status,
+        md5: currentMd5,
+        size: file.size,
+        mtime: fileMtime,
       }
+      result.push(entry)
     } else {
-      // New file
-      result.push({
-        path: filePath,
+      const entry: LeaveEntry = {
+        path: file.path,
         status: 'open',
         md5: currentMd5,
         created_at: now,
-      })
+        size: file.size,
+        mtime: fileMtime,
+      }
+      result.push(entry)
     }
   }
+
+  writeEntries(workspaceRoot, new Map(result.map((entry) => [entry.path, entry])))
 
   return result
 }
 
-/** Recursively walk directory and return relative paths of tracked files */
-function walkDir(dir: string, relativeBase: string): string[] {
-  const results: string[] = []
+/** Every tracked file of the repository, relative to the workspace root. */
+async function trackedPaths(repo: GitRepo): Promise<{ path: string; oid: string; size: number }[]> {
+  const results: { path: string; oid: string; size: number }[] = []
 
-  if (!fs.existsSync(dir)) return results
-
-  const entries = fs.readdirSync(dir, { withFileTypes: true })
-
-  for (const entry of entries) {
-    if (entry.name === 'node_modules' || entry.name === '.git') continue
-    if (entry.name === DB_FILE) continue // skip the DB file itself
-
-    const relPath = relativeBase ? `${relativeBase}/${entry.name}` : entry.name
-
-    if (entry.isDirectory()) {
-      results.push(...walkDir(path.join(dir, entry.name), relPath))
-    } else if (entry.isFile()) {
-      const ext = path.extname(entry.name).toLowerCase()
-      if (TRACKED_EXTENSIONS.includes(ext)) {
-        results.push(relPath)
-      }
-    }
+  for (const entry of await listTreeRecursive(repo, 'HEAD', '')) {
+    if (entry.type !== 'blob' || entry.mode === '120000') continue
+    const ext = path.extname(entry.path).toLowerCase()
+    if (!TRACKED_EXTENSIONS.includes(ext)) continue
+    results.push({ path: entry.path, oid: entry.oid, size: entry.size })
   }
 
   return results
 }
 
 /** Get status summary for all tracked files */
-export function getStatusMap(): Map<string, LeaveStatus> {
-  const entries = scanWorkspace()
+export async function getStatusMap(workspaceRoot: string): Promise<Map<string, LeaveStatus>> {
+  const entries = await scanWorkspace(workspaceRoot)
   return new Map(entries.map((e) => [e.path, e.status]))
 }

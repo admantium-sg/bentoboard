@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
-import fs from 'fs'
-import path from 'path'
-
-import { getWorkspacePath } from '@/lib/workspace'
-import { PHASES } from '@/lib/phases'
-import { isSafeSegment, safeChild, unsafePathStatus } from '@/lib/path-guard'
-
-const getKanbanRoot = () => `${getWorkspacePath()}/kanban`
+import { BOARD_ROOT } from '@/lib/board'
+import { PHASES, isPhase } from '@/lib/phases'
+import { ticketDirectoryExists, ticketFiles, type TicketFile } from '@/lib/git/ticket-source'
+import { isSafeSegment, unsafePathStatus } from '@/lib/path-guard'
+import { parseTicketMarkdown } from '@/lib/parsers/ticketParser'
+import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
 interface Stats {
   total: number
@@ -21,7 +19,7 @@ interface Stats {
 /**
  * Calculate statistics for a project
  */
-function calculateProjectStats(projectPath: string): Stats {
+function calculateProjectStats(files: TicketFile[], project: string): Stats {
   const stats: Stats = {
     total: 0,
     byPhase: {},
@@ -31,43 +29,29 @@ function calculateProjectStats(projectPath: string): Stats {
     averageTaskCompletion: 0,
   }
 
-  for (const phase of PHASES) {
-    stats.byPhase[phase] = 0
-    const phasePath = safeChild(projectPath, phase)
+  for (const phase of PHASES) stats.byPhase[phase] = 0
 
-    if (!fs.existsSync(phasePath)) continue
+  for (const file of files) {
+    const phase = file.relativePath.split('/')[0]
+    if (!isPhase(phase)) continue
 
-    const files = fs.readdirSync(phasePath, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && !entry.isSymbolicLink() && entry.name.endsWith('.md'))
-      .map((entry) => entry.name)
+    stats.total++
+    stats.byPhase[phase]++
 
-    for (const file of files) {
-      stats.total++
-      stats.byPhase[phase]++
+    try {
+      const parsed = parseTicketMarkdown(file.content, `${BOARD_ROOT}/${project}/${file.relativePath}`, { phase, project })
+      if (!parsed.ticket) continue
 
-      const filePath = path.join(phasePath, file)
-      try {
-        const content = fs.readFileSync(filePath, 'utf-8')
+      const ticket = parsed.ticket
+      stats.totalTasks += ticket.tasks.length
+      stats.completedTasks += ticket.tasks.filter((task) => task.checked).length
 
-        // Extract priority
-        const priorityMatch = content.match(/Priority:\s*(\w+)/i)
-        if (priorityMatch) {
-          const p = priorityMatch[1].toLowerCase()
-          if (stats.byPriority[p] !== undefined) {
-            stats.byPriority[p]++
-          }
-        }
-
-        // Count tasks
-        const taskMatches = content.match(/^-\s*\[[ x]\]\s*.+/gm)
-        if (taskMatches) {
-          stats.totalTasks += taskMatches.length
-          const completedMatches = content.match(/^-\s*\[x\]\s*.+/gm)
-          stats.completedTasks += (completedMatches ? completedMatches.length : 0)
-        }
-      } catch {
-        // Skip files that can't be read
+      const priority = ticket.priority?.toLowerCase()
+      if (priority !== undefined && stats.byPriority[priority] !== undefined) {
+        stats.byPriority[priority]++
       }
+    } catch {
+      // Skip files that can't be read
     }
   }
 
@@ -92,16 +76,16 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Valid project required' }, { status: 400 })
     }
 
-    const projectPath = safeChild(getKanbanRoot(), project)
+    const workspaceRoot = await workspaceForRequest(request)
 
-    if (!fs.existsSync(projectPath)) {
+    if (!(await ticketDirectoryExists(workspaceRoot, `${BOARD_ROOT}/${project}`))) {
       return NextResponse.json(
         { error: 'Project not found', project },
         { status: 404 }
       )
     }
 
-    const stats = calculateProjectStats(projectPath)
+    const stats = calculateProjectStats(await ticketFiles(workspaceRoot, `${BOARD_ROOT}/${project}`), project)
 
     return NextResponse.json({
       project,
@@ -110,6 +94,9 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
+    if (error instanceof HttpError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error('Error in /api/kanban/stats:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }

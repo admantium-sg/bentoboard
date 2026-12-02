@@ -2,11 +2,77 @@
 
 BentoBoard is a kanban board with drag and drop, workspace-based project management, and Markdown editing.
 
+## How BentoBoard uses your repository
+
+In GitHub mode, BentoBoard works on a GitHub repository that you own. You sign in with
+GitHub, grant the `repo` scope, and choose one of your repositories. BentoBoard clones that
+repository over HTTPS and creates the workspace folders at its root if they are missing:
+`projects/`, `research/`, `inbox/` and `skills/`. The app uses the GitHub HTTPS API and the git CLI; it
+does not call the `gh` command.
+
+Each folder is a workspace. `projects/` holds your boards, with one folder per project and
+one folder per status. `research/` holds research documents. `inbox/` holds items you
+capture for later. `skills/` holds reusable knowledge for the project.
+
+The sidebar has a fixed menu. **Inbox** opens the flat list of the files of `inbox/`. **Projects**
+opens the boards overview at `/projects`, and a click on a project opens its kanban board.
+**Skills** and **Research** navigate the folders of `skills/` and `research/`. Below a divider the
+**File Explorer** opens the whole tree of the repository, starting at its root — it is the only
+place where the folders of the repository root are visible. **Settings** sits at the bottom of
+the sidebar.
+
+The menu is written down in `src/lib/navigation-spec.ts` and held in place by the spec gate in
+`src/test/navigation-spec.test.tsx` (`npm run test:spec`, also a job of the CI).
+
+## How a board is laid out
+
+Every project folder under `projects/` holds one lower-case folder per status:
+
+```text
+projects/project-default/
+├── backlog/
+├── to-do/
+├── in-progress/
+├── in-review/
+├── pull-request/
+├── blocked/
+├── cancelled/
+└── done/
+```
+
+The board draws one lane per status folder, and dragging a card to another lane moves the
+file to that folder and records the move in the ticket's Phase History table.
+
+When you connect a repository, BentoBoard creates any missing workspace folders. It also
+creates the eight status folders in every project it finds. A repository with no project
+gets a default project called `project-default`.
+
+A ticket is one markdown file inside a status folder. Its name gives the ticket id, the
+acronym and the number, so `DASH-019-dark-mode.md` is ticket `DASH-019` of acronym `DASH`.
+The body holds the title and the sections `Description`, `Tasks`, `Acceptance Criteria`,
+`Questions & Assumption Check`, `Metadata`, `Phase History` and `Attempts`. There is no
+frontmatter: everything a ticket knows lives in its name and its body.
+
+The app reads those folders when it loads. It shows only the top level at first, so the
+board opens quickly even when the repository is large. A loading screen shows which stage
+is ready. Deeper folders and file contents load when you open them.
+
+Every change you make in the app becomes one git commit. Commits accumulate on the server
+and BentoBoard pushes all of them to GitHub every five minutes. Nothing is pushed without
+your authorization, and the history in your repository records every change.
+
+The repository is the only source of truth. Every folder list, file list, document and
+ticket is read from the git objects of `HEAD`. The clone on the server is only the staging
+area that commits and pushes are made from; there is no local file view.
+
+A change that another tool made on disk but did not commit stays invisible until the sync
+commits it, and the app refuses to overwrite it in the meantime.
+
 ## Features
 
 - Drag and drop ticket management with @dnd-kit.
-- Workspace and file management with a configurable workspace folder.
-- Views for projects, ideas, drafts, tasks, inbox, research, and files.
+- Workspace and file management in a connected GitHub repository.
+- Views for projects, inbox, research, skills, workspace folders, status and settings.
 - Markdown rendering with react-markdown and remark-gfm.
 - Client state with Zustand.
 
@@ -35,15 +101,17 @@ npm install
 
 ### Configuration
 
-Create `.env.local` in the project root. BentoBoard does not include an example environment file.
+Create `.env.local` in the project root, or copy `.env.example` and fill it in.
 
 ```env
-BENTOBOARD_WORKSPACE_FOLDER=/path/to/your/workspace
-BENTOBOARD_AUTH_USER=your-user
-BENTOBOARD_AUTH_PASSWORD=your-password
+BENTOBOARD_GITHUB_CLIENT_ID=your-client-id
+BENTOBOARD_GITHUB_CLIENT_SECRET=your-client-secret
+BENTOBOARD_APP_ORIGIN=http://localhost:3333
 ```
 
-`BENTOBOARD_WORKSPACE_FOLDER` sets the folder that the server reads and writes. Set it to an absolute path that the server can access. `BENTOBOARD_AUTH_USER` and `BENTOBOARD_AUTH_PASSWORD` set the app credentials.
+All three variables are required. `BENTOBOARD_APP_ORIGIN` is the URL you open in the browser. State-changing requests must use that origin. Register `<origin>/api/auth/github/callback` as the callback URL in your GitHub OAuth app. The app asks for `repo read:user`, so one sign-in grants both identity and repository access.
+
+Optional variables are `BENTOBOARD_STATE_DIR` (default `$BENTOBOARD_ROOT_DIR/.bentoboard`, so `BENTOBOARD_ROOT_DIR` is required when it is unset), `BENTOBOARD_PUSH_INTERVAL_MS` (default `300000`), `BENTOBOARD_GIT_AUTHOR_NAME` and `BENTOBOARD_GIT_AUTHOR_EMAIL`. There is no local workspace mode and no Basic authentication. The standalone build does not include bundled study content.
 
 ### Development
 
@@ -53,7 +121,7 @@ Start the development server:
 npm run dev
 ```
 
-Open http://127.0.0.1:3333 in your browser.
+Open http://localhost:3333 in your browser.
 
 ### Production Build
 

@@ -7,19 +7,16 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const setProjects = useBentoStore((s) => s.setProjects)
   const setAgentStatus = useBentoStore((s) => s.setAgentStatus)
   const setLastPollTime = useBentoStore((s) => s.setLastPollTime)
-  const [workspace, setWorkspace] = useState('')
+  const [workspaceReady, setWorkspaceReady] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
 
     async function loadWorkspace() {
       try {
-        const res = await fetch('/api/fs/browse?path=', { signal: controller.signal })
+        const res = await fetch('/api/fs/ls?path=', { signal: controller.signal })
         if (!res.ok) return
-        const data = await res.json()
-        if (!controller.signal.aborted) {
-          setWorkspace(data.basePath || '')
-        }
+        if (!controller.signal.aborted) setWorkspaceReady(true)
       } catch (error) {
         if (!controller.signal.aborted) {
           console.error('[DataProvider] Failed to load workspace:', error)
@@ -32,7 +29,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   useEffect(() => {
-    if (!workspace) return
+    if (!workspaceReady) return
 
     let active = new AbortController()
 
@@ -75,7 +72,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       clearInterval(intervalId)
       active.abort()
     }
-  }, [workspace, setProjects, setAgentStatus, setLastPollTime])
+  }, [workspaceReady, setProjects, setAgentStatus, setLastPollTime])
 
   return <>{children}</>
 }

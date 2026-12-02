@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
-import { ChevronLeft, Copy, Check } from 'lucide-react'
-import Link from 'next/link'
+import { Copy, Check } from 'lucide-react'
 
 export function JsonViewer({ filePath }: { filePath: string }) {
   const [content, setContent] = useState<string | null>(null)

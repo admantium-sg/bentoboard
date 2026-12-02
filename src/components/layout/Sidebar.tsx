@@ -1,16 +1,20 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import type { SyncStatus } from '@/lib/git/sync'
+import { EXPLORER, FOOTER, MENU } from '@/lib/navigation-spec'
 import { useBentoStore } from '@/lib/store'
 import { useThemeStore } from '@/lib/theme'
-import { WORKSPACE_CHOICE_KEY } from '@/lib/workspace-client'
 import { cn } from '@/lib/utils'
-import { Dialog } from '@/components/ui/Dialog'
-import { Button } from '@/components/ui/Button'
 import {
-  FolderOpen,
+  FolderTree,
+  LayoutDashboard,
+  Inbox,
+  GraduationCap,
+  FlaskConical,
   Settings,
   ChevronLeft,
   ChevronRight,
@@ -19,60 +23,88 @@ import {
   TreePine,
   Sunset,
   MountainSnow,
-  Layers,
-  ArrowRight,
 } from 'lucide-react'
 
-interface WorkspaceFolder {
-  name: string
-  displayName: string
-  path: string
-  modifiedAt: string
+/** The menu of the workspace. Fixed order, no folders from the repository. */
+const MENU_ICONS: Record<string, ReactNode> = {
+  '/inbox': <Inbox size={18} strokeWidth={1.6} />,
+  '/projects': <LayoutDashboard size={18} strokeWidth={1.6} />,
+  '/skills': <GraduationCap size={18} strokeWidth={1.6} />,
+  '/research': <FlaskConical size={18} strokeWidth={1.6} />,
+  '/files': <FolderTree size={18} strokeWidth={1.6} />,
+  '/settings': <Settings size={18} strokeWidth={1.6} />,
+}
+
+function MenuLink({
+  href,
+  active,
+  icon,
+  children,
+}: {
+  href: string
+  active: boolean
+  icon: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <Link
+      href={href}
+      className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
+      style={{
+        background: active ? 'var(--nav-item-active)' : 'transparent',
+        color: active ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
+      }}
+      onMouseEnter={(e) => { if (!active) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
+      onMouseLeave={(e) => { if (!active) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+    >
+      {icon}
+      <span className="flex-1 text-[14px]">{children}</span>
+    </Link>
+  )
+}
+
+function isSyncStatus(value: unknown): value is SyncStatus {
+  if (typeof value !== 'object' || value === null) return false
+  if (!('repoPath' in value) || typeof value.repoPath !== 'string') return false
+  if (!('branch' in value) || typeof value.branch !== 'string') return false
+  if (!('ahead' in value) || typeof value.ahead !== 'number') return false
+  if (!('lastPushAt' in value) || !('lastResult' in value)) return false
+  if ('conflict' in value && typeof value.conflict !== 'string') return false
+
+  return typeof value.lastPushAt === 'string' || value.lastPushAt === null
 }
 
 export function Sidebar() {
   const pathname = usePathname()
-  const router = useRouter()
-  const { sidebarCollapsed, setSidebarCollapsed, projects, selectedProject, setSelectedProject } = useBentoStore()
+  const { sidebarCollapsed, setSidebarCollapsed } = useBentoStore()
   const { theme, cycle } = useThemeStore()
-  const [workspaceFolders, setWorkspaceFolders] = useState<WorkspaceFolder[]>([])
-  const [isWorkspaceDialogOpen, setIsWorkspaceDialogOpen] = useState(false)
+  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null)
 
   useEffect(() => {
-    async function fetchFolders() {
+    const controller = new AbortController()
+    const refresh = async () => {
       try {
-        const res = await fetch('/api/fs/folders?exclude=kanban')
-        if (res.ok) {
-          const data = await res.json()
-          setWorkspaceFolders(data.folders || [])
-        }
-      } catch (error) {
-        console.error('Failed to fetch workspace folders:', error)
+        const response = await fetch('/api/git/status', { signal: controller.signal })
+        if (!response.ok) return
+        const payload: unknown = await response.json()
+        if (isSyncStatus(payload)) setSyncStatus(payload)
+      } catch {
       }
     }
-    fetchFolders()
-  }, [])
-
-  // Compute current workspace from pathname
-  const currentWorkspace = (() => {
-    const workspaceMatch = pathname.match(/^\/workspace\/([^\/]+)/)
-    if (workspaceMatch) {
-      const workspacePath = workspaceMatch[1]
-      return workspaceFolders.find(f => f.path === workspacePath) || null
+    void refresh()
+    const timer = setInterval(() => { void refresh() }, 30000)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
     }
-    return null
-  })()
-
-  function handleWorkspaceSelect(folder: WorkspaceFolder) {
-    setIsWorkspaceDialogOpen(false)
-    localStorage.setItem(WORKSPACE_CHOICE_KEY, folder.path)
-    router.push(`/workspace/${folder.path}`)
-  }
+  }, [])
 
   const isDark = theme === 'dark'
   const isForest = theme === 'forest'
   const isDesert = theme === 'desert'
   const isMountain = theme === 'mountain'
+
+  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`)
 
   return (
     <aside
@@ -127,123 +159,41 @@ export function Sidebar() {
       </div>
 
       {/* Main nav */}
-      <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
-        {/* Workspace selector */}
-        <button
-          onClick={() => setIsWorkspaceDialogOpen(true)}
-          className={cn(
-            'w-full flex flex-col items-start gap-0.5 rounded-xl px-3 py-2.5 font-medium transition-all duration-150',
-            sidebarCollapsed ? 'justify-center px-0' : ''
-          )}
-          style={{
-            background: pathname.startsWith('/workspace') ? 'var(--nav-item-active)' : 'transparent',
-            color: pathname.startsWith('/workspace') ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
-          }}
-          onMouseEnter={(e) => { if (!pathname.startsWith('/workspace')) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
-          onMouseLeave={(e) => { if (!pathname.startsWith('/workspace')) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+      <nav className="flex flex-1 flex-col overflow-y-auto py-4 px-3 space-y-1">
+        {MENU.map((entry) => (
+          <MenuLink
+            key={entry.href}
+            href={entry.href}
+            active={isActive(entry.href)}
+            icon={MENU_ICONS[entry.href]}
+          >
+            {entry.label}
+          </MenuLink>
+        ))}
+
+        {/* Divider */}
+        <div className="h-px mx-2 my-3" style={{ background: 'var(--divider)' }} />
+
+        {/* The file explorer is the only place that shows the folders of the repository */}
+        <MenuLink
+          href={EXPLORER.href}
+          active={isActive(EXPLORER.href)}
+          icon={MENU_ICONS[EXPLORER.href]}
         >
-          <div className={cn('flex items-center gap-3 w-full', sidebarCollapsed ? 'justify-center' : '')}>
-            <Layers size={18} strokeWidth={1.6} />
-            {!sidebarCollapsed && <span className="text-[14px]">Workspace</span>}
-          </div>
-          {!sidebarCollapsed && currentWorkspace && (
-            <div className="text-[11px] ml-8 truncate" style={{ color: 'var(--nav-section-label)' }}>
-              {currentWorkspace.displayName}
-            </div>
-          )}
-        </button>
+          {EXPLORER.label}
+        </MenuLink>
 
-        {/* Divider */}
-        {!sidebarCollapsed && (
-          <div className="h-px mx-2 my-3" style={{ background: 'var(--divider)' }} />
-        )}
+        {/* Spacer keeps the settings at the bottom of the bar */}
+        <div className="flex-1" />
 
-        {/* Workspace Folders - shown when not collapsed */}
-        {!sidebarCollapsed && workspaceFolders.length > 0 && (
-          <>
-            {workspaceFolders.map((folder) => (
-              <Link
-                key={folder.path}
-                href={`/workspace/${folder.path}`}
-                className={cn(
-                  'flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150',
-                  sidebarCollapsed ? 'justify-center px-0' : ''
-                )}
-                style={{
-                  background: pathname.startsWith(`/workspace/${folder.path}`) ? 'var(--nav-item-active)' : 'transparent',
-                  color: pathname.startsWith(`/workspace/${folder.path}`) ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
-                }}
-                onMouseEnter={(e) => { if (!pathname.startsWith(`/workspace/${folder.path}`)) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
-                onMouseLeave={(e) => { if (!pathname.startsWith(`/workspace/${folder.path}`)) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-              >
-                <FolderOpen size={18} strokeWidth={1.6} />
-                {!sidebarCollapsed && <span className="flex-1 text-[14px]">{folder.displayName}</span>}
-              </Link>
-            ))}
-          </>
-        )}
-
-        {/* Divider */}
-        {!sidebarCollapsed && (
-          <div className="h-px mx-2 my-3" style={{ background: 'var(--divider)' }} />
-        )}
-
-        {/* Projects section */}
-        {!sidebarCollapsed && projects.length > 0 && (
-          <>
-            <span className="text-[11px] font-medium uppercase tracking-wider block px-3" style={{ color: 'var(--nav-section-label)' }}>
-              Projects
-            </span>
-            {projects.map((project) => {
-              const href = `/projects/${project.slug}`
-              const isActive = pathname === href
-
-              return (
-                <Link
-                  key={project.slug}
-                  href={href}
-                  onClick={() => setSelectedProject(project.slug)}
-                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 transition-all duration-150"
-                  style={{
-                    background: isActive ? 'var(--nav-item-active)' : 'transparent',
-                    color: isActive ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
-                  }}
-                  onMouseEnter={(e) => { if (!isActive) (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
-                  onMouseLeave={(e) => { if (!isActive) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-                >
-                  <FolderOpen size={16} strokeWidth={1.5} />
-                  <span className="flex-1 min-w-0">
-                    <span className="text-[13px] font-medium block truncate">{project.name}</span>
-                    <span className="text-[11px] font-mono truncate block" style={{ color: 'var(--text-muted)' }}>{project.slug}</span>
-                  </span>
-                </Link>
-              )
-            })}
-          </>
-        )}
-
-        {/* Divider */}
-        {!sidebarCollapsed && (
-          <div className="h-px mx-2 my-3" style={{ background: 'var(--divider)' }} />
-        )}
-
-        {/* Bottom sections */}
-        <Link
-          href="/settings"
-          className={cn(
-            'flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150',
-            sidebarCollapsed ? 'justify-center px-0' : ''
-          )}
-          style={{
-            background: pathname === '/settings' ? 'var(--nav-item-active)' : 'transparent',
-            color: pathname === '/settings' ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
-          }}
-          onMouseEnter={(e) => { if (pathname !== '/settings') (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)' }}
-          onMouseLeave={(e) => { if (pathname !== '/settings') (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+        {/* Settings */}
+        <MenuLink
+          href={FOOTER.href}
+          active={isActive(FOOTER.href)}
+          icon={MENU_ICONS[FOOTER.href]}
         >
-          <Settings size={18} strokeWidth={1.6} />
-          {!sidebarCollapsed && <span className="flex-1 text-[14px]">Settings</span>}
-        </Link>
+          {FOOTER.label}
+        </MenuLink>
 
         {/* Collapse toggle */}
         <button
@@ -260,6 +210,16 @@ export function Sidebar() {
 
       {/* Bottom controls */}
       <div className="px-3 py-3 space-y-1" style={{ borderTop: '1px solid var(--divider)' }}>
+        {syncStatus !== null && !sidebarCollapsed && (
+          <div
+            className="px-3 py-2 text-[11px] font-mono truncate"
+            style={{ color: syncStatus.lastResult === 'ok' ? 'var(--text-muted)' : '#f87171' }}
+            title={syncStatus.conflict ?? syncStatus.lastPushAt ?? undefined}
+          >
+            git: {syncStatus.branch} · {syncStatus.lastResult}
+          </div>
+        )}
+
         {/* Theme cycle */}
         <button
           onClick={cycle}
@@ -290,46 +250,6 @@ export function Sidebar() {
         </button>
       </div>
 
-      {/* Workspace Selection Dialog */}
-      <Dialog
-        isOpen={isWorkspaceDialogOpen}
-        onClose={() => setIsWorkspaceDialogOpen(false)}
-        title="Select Workspace"
-        description="Choose a workspace folder to work in"
-      >
-        <div className="space-y-4">
-          <div className="space-y-2">
-            {workspaceFolders.map((folder) => (
-              <button
-                key={folder.path}
-                onClick={() => handleWorkspaceSelect(folder)}
-                className="w-full glass-card p-3 flex items-center gap-3 hover:opacity-80 transition-opacity"
-              >
-                <FolderOpen size={20} style={{ color: 'var(--accent)' }} />
-                <div className="flex-1 text-left">
-                  <h3 className="text-[14px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                    {folder.displayName}
-                  </h3>
-                  <p className="text-[12px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                    {folder.path}
-                  </p>
-                </div>
-                <ArrowRight size={16} style={{ color: 'var(--text-muted)' }} />
-              </button>
-            ))}
-            {workspaceFolders.length === 0 && (
-              <div className="text-center py-8" style={{ color: 'var(--text-muted)' }}>
-                <p className="text-[14px]">No workspace folders found.</p>
-              </div>
-            )}
-          </div>
-          <div className="flex justify-end pt-2">
-            <Button variant="ghost" size="sm" onClick={() => setIsWorkspaceDialogOpen(false)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      </Dialog>
     </aside>
   )
 }

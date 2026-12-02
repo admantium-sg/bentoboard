@@ -1,0 +1,433 @@
+import 'server-only'
+
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+} from 'node:crypto'
+import {
+  chmod,
+  link,
+  mkdir,
+  readFile,
+  rename,
+  unlink,
+  writeFile,
+} from 'node:fs/promises'
+import path from 'node:path'
+
+export interface UserProfile {
+  id: string
+  login: string
+  name: string
+  avatarUrl: string
+}
+
+export interface ConnectionRecord {
+  githubRepoId: number
+  repoFullName: string
+  defaultBranch: string
+  repoPath: string
+  githubToken: string
+}
+
+interface TokenEnvelope {
+  ciphertext: string
+  iv: string
+  tag: string
+}
+
+interface StoredSession {
+  login: string
+  expiresAt: string
+}
+
+interface StoredState {
+  expiresAt: string
+}
+
+interface StoredConnection extends Omit<ConnectionRecord, 'githubToken'> {
+  token: TokenEnvelope
+}
+
+interface StoredAuth {
+  users: Record<string, UserProfile>
+  sessions: Record<string, StoredSession>
+  states: Record<string, StoredState>
+  connections: Record<string, StoredConnection>
+}
+
+const STORE_FILE = '.bb-auth.json'
+const KEY_FILE = 'secret.key'
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const STATE_TTL_MS = 10 * 60 * 1000
+const IV_BYTES = 12
+const KEY_BYTES = 32
+const FILE_MODE = 0o600
+
+function emptyAuth(): StoredAuth {
+  return { users: {}, sessions: {}, states: {}, connections: {} }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function errorCode(error: unknown): string | undefined {
+  return isRecord(error) && typeof error.code === 'string' ? error.code : undefined
+}
+
+function parseProfile(value: unknown): UserProfile | null {
+  if (!isRecord(value)) return null
+  const { id, login, name, avatarUrl } = value
+  if (
+    typeof id !== 'string' ||
+    typeof login !== 'string' ||
+    typeof name !== 'string' ||
+    typeof avatarUrl !== 'string'
+  ) {
+    return null
+  }
+  return { id, login, name, avatarUrl }
+}
+
+function parseSession(value: unknown): StoredSession | null {
+  if (!isRecord(value)) return null
+  const { login, expiresAt } = value
+  if (
+    typeof login !== 'string' ||
+    typeof expiresAt !== 'string' ||
+    !Number.isFinite(Date.parse(expiresAt))
+  ) {
+    return null
+  }
+  return { login, expiresAt }
+}
+
+function parseStateEntry(value: unknown): StoredState | null {
+  if (!isRecord(value)) return null
+  const { expiresAt } = value
+  if (typeof expiresAt !== 'string' || !Number.isFinite(Date.parse(expiresAt))) {
+    return null
+  }
+  return { expiresAt }
+}
+
+function parseTokenEnvelope(value: unknown): TokenEnvelope | null {
+  if (!isRecord(value)) return null
+  const { ciphertext, iv, tag } = value
+  if (
+    typeof ciphertext !== 'string' ||
+    typeof iv !== 'string' ||
+    typeof tag !== 'string'
+  ) {
+    return null
+  }
+  return { ciphertext, iv, tag }
+}
+
+function parseConnection(value: unknown): StoredConnection | null {
+  if (!isRecord(value)) return null
+  const { githubRepoId, repoFullName, defaultBranch, repoPath, token } = value
+  const envelope = parseTokenEnvelope(token)
+  if (
+    typeof githubRepoId !== 'number' ||
+    !Number.isFinite(githubRepoId) ||
+    typeof repoFullName !== 'string' ||
+    typeof defaultBranch !== 'string' ||
+    typeof repoPath !== 'string' ||
+    envelope === null
+  ) {
+    return null
+  }
+  return { githubRepoId, repoFullName, defaultBranch, repoPath, token: envelope }
+}
+
+function parseMap<T>(
+  value: unknown,
+  parse: (item: unknown) => T | null
+): Record<string, T> {
+  if (!isRecord(value)) throw new Error('Invalid auth store')
+  const result: Record<string, T> = {}
+  for (const [key, item] of Object.entries(value)) {
+    const parsed = parse(item)
+    if (parsed === null) throw new Error('Invalid auth store')
+    result[key] = parsed
+  }
+  return result
+}
+
+function parseConnections(value: unknown): Record<string, StoredConnection> {
+  if (!isRecord(value)) throw new Error('Invalid auth store')
+  const result: Record<string, StoredConnection> = {}
+  for (const [key, item] of Object.entries(value)) {
+    const parsed = parseConnection(item)
+    if (parsed !== null) result[key] = parsed
+  }
+  return result
+}
+
+function parseAuth(raw: string): StoredAuth {
+  const parsed: unknown = JSON.parse(raw)
+  if (!isRecord(parsed)) throw new Error('Invalid auth store')
+
+  return {
+    users: parseMap(parsed.users, parseProfile),
+    sessions: parseMap(parsed.sessions, parseSession),
+    states: parseMap(parsed.states, parseStateEntry),
+    connections: parseConnections(parsed.connections),
+  }
+}
+
+function hashToken(raw: string): string {
+  return createHash('sha256').update(raw).digest('hex')
+}
+
+function randomToken(): string {
+  return randomBytes(KEY_BYTES).toString('base64url')
+}
+
+async function loadKey(stateDir: string): Promise<Buffer> {
+  const keyPath = path.join(stateDir, KEY_FILE)
+
+  try {
+    const key = await readFile(keyPath)
+    if (key.length === KEY_BYTES) {
+      await chmod(keyPath, FILE_MODE)
+      return key
+    }
+    if (key.length !== 0) throw new Error('Invalid auth store key')
+    // An empty key holds no encrypted data, so an interrupted first write can be retried.
+    await unlink(keyPath)
+  } catch (error) {
+    if (errorCode(error) !== 'ENOENT') throw error
+  }
+
+  const key = randomBytes(KEY_BYTES)
+  const tempPath = path.join(stateDir, `.secret.${randomBytes(8).toString('hex')}.tmp`)
+  try {
+    await writeFile(tempPath, key, { mode: FILE_MODE })
+    try {
+      await link(tempPath, keyPath)
+    } catch (error) {
+      if (errorCode(error) !== 'EEXIST') throw error
+      await unlink(tempPath).catch(() => {})
+      const existing = await readFile(keyPath)
+      if (existing.length !== KEY_BYTES) throw new Error('Invalid auth store key')
+      await chmod(keyPath, FILE_MODE)
+      return existing
+    }
+    return key
+  } finally {
+    await unlink(tempPath).catch(() => {})
+  }
+}
+
+function encryptToken(token: string, key: Buffer): TokenEnvelope {
+  const iv = randomBytes(IV_BYTES)
+  const cipher = createCipheriv('aes-256-gcm', key, iv)
+  const ciphertext = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()])
+
+  return {
+    ciphertext: ciphertext.toString('base64'),
+    iv: iv.toString('base64'),
+    tag: cipher.getAuthTag().toString('base64'),
+  }
+}
+
+function decryptToken(envelope: TokenEnvelope, key: Buffer): string {
+  const decipher = createDecipheriv(
+    'aes-256-gcm',
+    key,
+    Buffer.from(envelope.iv, 'base64')
+  )
+  decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'))
+  const plaintext = Buffer.concat([
+    decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
+    decipher.final(),
+  ])
+
+  return plaintext.toString('utf8')
+}
+
+export class AuthStore {
+  private readonly storePath: string
+  private readonly keyPromise: Promise<Buffer>
+  private queue: Promise<unknown> = Promise.resolve()
+
+  constructor(
+    private readonly stateDir: string,
+    private readonly now: () => Date = () => new Date()
+  ) {
+    this.storePath = path.join(stateDir, STORE_FILE)
+    this.keyPromise = mkdir(stateDir, { recursive: true }).then(() => loadKey(stateDir))
+  }
+
+  upsertUser(profile: UserProfile): Promise<void> {
+    return this.serialize(async () => {
+      const auth = await this.readAuth()
+      const existing = auth.users[profile.login]
+      if (existing !== undefined && existing.id !== profile.id) {
+        throw new Error(`GitHub id ${existing.id} already owns login ${profile.login}`)
+      }
+      const owner = Object.values(auth.users).find((user) =>
+        user.id === profile.id && user.login !== profile.login
+      )
+      if (owner !== undefined) {
+        throw new Error(`GitHub id ${profile.id} already owns login ${owner.login}`)
+      }
+      auth.users[profile.login] = profile
+      await this.writeAuth(auth)
+    })
+  }
+
+  userForGitHubId(id: string): Promise<UserProfile | null> {
+    return this.serialize(async () => {
+      const auth = await this.readAuth()
+      return Object.values(auth.users).find((user) => user.id === id) ?? null
+    })
+  }
+
+  createState(): Promise<string> {
+    return this.serialize(async () => {
+      const raw = randomToken()
+      const auth = await this.readAuth()
+      auth.states[hashToken(raw)] = {
+        expiresAt: new Date(this.now().getTime() + STATE_TTL_MS).toISOString(),
+      }
+      await this.writeAuth(auth)
+      return raw
+    })
+  }
+
+  consumeState(raw: string): Promise<boolean> {
+    return this.serialize(async () => {
+      const auth = await this.readAuth()
+      const key = hashToken(raw)
+      const state = auth.states[key]
+      if (state === undefined) return false
+
+      delete auth.states[key]
+      await this.writeAuth(auth)
+      return Date.parse(state.expiresAt) > this.now().getTime()
+    })
+  }
+
+  createSession(login: string): Promise<string> {
+    return this.serialize(async () => {
+      const raw = randomToken()
+      const auth = await this.readAuth()
+      auth.sessions[hashToken(raw)] = {
+        login,
+        expiresAt: new Date(this.now().getTime() + SESSION_TTL_MS).toISOString(),
+      }
+      await this.writeAuth(auth)
+      return raw
+    })
+  }
+
+  userForToken(raw: string): Promise<UserProfile | null> {
+    return this.serialize(async () => {
+      const auth = await this.readAuth()
+      const session = auth.sessions[hashToken(raw)]
+      if (session === undefined || Date.parse(session.expiresAt) <= this.now().getTime()) {
+        return null
+      }
+      return auth.users[session.login] ?? null
+    })
+  }
+
+  deleteSession(raw: string): Promise<void> {
+    return this.serialize(async () => {
+      const auth = await this.readAuth()
+      const key = hashToken(raw)
+      if (!(key in auth.sessions)) return
+
+      delete auth.sessions[key]
+      await this.writeAuth(auth)
+    })
+  }
+
+  saveConnection(login: string, connection: ConnectionRecord): Promise<void> {
+    return this.serialize(async () => {
+      const key = await this.keyPromise
+      const auth = await this.readAuth()
+      const { githubToken, ...details } = connection
+      auth.connections[login] = { ...details, token: encryptToken(githubToken, key) }
+      await this.writeAuth(auth)
+    })
+  }
+
+  setGitHubToken(login: string, token: string): Promise<void> {
+    return this.serialize(async () => {
+      const key = await this.keyPromise
+      const auth = await this.readAuth()
+      const existing = auth.connections[login]
+      auth.connections[login] = {
+        githubRepoId: existing?.githubRepoId ?? 0,
+        repoFullName: existing?.repoFullName ?? '',
+        defaultBranch: existing?.defaultBranch ?? '',
+        repoPath: existing?.repoPath ?? '',
+        token: encryptToken(token, key),
+      }
+      await this.writeAuth(auth)
+    })
+  }
+
+  saveConnectionDetails(login: string, connection: ConnectionRecord): Promise<void> {
+    return this.serialize(async () => {
+      const key = await this.keyPromise
+      const auth = await this.readAuth()
+      const { githubToken, ...details } = connection
+      auth.connections[login] = {
+        ...details,
+        token: auth.connections[login]?.token ?? encryptToken(githubToken, key),
+      }
+      await this.writeAuth(auth)
+    })
+  }
+
+  getConnection(login: string): Promise<ConnectionRecord | null> {
+    return this.serialize(async () => {
+      const auth = await this.readAuth()
+      const stored = auth.connections[login]
+      if (stored === undefined) return null
+
+      const key = await this.keyPromise
+      const { token, ...details } = stored
+      return { ...details, githubToken: decryptToken(token, key) }
+    })
+  }
+
+  private serialize<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(operation, operation)
+    this.queue = result.catch(() => {})
+    return result
+  }
+
+  private async readAuth(): Promise<StoredAuth> {
+    let raw: string
+    try {
+      raw = await readFile(this.storePath, 'utf8')
+    } catch (error) {
+      if (errorCode(error) === 'ENOENT') return emptyAuth()
+      throw error
+    }
+    return parseAuth(raw)
+  }
+
+  private async writeAuth(auth: StoredAuth): Promise<void> {
+    const tempPath = path.join(
+      this.stateDir,
+      `.bb-auth.${randomBytes(8).toString('hex')}.tmp`
+    )
+    try {
+      await writeFile(tempPath, JSON.stringify(auth), { mode: FILE_MODE })
+      await rename(tempPath, this.storePath)
+    } catch (error) {
+      await unlink(tempPath).catch(() => {})
+      throw error
+    }
+  }
+}

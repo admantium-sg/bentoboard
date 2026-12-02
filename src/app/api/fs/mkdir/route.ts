@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 import fs from 'fs'
+import path from 'path'
 
-import { getWorkspacePath } from '@/lib/workspace'
+import { runSerialized } from '@/lib/git/queue'
+import { commitPaths, headHasPath, runGit, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject } from '@/lib/security'
-import { realInside, unsafePathStatus } from '@/lib/path-guard'
+import { gitPathFor, realInside, unsafePathStatus } from '@/lib/path-guard'
+import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
 
 /**
  * Create a new directory.
@@ -21,16 +24,43 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'path required' }, { status: 400 })
     }
 
-    const fullPath = realInside(getWorkspacePath(), dirPath)
-    if (fs.existsSync(fullPath)) {
-      return NextResponse.json({ error: 'Directory already exists', path: dirPath }, { status: 409 })
-    }
+    const workspaceRoot = await workspaceForRequest(request)
+    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
+    const fullPath = realInside(workspaceRoot, dirPath)
+    const gitPath = gitPathFor(workspaceRoot, fullPath)
 
-    fs.mkdirSync(fullPath, { recursive: true })
-    return NextResponse.json({ success: true, path: dirPath })
+    return await runSerialized(workspaceRoot, async () => {
+      let mutating = false
+      try {
+        await runGit(repo, ['checkout', 'HEAD', '--', gitPath]).catch(() => '')
+        if (fs.existsSync(fullPath) || (await headHasPath(repo, gitPath))) {
+          return NextResponse.json({ error: 'Directory already exists', path: dirPath }, { status: 409 })
+        }
+
+        const keepPath = path.posix.join(gitPath, '.gitkeep')
+        mutating = true
+        fs.mkdirSync(fullPath, { recursive: true })
+        fs.writeFileSync(path.join(fullPath, '.gitkeep'), '')
+
+        const status = await runGit(repo, ['status', '--porcelain', '-z', '--', keepPath])
+        const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
+        if (changed.length > 0) await commitPaths(repo, changed, `fs: mkdir ${dirPath}`)
+
+        return NextResponse.json({ success: true, path: dirPath })
+      } catch (error) {
+        if (mutating) {
+          await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')
+          fs.rmSync(fullPath, { recursive: true, force: true })
+        }
+        throw error
+      }
+    })
   } catch (error) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
+    if (error instanceof HttpError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error('Error in /api/fs/mkdir:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }

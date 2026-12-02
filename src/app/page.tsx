@@ -1,5 +1,7 @@
-import { redirect } from 'next/navigation'
+import { Landing } from '@/components/layout/Landing'
+
+export const dynamic = 'force-dynamic'
 
 export default function Home() {
-  redirect('/inbox')
+  return <Landing />
 }

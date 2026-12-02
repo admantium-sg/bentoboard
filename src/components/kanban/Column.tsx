@@ -3,7 +3,6 @@
 import { useDroppable } from '@dnd-kit/core'
 import type { KanbanPhase, KanbanTicket } from '@/lib/types'
 import { TicketCard } from './TicketCard'
-import { GripVertical } from 'lucide-react'
 
 interface ColumnProps {
   phase: KanbanPhase
@@ -18,7 +17,7 @@ export function Column({ phase, config, tickets }: ColumnProps) {
   })
 
   const isBlocked = phase === 'blocked'
-  const isDone = phase === 'cancelled'
+  const isDone = phase === 'done'
 
   return (
     <div className="flex flex-col min-w-[290px] max-w-[330px] h-full">

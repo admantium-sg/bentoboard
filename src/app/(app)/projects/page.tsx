@@ -3,12 +3,11 @@
 import { useMemo, useState, useEffect } from 'react'
 import { useBentoStore } from '@/lib/store'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { formatRelativeTime } from '@/lib/utils'
 import Link from 'next/link'
-import { ArrowRight, FolderOpen, Layers, Activity } from 'lucide-react'
+import { ArrowRight, FolderOpen, Layers } from 'lucide-react'
 
 export default function ProjectsPage() {
-  const { projects, agentStatus, selectedProject, setSelectedProject } = useBentoStore()
+  const { projects, selectedProject, setSelectedProject } = useBentoStore()
   const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
@@ -18,19 +17,7 @@ export default function ProjectsPage() {
         const res = await fetch('/api/kanban/projects')
         if (!res.ok) throw new Error('Failed to fetch projects')
         const data = await res.json()
-        const projectList = data.projects || []
-        const enriched = await Promise.all(projectList.map(async (p: Record<string, unknown>) => {
-          // Fetch stats for each project
-          const statsRes = await fetch(`/api/kanban/stats?project=${p.slug}`)
-          const statsData = statsRes.ok ? await statsRes.json() : null
-          return {
-            ...p,
-            ticketCounts: statsData?.byPhase || {},
-            totalTickets: statsData?.total || 0,
-            hasActiveSession: false, // TODO: Fetch from sessions API
-          }
-        }))
-        useBentoStore.getState().setProjects(enriched)
+        useBentoStore.getState().setProjects(data.projects || [])
       } catch (error) {
         console.error('Failed to fetch projects:', error)
       } finally {
@@ -67,7 +54,7 @@ export default function ProjectsPage() {
           <FolderOpen size={48} className="mx-auto mb-4" style={{ color: 'var(--text-muted)', opacity: 0.5 }} />
           <h3 className="text-lg font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>No projects found</h3>
           <p className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>
-            Projects are managed by AI agents in the shared-workspace directory.
+            Projects are managed by AI agents in the projects folder.
           </p>
         </div>
       </div>
@@ -134,11 +121,6 @@ export default function ProjectsPage() {
                       </p>
                     </div>
                   </div>
-                  {project.hasActiveSession && (
-                    <div className="flex items-center gap-1.5 px-2 py-1 rounded-full" style={{ background: 'var(--success)', border: '1px solid var(--success)' }}>
-                      <Activity size={14} className="text-white" />
-                    </div>
-                  )}
                 </div>
 
                 {/* Stats */}

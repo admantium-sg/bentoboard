@@ -3,13 +3,14 @@
 import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { pathHref } from '@/lib/path-href'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { JsonViewer } from '@/components/ui/JsonViewer'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { deletePaths, formatRelativeTime } from '@/lib/utils'
-import { FileText, FolderOpen, ChevronRight, Plus, FolderPlus, FilePlus, Trash2, MoreVertical, X, Circle, Check, RotateCcw } from 'lucide-react'
+import { FileText, FolderOpen, ChevronRight, FolderPlus, FilePlus, Trash2, X, Circle, Check, RotateCcw } from 'lucide-react'
 
 interface FileNode {
   name: string
@@ -49,7 +50,6 @@ export default function WorkspacePage() {
   const [selectedItems, setSelectedItems] = useState<string[]>([])
   const [leaveEntries, setLeaveEntries] = useState<LeaveEntry[]>([])
   const [modifiedFile, setModifiedFile] = useState<LeaveEntry | null>(null)
-  const [isExporting, setIsExporting] = useState(false)
 
   // Toggle selection for an item
   function toggleSelection(path: string) {
@@ -114,13 +114,18 @@ export default function WorkspacePage() {
   // Fetch leave tracker entries
   useEffect(() => {
     async function fetchLeaveEntries() {
+      setModifiedFile(null)
       try {
         const res = await fetch('/api/leave-tracker/scan', { method: 'POST' })
         if (!res.ok) return
         const data = await res.json()
         setLeaveEntries(data.entries || [])
-        // Check for modified files and show dialog for the first one
-        const modified = (data.entries || []).find((e: LeaveEntry) => e.status === 'modified')
+        // Show the dialog for a modified file in the folder being opened.
+        const inFolder = (entry: LeaveEntry) =>
+          workspacePath === '' || entry.path.startsWith(`${workspacePath}/`)
+        const modified = (data.entries || []).find((e: LeaveEntry) =>
+          e.status === 'modified' && inFolder(e)
+        )
         if (modified) setModifiedFile(modified)
       } catch (err) {
         console.error('Failed to fetch leave entries:', err)
@@ -224,7 +229,7 @@ export default function WorkspacePage() {
       setNewFileName('')
       setNewFileContent('')
       // Navigate to the new file
-      router.push(`/drafts/${filePath}`)
+      router.push(`/docs/${filePath}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create file')
     } finally {
@@ -258,27 +263,6 @@ export default function WorkspacePage() {
       setError(err instanceof Error ? err.message : 'Failed to delete item')
     } finally {
       setIsDeleting(false)
-    }
-  }
-
-  async function handleExportTabloid() {
-    if (!workspacePath) return
-    setIsExporting(true)
-    try {
-      const res = await fetch('/api/fs/export/tabloid', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: workspacePath }),
-      })
-      if (!res.ok) throw new Error('Export failed')
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      window.open(url, '_blank')
-      URL.revokeObjectURL(url)
-    } catch (err) {
-      console.error('Export failed:', err)
-    } finally {
-      setIsExporting(false)
     }
   }
 
@@ -328,16 +312,6 @@ export default function WorkspacePage() {
         description={`${nodes.length} items`}
         actions={
           <div className="flex items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<FileText size={14} />}
-              onClick={handleExportTabloid}
-              loading={isExporting}
-              disabled={nodes.length === 0}
-            >
-              Export Tabloid
-            </Button>
             {selectedCount > 0 && (
               <Button
                 variant="secondary"
@@ -438,7 +412,7 @@ export default function WorkspacePage() {
                       className="w-4 h-4 rounded border-[var(--border)] bg-transparent accent-[var(--accent)] flex-shrink-0"
                     />
                     <Link
-                      href={`/workspace/${dir.path}`}
+                      href={pathHref('/workspace', dir.path)}
                       className="flex items-center gap-3 flex-1 min-w-0"
                     >
                       <FolderOpen size={20} className="flex-shrink-0" style={{ color: 'var(--accent)' }} />
@@ -485,7 +459,7 @@ export default function WorkspacePage() {
                 {files.map((file) => {
                   const isMarkdown = file.name.endsWith('.md')
                   const isJson = file.name.endsWith('.json')
-                  const href = isMarkdown ? `/drafts/${file.path}` : isJson ? `/workspace/${file.path}` : '#'
+                  const href = isMarkdown ? `/docs/${file.path}` : isJson ? `/workspace/${file.path}` : '#'
                   const leaveStatus = getLeaveStatus(file.path)
 
                   return (

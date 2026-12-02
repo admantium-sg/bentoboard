@@ -1,0 +1,262 @@
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { promisify } from 'node:util'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+
+import {
+  cloneProject,
+  commitPaths,
+  fetchBranch,
+  listTree,
+  makeGitEnv,
+  pushBranch,
+  readBlob,
+  rebaseOnto,
+  runGit,
+  type GitRepo,
+} from '../lib/git/repo'
+
+// Git operations are slow on a loaded machine; give them room.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
+const execFileAsync = promisify(execFile)
+const TOKEN = 'glpat-task5-secret-token-987654'
+const SEED_NOTE = 'hello from seed\n'
+const SEED_SHARED = 'base\n'
+const AUTHOR = 'BentoBoard <bentoboard@localhost>'
+
+let root: string
+let stateDir: string
+let savedStateDir: string | undefined
+
+async function git(args: string[], cwd: string): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
+  return stdout
+}
+
+async function createRemote(name: string): Promise<{
+  remoteDir: string
+  remoteUrl: string
+  seedDir: string
+}> {
+  const remoteDir = path.join(root, `${name}.git`)
+  const seedDir = path.join(root, `${name}-seed`)
+  await mkdir(seedDir, { recursive: true })
+  await git(['init', '--bare', '--initial-branch=main', remoteDir], root)
+  await git(['init', '--initial-branch=main'], seedDir)
+  await git(['config', 'gc.auto', '0'], seedDir)
+  await writeFile(path.join(seedDir, 'note.md'), SEED_NOTE)
+  await writeFile(path.join(seedDir, 'shared.md'), SEED_SHARED)
+  await git(['add', '--', 'note.md', 'shared.md'], seedDir)
+  await git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'chore: seed'], seedDir)
+  await git(['remote', 'add', 'origin', `file://${remoteDir}`], seedDir)
+  await git(['push', 'origin', 'main'], seedDir)
+  return { remoteDir, remoteUrl: `file://${remoteDir}`, seedDir }
+}
+
+async function cloneFixture(name: string): Promise<{
+  repo: GitRepo
+  repoDir: string
+  remoteDir: string
+  remoteUrl: string
+  seedDir: string
+}> {
+  const remote = await createRemote(name)
+  const repoDir = path.join(root, `${name}-clone`)
+  await cloneProject({
+    dir: repoDir,
+    remoteUrl: remote.remoteUrl,
+    branch: 'main',
+    token: TOKEN,
+  })
+  return {
+    ...remote,
+    repoDir,
+    repo: { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', stateDir) },
+  }
+}
+
+async function materialize(repo: GitRepo): Promise<void> {
+  await runGit(repo, ['checkout', 'HEAD', '--', '.'])
+}
+
+async function advanceRemote(seedDir: string, content: string): Promise<string> {
+  await writeFile(path.join(seedDir, 'shared.md'), content)
+  await git(['add', '--', 'shared.md'], seedDir)
+  await git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'docs: remote change'], seedDir)
+  await git(['push', 'origin', 'main'], seedDir)
+  return (await git(['rev-parse', 'HEAD'], seedDir)).trim()
+}
+
+async function filesUnder(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true })
+  const nested = await Promise.all(entries.map(async (entry) => {
+    const full = path.join(dir, entry.name)
+    return entry.isDirectory() ? filesUnder(full) : [full]
+  }))
+  return nested.flat()
+}
+
+beforeAll(async () => {
+  root = await mkdtemp(path.join(tmpdir(), 'bentoboard-git-repo-'))
+  stateDir = path.join(root, 'state')
+  savedStateDir = process.env.BENTOBOARD_STATE_DIR
+  process.env.BENTOBOARD_STATE_DIR = stateDir
+})
+
+afterAll(async () => {
+  if (savedStateDir === undefined) delete process.env.BENTOBOARD_STATE_DIR
+  else process.env.BENTOBOARD_STATE_DIR = savedStateDir
+  await rm(root, { recursive: true, force: true })
+})
+
+describe('makeGitEnv', () => {
+  it('creates a private askpass script that prints the default username', async () => {
+    const env = makeGitEnv(TOKEN, 'oauth2', stateDir)
+    const askpass = env.GIT_ASKPASS ?? ''
+
+    expect(askpass).not.toBe('')
+    expect(env.GIT_TERMINAL_PROMPT).toBe('0')
+    expect((await stat(askpass)).mode & 0o777).toBe(0o700)
+
+    const { stdout } = await execFileAsync(askpass, ["Username for 'https://github.example': "], {
+      env: { ...process.env, ...env },
+      encoding: 'utf8',
+    })
+    expect(stdout).toBe('oauth2\n')
+  })
+
+  it('prints a supplied username and the token for their prompts', async () => {
+    const env = makeGitEnv(TOKEN, 'alice', stateDir)
+    const askpass = env.GIT_ASKPASS ?? ''
+    const askpassEnv = { ...process.env, ...env }
+
+    const username = await execFileAsync(askpass, ["Username for 'https://github.example': "], {
+      env: askpassEnv,
+      encoding: 'utf8',
+    })
+    const password = await execFileAsync(askpass, ["Password for 'https://github.example': "], {
+      env: askpassEnv,
+      encoding: 'utf8',
+    })
+
+    expect(username.stdout).toBe('alice\n')
+    expect(password.stdout).toBe(`${TOKEN}\n`)
+  })
+})
+
+describe('git repository wrapper', () => {
+  it('clones one commit and leaves the working tree empty', async () => {
+    const { repo, repoDir } = await cloneFixture('clone-empty')
+
+    expect(await readdir(repoDir)).toEqual(['.git'])
+    expect((await runGit(repo, ['rev-parse', '--is-shallow-repository'])).trim()).toBe('true')
+  })
+
+  it('lists tree entries without materializing files', async () => {
+    const { repo, repoDir, seedDir } = await cloneFixture('list-tree')
+    const noteOid = (await git(['rev-parse', 'HEAD:note.md'], seedDir)).trim()
+
+    const entries = await listTree(repo, 'HEAD', '')
+
+    expect(entries).toEqual([
+      { mode: '100644', type: 'blob', oid: noteOid, size: 16, path: 'note.md' },
+      {
+        mode: '100644',
+        type: 'blob',
+        oid: expect.stringMatching(/^[0-9a-f]{40}$/),
+        size: 5,
+        path: 'shared.md',
+      },
+    ])
+    expect(await readdir(repoDir)).toEqual(['.git'])
+  })
+
+  it('reads a blob by oid from the object store', async () => {
+    const { repo, seedDir } = await cloneFixture('read-blob')
+    const oid = (await git(['rev-parse', 'HEAD:note.md'], seedDir)).trim()
+
+    expect(await readBlob(repo, oid)).toBe(SEED_NOTE)
+  })
+
+  it('commits only the listed paths and returns the commit oid', async () => {
+    const { repo, repoDir } = await cloneFixture('commit-one')
+    await materialize(repo)
+    await writeFile(path.join(repoDir, 'a.md'), 'a content\n')
+    await writeFile(path.join(repoDir, 'b.md'), 'b content\n')
+
+    const oid = await commitPaths(repo, ['a.md'], 'docs: add a')
+
+    expect(oid).toBe((await runGit(repo, ['rev-parse', 'HEAD'])).trim())
+    expect((await runGit(repo, ['show', '--name-only', '--format=', 'HEAD'])).trim()).toBe('a.md')
+    expect((await runGit(repo, ['show', '-s', '--format=%an <%ae>', 'HEAD'])).trim()).toBe(AUTHOR)
+    expect((await runGit(repo, ['status', '--porcelain', '--', 'b.md'])).trim()).toBe('?? b.md')
+  })
+
+  it('returns null when no listed path changed', async () => {
+    const { repo } = await cloneFixture('commit-noop')
+    await materialize(repo)
+    const before = (await runGit(repo, ['rev-parse', 'HEAD'])).trim()
+
+    await expect(commitPaths(repo, ['note.md'], 'docs: no change')).resolves.toBeNull()
+    expect((await runGit(repo, ['rev-parse', 'HEAD'])).trim()).toBe(before)
+  })
+
+  it('rebases local commits onto a changed remote and keeps them', async () => {
+    const { repo, repoDir, seedDir } = await cloneFixture('rebase-ok')
+    await materialize(repo)
+    await writeFile(path.join(repoDir, 'local.md'), 'local only\n')
+    await commitPaths(repo, ['local.md'], 'docs: local note')
+    const remoteOid = await advanceRemote(seedDir, 'remote version\n')
+
+    await fetchBranch(repo, 'main')
+    await expect(rebaseOnto(repo, 'main')).resolves.toBe(true)
+    expect((await runGit(repo, ['show', '-s', '--format=%s', 'HEAD'])).trim()).toBe('docs: local note')
+    expect((await runGit(repo, ['show', 'HEAD:local.md'])).trim()).toBe('local only')
+    expect((await runGit(repo, ['rev-parse', 'HEAD^'])).trim()).toBe(remoteOid)
+  })
+
+  it('returns false on a rebase conflict and leaves local commits intact', async () => {
+    const { repo, repoDir, seedDir } = await cloneFixture('rebase-conflict')
+    await materialize(repo)
+    await writeFile(path.join(repoDir, 'shared.md'), 'local version\n')
+    const localOid = await commitPaths(repo, ['shared.md'], 'docs: local change')
+    await advanceRemote(seedDir, 'remote version\n')
+
+    await fetchBranch(repo, 'main')
+    await expect(rebaseOnto(repo, 'main')).resolves.toBe(false)
+    expect((await runGit(repo, ['rev-parse', 'HEAD'])).trim()).toBe(localOid)
+    expect((await runGit(repo, ['show', '-s', '--format=%s', 'HEAD'])).trim()).toBe('docs: local change')
+    expect((await runGit(repo, ['show', 'HEAD:shared.md'])).trim()).toBe('local version')
+  })
+
+  it('pushes local commits and keeps the token out of git surfaces', async () => {
+    const { repo, repoDir, remoteDir } = await cloneFixture('push-leak')
+    await materialize(repo)
+    await writeFile(path.join(repoDir, 'published.md'), 'published\n')
+    const oid = await commitPaths(repo, ['published.md'], 'docs: publish')
+
+    await fetchBranch(repo, 'main')
+    await pushBranch(repo, 'main')
+    expect((await git(['rev-parse', 'main'], remoteDir)).trim()).toBe(oid)
+
+    const stdout = await runGit(repo, ['remote', '-v'])
+    expect(stdout).not.toContain(TOKEN)
+    expect(await readFile(path.join(repoDir, '.git', 'config'), 'utf8')).not.toContain(TOKEN)
+    expect(await git(['log', '--format=%H %s', 'main'], remoteDir)).not.toContain(TOKEN)
+
+    for (const file of await filesUnder(repoDir)) {
+      expect(await readFile(file, 'utf8')).not.toContain(TOKEN)
+    }
+
+    let stderr = ''
+    try {
+      await runGit(repo, ['rev-parse', '--verify', 'refs/heads/missing'])
+    } catch (error) {
+      stderr = String(error)
+    }
+    expect(stderr).not.toContain(TOKEN)
+  })
+})

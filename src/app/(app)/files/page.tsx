@@ -1,54 +1,65 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState } from 'react'
+import { Search } from 'lucide-react'
+
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { Button } from '@/components/ui/Button'
-import { Upload } from 'lucide-react'
+import { FolderTree } from '@/components/files/FolderTree'
+import { useFolderTree } from '@/lib/use-folder-tree'
 
 export default function FilesPage() {
-  const [isDragging, setIsDragging] = useState(false)
-
-  const handleDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(true) }, [])
-  const handleDragLeave = useCallback(() => setIsDragging(false), [])
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault(); setIsDragging(false)
-    const dropped = Array.from(e.dataTransfer.files)
-    if (dropped.length > 0) alert(`Files: ${dropped.map(f => f.name).join(', ')}`)
-  }, [])
+  const { nodes, error, isLoading } = useFolderTree('')
+  const [filter, setFilter] = useState('')
 
   return (
-    <div className="animate-fade-in">
+    <div className="animate-fade-in max-w-5xl">
       <PageHeader
-        title="Files"
-        description="File management using shared workspace"
+        title="File Explorer"
+        description="Every folder of the connected repository, starting at its root."
         actions={
-          <Button variant="secondary" size="sm" icon={<Upload size={14} strokeWidth={2} />}>
-            Upload
-          </Button>
+          <div
+            className="flex items-center gap-2 px-3 py-2 rounded-xl"
+            style={{ background: 'var(--nav-item-hover)', border: '1px solid var(--divider)' }}
+          >
+            <Search size={15} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
+            <input
+              type="text"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              placeholder="Filter by name"
+              className="bg-transparent outline-none text-[13px] w-44"
+              style={{ color: 'var(--text-primary)' }}
+            />
+          </div>
         }
       />
 
-      <div
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        className="border-2 border-dashed rounded-2xl px-6 py-8 text-center mb-5 transition-all duration-200 flex flex-col items-center gap-2"
-        style={{
-          borderColor: isDragging ? 'var(--accent)' : 'var(--border-subtle)',
-          background: isDragging ? 'var(--accent-muted)' : 'transparent',
-        }}
-      >
-        <Upload size={22} strokeWidth={1.5} style={{ color: 'var(--text-muted)' }} />
-        <p className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>
-          Drop files here to upload
-        </p>
-      </div>
+      {error !== null && (
+        <div role="alert" className="glass-card p-6 text-[13px]" style={{ color: 'var(--text-danger, #f87171)' }}>
+          {error}
+        </div>
+      )}
 
-      <EmptyState
-        title="No files"
-        description="Files from the shared workspace appear here. Use the Drafts section to edit markdown documents."
-      />
+      {isLoading && (
+        <div className="glass-card p-12 text-center">
+          <div
+            className="inline-block animate-spin rounded-full h-8 w-8 border-2 border-transparent border-t-[var(--accent)]"
+          />
+          <p className="mt-4 text-[13px]" style={{ color: 'var(--text-muted)' }}>Loading the repository tree...</p>
+        </div>
+      )}
+
+      {!isLoading && error === null && nodes.length === 0 && (
+        <EmptyState
+          title="The repository is empty"
+          description="Connect a repository with content, or commit something first."
+        />
+      )}
+
+      {!isLoading && error === null && nodes.length > 0 && (
+        <FolderTree nodes={nodes} filter={filter} />
+      )}
     </div>
   )
 }

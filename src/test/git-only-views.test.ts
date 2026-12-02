@@ -1,0 +1,195 @@
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { promisify } from 'node:util'
+import { NextRequest } from 'next/server'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('server-only', () => ({}))
+vi.mock('../lib/git/config', () => ({ loadConfig: vi.fn() }))
+
+import { loadConfig, type GitHubConfig } from '../lib/git/config'
+import * as repoModule from '../lib/git/repo'
+import { setWorkspaceLookup } from '../lib/workspace-request'
+
+// Git operations are slow on a loaded machine; give them room.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
+const execFileAsync = promisify(execFile)
+const TOKEN = 'glpat-git-only-token-321'
+
+let root: string
+let repoDir: string
+let savedStateDir: string | undefined
+
+let lsRoute: typeof import('../app/api/fs/ls/route')
+let treeRoute: typeof import('../app/api/fs/tree/route')
+let readRoute: typeof import('../app/api/fs/read/route')
+let docsListRoute: typeof import('../app/api/docs/list/route')
+let docsRoute: typeof import('../app/api/docs/[...path]/route')
+let ticketsRoute: typeof import('../app/api/kanban/tickets/route')
+
+async function git(args: string[], cwd: string): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
+  return stdout
+}
+
+function apiRequest(url: string): NextRequest {
+  return new NextRequest(`http://localhost${url}`, {
+    headers: { cookie: 'bb_session=token' },
+  })
+}
+
+beforeAll(async () => {
+  root = await mkdtemp(path.join(tmpdir(), 'bentoboard-git-only-'))
+  repoDir = path.join(root, 'repo')
+  const remoteDir = path.join(root, 'remote.git')
+  const seedDir = path.join(root, 'seed')
+  const stateDir = path.join(root, 'state')
+
+  savedStateDir = process.env.BENTOBOARD_STATE_DIR
+  process.env.BENTOBOARD_STATE_DIR = stateDir
+
+  await mkdir(seedDir, { recursive: true })
+  await git(['init', '--bare', '--initial-branch=main', remoteDir], root)
+  await git(['init', '--initial-branch=main'], seedDir)
+
+  const files: Record<string, string> = {
+    'note.md': '# Committed\n',
+    'projects/demo/backlog/DEMO-001-one.md': '# DEMO-001 One\n',
+    'research/topic/paper.md': '# Paper\n',
+  }
+  for (const [name, content] of Object.entries(files)) {
+    const fullPath = path.join(seedDir, name)
+    await mkdir(path.dirname(fullPath), { recursive: true })
+    await writeFile(fullPath, content)
+  }
+
+  await git(['add', '--', '.'], seedDir)
+  await git(
+    ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'chore: seed'],
+    seedDir
+  )
+  await git(['remote', 'add', 'origin', `file://${remoteDir}`], seedDir)
+  await git(['push', 'origin', 'main'], seedDir)
+
+  await repoModule.cloneProject({
+    dir: repoDir,
+    remoteUrl: `file://${remoteDir}`,
+    branch: 'main',
+    token: TOKEN,
+  })
+
+  // Files that exist only in the working copy, without a commit.
+  await writeFile(path.join(repoDir, 'scratch.md'), '# Scratch\n')
+  await mkdir(path.join(repoDir, 'research/topic'), { recursive: true })
+  await writeFile(path.join(repoDir, 'research/topic/uncommitted.md'), '# Uncommitted\n')
+  await mkdir(path.join(repoDir, 'projects/demo/backlog'), { recursive: true })
+  await writeFile(path.join(repoDir, 'projects/demo/backlog/DEMO-002-two.md'), '# DEMO-002 Two\n')
+
+  lsRoute = await import('../app/api/fs/ls/route')
+  treeRoute = await import('../app/api/fs/tree/route')
+  readRoute = await import('../app/api/fs/read/route')
+  docsListRoute = await import('../app/api/docs/list/route')
+  docsRoute = await import('../app/api/docs/[...path]/route')
+  ticketsRoute = await import('../app/api/kanban/tickets/route')
+})
+
+afterAll(async () => {
+  if (savedStateDir === undefined) delete process.env.BENTOBOARD_STATE_DIR
+  else process.env.BENTOBOARD_STATE_DIR = savedStateDir
+  await rm(root, { recursive: true, force: true })
+})
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  const config: GitHubConfig = {
+    appOrigin: 'https://bentoboard.example',
+    githubClientId: 'github-client',
+    githubClientSecret: 'github-secret',
+    stateDir: path.join(root, 'state'),
+    pushIntervalMs: 300000,
+  }
+  vi.mocked(loadConfig).mockReturnValue(config)
+  setWorkspaceLookup({
+    userForToken: vi.fn(async () => ({ login: 'alice' })),
+    getConnection: vi.fn(async () => ({ repoPath: repoDir })),
+  })
+})
+
+describe('the repository is the only source of truth', () => {
+  it('does not list a file that is only on disk', async () => {
+    const response = await lsRoute.GET(apiRequest('/api/fs/ls?path='))
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as { entries: Array<{ path: string }> }
+    const paths = data.entries.map((entry) => entry.path)
+    expect(paths).toContain('note.md')
+    expect(paths).not.toContain('scratch.md')
+  })
+
+  it('does not show a file that is only on disk in the tree', async () => {
+    const response = await treeRoute.GET(apiRequest('/api/fs/tree?path='))
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as {
+      tree: Array<{ name: string; children?: Array<{ name: string; children?: Array<{ name: string }> }> }>
+    }
+    const research = data.tree.find((node) => node.name === 'research')
+    const topic = research?.children?.find((node) => node.name === 'topic')
+    expect(topic?.children?.map((node) => node.name)).toEqual(['paper.md'])
+  })
+
+  it('refuses to read a file that is only on disk', async () => {
+    const response = await readRoute.GET(apiRequest('/api/fs/read?path=scratch.md'))
+    expect(response.status).toBe(404)
+  })
+
+  it('does not list a document that is only on disk', async () => {
+    const response = await docsListRoute.GET(apiRequest('/api/docs/list'))
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as { docs: Array<{ path: string }> }
+    const paths = data.docs.map((doc) => doc.path)
+    expect(paths).toContain('research/topic/paper.md')
+    expect(paths).not.toContain('research/topic/uncommitted.md')
+    expect(paths).not.toContain('scratch.md')
+  })
+
+  it('refuses to open a document that is only on disk', async () => {
+    const response = await docsRoute.GET(apiRequest('/api/docs/scratch.md'), {
+      params: Promise.resolve({ path: ['scratch.md'] }),
+    })
+    expect(response.status).toBe(404)
+  })
+
+  it('does not list a ticket that is only on disk', async () => {
+    const response = await ticketsRoute.GET(apiRequest('/api/kanban/tickets?project=demo'))
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as { tickets: Array<{ id: string }> }
+    expect(data.tickets.map((ticket) => ticket.id)).toEqual(['DEMO-001'])
+  })
+
+  it('still serves a committed file after it was removed from the working copy', async () => {
+    await writeFile(path.join(repoDir, 'note.md'), '# Committed\n')
+    await rm(path.join(repoDir, 'note.md'), { force: true })
+
+    const listResponse = await lsRoute.GET(apiRequest('/api/fs/ls?path='))
+    const listData = (await listResponse.json()) as { entries: Array<{ path: string }> }
+    expect(listData.entries.map((entry) => entry.path)).toContain('note.md')
+
+    const readResponse = await readRoute.GET(apiRequest('/api/fs/read?path=note.md'))
+    expect(readResponse.status).toBe(200)
+    const readData = (await readResponse.json()) as { content: string }
+    expect(readData.content).toBe('# Committed\n')
+
+    const docResponse = await docsRoute.GET(apiRequest('/api/docs/note.md'), {
+      params: Promise.resolve({ path: ['note.md'] }),
+    })
+    expect(docResponse.status).toBe(200)
+    const docData = (await docResponse.json()) as { content: string }
+    expect(docData.content).toBe('# Committed\n')
+  })
+})

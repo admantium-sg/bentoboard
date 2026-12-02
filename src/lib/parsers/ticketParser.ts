@@ -1,4 +1,4 @@
-import type { KanbanTicket, KanbanPhase } from '@/lib/types'
+import type { AcceptanceCriterion, KanbanTicket, KanbanPhase } from '@/lib/types'
 import { isPhase } from '@/lib/phases'
 
 export interface ParseResult {
@@ -14,27 +14,44 @@ export interface TicketContext {
 
 type Section = 'description' | 'tasks' | 'acceptance-criteria' | 'questions' | 'metadata' | 'phase-history' | 'attempts' | 'other'
 
-function filenameMetadata(filename: string) {
-  const name = filename.replace(/\.md$/, '')
-  const symbolMatch = name.match(/^([A-Z]+)-(\d+)-([⏳⏸❌])-(.+)$/)
-  const standardMatch = name.match(/^([A-Z]+)-(\d+)-(.+)$/)
-  const match = symbolMatch ?? standardMatch
+export interface TicketName {
+  id: string
+  acronym: string
+  number: number
+  symbol?: string
+  slugTitle: string
+}
 
-  if (!match) {
-    return { id: 'UNKNOWN-0', acronym: 'UNKNOWN', number: 0, symbol: undefined, slugTitle: name.replace(/-/g, ' ') }
-  }
+const TICKET_NAME = /^([A-Z]+)-(\d+)(?:-(.*))?$/
+const SYMBOL = /^([⏳⏸❌])-(.*)$/
+
+/**
+ * Read a ticket id, acronym and number from a file name.
+ * Returns null when the name is not a ticket, so stray files can be skipped.
+ */
+export function parseTicketName(filename: string): TicketName | null {
+  const name = filename.replace(/\.md$/, '')
+  const match = name.match(TICKET_NAME)
+  if (match === null) return null
+
+  const [, acronym, digits, rest = ''] = match
+  const symbolMatch = rest.match(SYMBOL)
 
   return {
-    id: `${match[1]}-${match[2]}`,
-    acronym: match[1],
-    number: Number.parseInt(match[2], 10),
-    symbol: symbolMatch ? symbolMatch[3] : undefined,
-    slugTitle: (symbolMatch ? symbolMatch[4] : match[3]).replace(/-/g, ' '),
+    id: `${acronym}-${digits}`,
+    acronym,
+    number: Number.parseInt(digits, 10),
+    ...(symbolMatch === null ? {} : { symbol: symbolMatch[1] }),
+    slugTitle: (symbolMatch === null ? rest : symbolMatch[2]).replace(/-/g, ' '),
   }
 }
 
-export function ticketIdFromFilename(filename: string): string {
-  return filenameMetadata(filename).id
+export function isTicketFilename(filename: string): boolean {
+  return parseTicketName(filename) !== null
+}
+
+export function ticketIdFromFilename(filename: string): string | null {
+  return parseTicketName(filename)?.id ?? null
 }
 
 function sectionFromHeading(heading: string): Section {
@@ -73,12 +90,12 @@ export function parseTicketMarkdown(
 ): ParseResult {
   try {
     const lines = content.split('\n')
-    const meta = filenameMetadata(filePath.split('/').pop() ?? '')
-    let title = meta.slugTitle
+    const meta = parseTicketName(filePath.split('/').pop() ?? '')
+    let title = meta?.slugTitle ?? ''
     let section: Section = 'other'
     const descriptionLines: string[] = []
     const tasks: KanbanTicket['tasks'] = []
-    const acceptanceCriteria: string[] = []
+    const acceptanceCriteria: AcceptanceCriterion[] = []
     const questions: string[] = []
     const assumptions: string[] = []
     const metadata: Record<string, string> = {}
@@ -114,8 +131,8 @@ export function parseTicketMarkdown(
         }
         case 'acceptance-criteria': {
           const item = checkboxText(line)
-          if (item) acceptanceCriteria.push(item.text)
-          else if (line.startsWith('- ')) acceptanceCriteria.push(line.slice(2).trim())
+          if (item) acceptanceCriteria.push({ checked: item.checked, text: item.text })
+          else if (line.startsWith('- ')) acceptanceCriteria.push({ checked: false, text: line.slice(2).trim() })
           break
         }
         case 'questions': {
@@ -162,10 +179,10 @@ export function parseTicketMarkdown(
 
     return {
       ticket: {
-        id: meta.id,
+        id: meta?.id ?? 'UNKNOWN-0',
         project: context.project ?? 'unknown',
-        acronym: meta.acronym,
-        number: meta.number,
+        acronym: meta?.acronym ?? 'UNKNOWN',
+        number: meta?.number ?? 0,
         title,
         description: descriptionLines.join('\n'),
         tasks,
@@ -177,7 +194,7 @@ export function parseTicketMarkdown(
         phase: context.phase ?? 'backlog',
         phaseHistory,
         attempts,
-        symbol: meta.symbol,
+        symbol: meta?.symbol,
         filePath,
         modifiedAt: context.modifiedAt ?? new Date().toISOString(),
       },

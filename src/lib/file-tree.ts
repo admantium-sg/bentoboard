@@ -1,0 +1,172 @@
+/**
+ * Helpers for the file tree of the connected repository.
+ *
+ * The tree is built from flat, root-relative paths. No folder name is
+ * special: every folder of the repository is just a folder.
+ */
+
+export interface TreeNode {
+  name: string
+  path: string
+  type: 'file' | 'directory'
+  size?: number
+  children?: TreeNode[]
+}
+
+export interface TreeEntryInput {
+  path: string
+  type: 'file' | 'directory'
+  size?: number
+}
+
+/** Names that never show up in the explorer. */
+export function isHiddenName(name: string): boolean {
+  return name === 'node_modules' || name === '.git' || name.startsWith('.')
+}
+
+interface MutableDir {
+  name: string
+  path: string
+  dirs: Map<string, MutableDir>
+  files: TreeNode[]
+}
+
+function toNodes(dir: MutableDir): TreeNode[] {
+  const directories: TreeNode[] = []
+  for (const child of dir.dirs.values()) {
+    directories.push({
+      name: child.name,
+      path: child.path,
+      type: 'directory',
+      children: toNodes(child),
+    })
+  }
+  directories.sort((a, b) => a.name.localeCompare(b.name))
+
+  const files = [...dir.files].sort((a, b) => a.name.localeCompare(b.name))
+  return [...directories, ...files]
+}
+
+/**
+ * Build a nested tree from flat paths.
+ * Folders come first, then files, each group sorted by name. A folder that
+ * holds no file of its own is kept, so folders that only carry a `.gitkeep`
+ * still show up.
+ */
+export function buildTree(entries: TreeEntryInput[]): TreeNode[] {
+  const root: MutableDir = { name: '', path: '', dirs: new Map(), files: [] }
+
+  /** Create the folder chain of a path and return its deepest folder. */
+  const ensureDir = (dirPath: string): MutableDir | null => {
+    if (dirPath === '') return root
+
+    let dir = root
+    let prefix = ''
+    for (const part of dirPath.split('/')) {
+      if (part === '' || isHiddenName(part)) return null
+      prefix = prefix === '' ? part : `${prefix}/${part}`
+      let child = dir.dirs.get(part)
+      if (child === undefined) {
+        child = { name: part, path: prefix, dirs: new Map(), files: [] }
+        dir.dirs.set(part, child)
+      }
+      dir = child
+    }
+    return dir
+  }
+
+  for (const entry of entries) {
+    if (entry.type === 'directory') {
+      ensureDir(entry.path)
+      continue
+    }
+
+    const parts = entry.path.split('/')
+    const name = parts.pop()
+    if (name === undefined || name === '' || isHiddenName(name)) continue
+
+    const dir = ensureDir(parts.join('/'))
+    if (dir === null) continue
+
+    dir.files.push({
+      name,
+      path: entry.path,
+      type: 'file',
+      ...(entry.size === undefined ? {} : { size: entry.size }),
+    })
+  }
+
+  return toNodes(root)
+}
+
+/**
+ * Keep the nodes whose name matches, together with the folders that lead to
+ * a match. A folder that matches itself keeps all of its children.
+ */
+export function filterTree(nodes: TreeNode[], term: string): TreeNode[] {
+  const needle = term.trim().toLowerCase()
+  if (needle === '') return nodes
+
+  const keep = (node: TreeNode): TreeNode | null => {
+    if (node.name.toLowerCase().includes(needle)) return node
+    if (node.children === undefined) return null
+
+    const children = node.children
+      .map(keep)
+      .filter((child): child is TreeNode => child !== null)
+    if (children.length === 0) return null
+
+    return { ...node, children }
+  }
+
+  return nodes.map(keep).filter((node): node is TreeNode => node !== null)
+}
+
+export interface FlatFile {
+  name: string
+  path: string
+  size?: number
+}
+
+/**
+ * Flatten a tree into a plain list of files, sorted by path. Used by the
+ * inbox, which shows files without any folder hierarchy.
+ */
+export function flattenFiles(nodes: TreeNode[]): FlatFile[] {
+  const files: FlatFile[] = []
+
+  const walk = (list: TreeNode[]) => {
+    for (const node of list) {
+      if (node.type === 'file') {
+        files.push({
+          name: node.name,
+          path: node.path,
+          ...(node.size === undefined ? {} : { size: node.size }),
+        })
+        continue
+      }
+      walk(node.children ?? [])
+    }
+  }
+
+  walk(nodes)
+  files.sort((a, b) => a.path.localeCompare(b.path))
+  return files
+}
+
+/** Count the files and folders of a tree. */
+export function countTree(nodes: TreeNode[]): { files: number; folders: number } {
+  let files = 0
+  let folders = 0
+  for (const node of nodes) {
+    if (node.type === 'file') {
+      files += 1
+      continue
+    }
+    folders += 1
+    const counts = countTree(node.children ?? [])
+    files += counts.files
+    folders += counts.folders
+  }
+  return { files, folders }
+}

@@ -31,7 +31,7 @@ export interface KanbanTicket {
   title: string
   description: string
   tasks: TicketTask[]
-  acceptanceCriteria: string[]
+  acceptanceCriteria: AcceptanceCriterion[]
   questions: string[]
   assumptions: string[]
   priority?: string
@@ -45,6 +45,11 @@ export interface KanbanTicket {
 }
 
 export interface TicketTask {
+  checked: boolean
+  text: string
+}
+
+export interface AcceptanceCriterion {
   checked: boolean
   text: string
 }

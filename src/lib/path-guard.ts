@@ -11,7 +11,7 @@ export class UnsafePathError extends Error {
   }
 }
 
-export const SAFE_SEGMENT = /^[A-Za-z0-9-]+$/
+export const SAFE_SEGMENT = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/
 
 export function isSafeSegment(value: unknown): value is string {
   return typeof value === 'string' && SAFE_SEGMENT.test(value)
@@ -55,6 +55,10 @@ export function realInside(root: string, relative: string): string {
   const realExisting = fs.realpathSync(existing)
   const realTarget = path.resolve(realExisting, path.relative(existing, target))
   return assertInside(realRoot, realTarget, 'symlink-escape')
+}
+
+export function gitPathFor(root: string, fullPath: string): string {
+  return path.relative(fs.realpathSync(root), fullPath).split(path.sep).join('/')
 }
 
 export function sha256(text: string): string {
