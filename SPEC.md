@@ -15,12 +15,16 @@ and no Basic authentication.
 
 The workspace root holds four folders, each a workspace:
 
-| Folder | Purpose |
-|---|---|
-| `projects/` | one folder per project|, one folder per phase, one `.md` file per ticket |
-| `research/` | research documents, grouped by project folder |
-| `inbox/` | quick capture, items waiting for a decision |
-| `skills/` | reusable knowledge for the project |
+| Folder | Purpose | View |
+|---|---|---|
+| `projects/` | one folder per project|, one folder per phase, one `.md` file per ticket | project overview at `/projects`, a click opens the kanban board |
+| `research/` | research documents, grouped by project folder | folder navigation at `/research` |
+| `inbox/` | quick capture, items waiting for a decision | flat list of files at `/inbox` |
+| `skills/` | reusable knowledge for the project | folder navigation at `/skills` |
+
+The four folders are never listed in the menu of the sidebar. They are only visible in the file
+explorer at `/files`, which shows the whole tree of the repository. The menu itself is written
+down in `src/lib/navigation-spec.ts` and described in section 9.2.
 
 Everything the user changes becomes a git commit.
 
@@ -305,27 +309,54 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 
 ### 9.1 Layout
 
-- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox, Skills, Projects and Files. The
+- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox, Projects, Skills, Research and Files. The
   tab bar opens the same entries as the sidebar.
 - The sidebar can be collapsed to icons; the main area's padding follows the sidebar width.
-- The sidebar shows the name of the folder the user is looking at, the main entries `Projects` and
-  `Files`, a `Dedicated views` group, a list of boards found in `projects/`, Settings,
+- The sidebar shows the name of the app, the main menu, the file explorer in its own bar, Settings,
   a collapse toggle, a theme cycle button and the git sync status line
   (`git: <branch> · <result>`).
-- `Projects` opens the boards overview. `Files` opens the file explorer with the whole tree of the
-  repository, starting at its root. The `Dedicated views` group holds `Inbox`, `Skills` and `Research`,
-  each with a view of its own. Any other top-level folder of the repository opens in the file browser;
-  the list of folders comes from the repository.
 
-### 9.2 Pages
+### 9.2 Navigation spec
+
+The menu of the sidebar is fixed. It is written down in `src/lib/navigation-spec.ts`, which is the
+single source of truth: the sidebar and the mobile tab bar are built from it, and
+`src/test/navigation-spec.test.tsx` is the quality gate that holds the implementation to it.
+
+| Bar | Entry | Route | View |
+|---|---|---|---|
+| Menu | `Inbox` | `/inbox` | flat list of files |
+| Menu | `Projects` | `/projects` | project overview, a click opens the kanban board |
+| Menu | `Skills` | `/skills` | folder navigation over `skills/` |
+| Menu | `Research` | `/research` | folder navigation over `research/` |
+| Divider | | | |
+| Own bar | `File Explorer` | `/files` | folder navigation over the repository root |
+| Bottom | `Settings` | `/settings` | the settings of the app |
+
+The rules the gate holds:
+
+1. The menu is exactly `Inbox`, `Projects`, `Skills`, `Research`, in that order. The file explorer
+   sits below a divider in its own bar. `Settings` is the last entry, at the bottom of the sidebar.
+2. The menu never lists a folder of the repository root. `projects/`, `research/`, `inbox/` and
+   `skills/` are only visible in the file explorer. There is no boards section and no list of
+   boards.
+3. `Inbox` is flat: it lists the files of `inbox/` and nothing else. A file in a subfolder of
+   `inbox/` shows up in the list, the folder itself does not.
+4. `Skills`, `Research` and the file explorer navigate folders. A folder opens on a click, a
+   Markdown or text file opens in the document editor.
+5. `Projects` shows the overview of the projects. A click on a project opens its kanban board at
+   `/projects/<project>`.
+
+`npm run test:spec` runs the gate on its own; CI runs it as the `Spec gate` job.
+
+### 9.3 Pages
 
 | Route | What it does |
 |---|---|
 | `/` | Landing page with "Sign in with GitHub". |
-| `/inbox` | Lists inbox items with preview and time; **New File** creates `inbox/<slug>.md`. |
+| `/inbox` | Flat list of the files of the `inbox/` folder, no folders; **New File** creates `inbox/<slug>.md`. |
 | `/docs/[...path]` | Document editor: rendered markdown, an edit mode, Save and Cancel, a **Mark Done** button, and a back link labelled with the top-level folder. |
-| `/skills` | Lists markdown documents from the `skills/` folder; **New Skill** creates one. |
-| `/research` | Groups research documents by project folder, collapsible, with a search box; **New Folder** and **New File** create items under `research/`. |
+| `/skills` | Folder navigation over the `skills/` folder; **New Skill** creates a markdown file. |
+| `/research` | Folder navigation over the `research/` folder, with a search box; **New Folder** and **New File** create items under `research/`. |
 | `/projects` | One card per project with colour, name, ticket counts per phase and total. |
 | `/projects/[project]` | The kanban board for one project. |
 | `/projects/[project]/ticket/[id]` | Ticket detail and editor. |
@@ -336,7 +367,7 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 | `/settings` | List of projects and a five-way theme picker. |
 | `/connect` | GitHub repository picker and connect progress. |
 
-### 9.3 File browser behaviours
+### 9.4 File browser behaviours
 
 - Files and folders are listed in separate groups, folders first.
 - Each item can be selected with a checkbox; "select all" per group; **Escape** clears the
@@ -349,20 +380,20 @@ Active, Transitioning, Blocked, Error, Idle, Completed.
 - Folder and file names are stripped to letters, digits, dashes and underscores before
   being sent.
 
-### 9.4 Themes
+### 9.5 Themes
 
 Five themes — Light, Dark, Forest, Desert and Mountain — defined as CSS custom properties in
 `src/app/globals.css`. The theme is stored in `localStorage` under `bb-theme`, applied as
 `data-theme` on `<html>`, and set by an inline script in the document head so there is no
 flash on load. The sidebar cycles through the themes; Settings offers all five at once.
 
-### 9.5 Shared UI components
+### 9.6 Shared UI components
 
 `Button` (five variants, three sizes, loading state), `Dialog` (Escape to close, click
 outside to close, body scroll locked while open), `EmptyState`, `ErrorPopup`, `PageHeader`,
 `AutoSaveIndicator` and its `useAutoSave` hook, `JsonViewer`.
 
-### 9.6 Client state (`src/lib/store.ts`)
+### 9.7 Client state (`src/lib/store.ts`)
 
 A Zustand store holds the projects, the ticket map keyed by `project/id`, the document
 list, the agent status list, the selected project, the sidebar collapsed flag and the
@@ -395,7 +426,7 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 - the leave tracker and its durability;
 - per-request workspace resolution;
 - the API routes: the tree listing and GitHub repository listing;
-- the React surfaces: the sidebar links, the workspace root page, the workspace bulk
+- the React surfaces: the navigation spec gate, the sidebar links, the workspace root page, the workspace bulk
   delete, the loading screen, the document editor URLs, the ticket page;
 - the fixes: the connected repository reaches the working tree, a connection without a
   repository path is refused, two tickets created at once get different numbers, files
@@ -403,5 +434,5 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
   note, and the leave tracker database stays out of the repository.
 
 `npm run lint`, `npm run typecheck` and `npm run build` are clean. CI runs lint,
-typecheck, tests with a 30% coverage threshold, and the build; a second workflow fails on
-high or critical `npm audit` findings.
+typecheck, tests with a 30% coverage threshold, the navigation spec gate and the build; a second
+workflow fails on high or critical `npm audit` findings.

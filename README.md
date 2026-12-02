@@ -14,10 +14,15 @@ Each folder is a workspace. `projects/` holds your boards, with one folder per p
 one folder per status. `research/` holds research documents. `inbox/` holds items you
 capture for later. `skills/` holds reusable knowledge for the project.
 
-The sidebar leads with two main entries. **Projects** opens the boards overview at `/projects`. **Files**
-opens the file explorer with the whole tree of the repository, starting at its root, with every folder
-in it. Below them a **Dedicated views** group holds **Inbox**, **Skills** and **Research**, each with a
-view of its own. Any other folder of your repository opens in the file browser.
+The sidebar has a fixed menu. **Inbox** opens the flat list of the files of `inbox/`. **Projects**
+opens the boards overview at `/projects`, and a click on a project opens its kanban board.
+**Skills** and **Research** navigate the folders of `skills/` and `research/`. Below a divider the
+**File Explorer** opens the whole tree of the repository, starting at its root — it is the only
+place where the folders of the repository root are visible. **Settings** sits at the bottom of
+the sidebar.
+
+The menu is written down in `src/lib/navigation-spec.ts` and held in place by the spec gate in
+`src/test/navigation-spec.test.tsx` (`npm run test:spec`, also a job of the CI).
 
 ## How a board is laid out
 

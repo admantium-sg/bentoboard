@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SyncStatus } from '@/lib/git/sync'
+import { EXPLORER, FOOTER, MENU } from '@/lib/navigation-spec'
 import { useBentoStore } from '@/lib/store'
 import { useThemeStore } from '@/lib/theme'
 import { cn } from '@/lib/utils'
@@ -25,12 +26,14 @@ import {
 } from 'lucide-react'
 
 /** The menu of the workspace. Fixed order, no folders from the repository. */
-const MAIN_LINKS: Array<{ href: string; label: string; icon: ReactNode }> = [
-  { href: '/inbox', label: 'Inbox', icon: <Inbox size={18} strokeWidth={1.6} /> },
-  { href: '/projects', label: 'Projects', icon: <LayoutDashboard size={18} strokeWidth={1.6} /> },
-  { href: '/skills', label: 'Skills', icon: <GraduationCap size={18} strokeWidth={1.6} /> },
-  { href: '/research', label: 'Research', icon: <FlaskConical size={18} strokeWidth={1.6} /> },
-]
+const MENU_ICONS: Record<string, ReactNode> = {
+  '/inbox': <Inbox size={18} strokeWidth={1.6} />,
+  '/projects': <LayoutDashboard size={18} strokeWidth={1.6} />,
+  '/skills': <GraduationCap size={18} strokeWidth={1.6} />,
+  '/research': <FlaskConical size={18} strokeWidth={1.6} />,
+  '/files': <FolderTree size={18} strokeWidth={1.6} />,
+  '/settings': <Settings size={18} strokeWidth={1.6} />,
+}
 
 function MenuLink({
   href,
@@ -157,9 +160,14 @@ export function Sidebar() {
 
       {/* Main nav */}
       <nav className="flex flex-1 flex-col overflow-y-auto py-4 px-3 space-y-1">
-        {MAIN_LINKS.map((link) => (
-          <MenuLink key={link.href} href={link.href} active={isActive(link.href)} icon={link.icon}>
-            {link.label}
+        {MENU.map((entry) => (
+          <MenuLink
+            key={entry.href}
+            href={entry.href}
+            active={isActive(entry.href)}
+            icon={MENU_ICONS[entry.href]}
+          >
+            {entry.label}
           </MenuLink>
         ))}
 
@@ -167,16 +175,24 @@ export function Sidebar() {
         <div className="h-px mx-2 my-3" style={{ background: 'var(--divider)' }} />
 
         {/* The file explorer is the only place that shows the folders of the repository */}
-        <MenuLink href="/files" active={isActive('/files')} icon={<FolderTree size={18} strokeWidth={1.6} />}>
-          File Explorer
+        <MenuLink
+          href={EXPLORER.href}
+          active={isActive(EXPLORER.href)}
+          icon={MENU_ICONS[EXPLORER.href]}
+        >
+          {EXPLORER.label}
         </MenuLink>
 
         {/* Spacer keeps the settings at the bottom of the bar */}
         <div className="flex-1" />
 
         {/* Settings */}
-        <MenuLink href="/settings" active={isActive('/settings')} icon={<Settings size={18} strokeWidth={1.6} />}>
-          Settings
+        <MenuLink
+          href={FOOTER.href}
+          active={isActive(FOOTER.href)}
+          icon={MENU_ICONS[FOOTER.href]}
+        >
+          {FOOTER.label}
         </MenuLink>
 
         {/* Collapse toggle */}

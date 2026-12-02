@@ -1,0 +1,69 @@
+/**
+ * The navigation spec of BentoBoard.
+ *
+ * This module is the single source of truth for the menu of the sidebar, the
+ * mobile tab bar and the way each view presents the files of the repository.
+ * `src/test/navigation-spec.test.tsx` is the quality gate: it fails when the
+ * implementation drifts away from what is written down here.
+ */
+
+/** How a view presents the files of the repository. */
+export type ViewMode =
+  /** A plain list of files, without folders. */
+  | 'flat-files'
+  /** Folder navigation, folders open on a click. */
+  | 'folder-tree'
+  /** A list of projects, a click opens the kanban board of the project. */
+  | 'project-overview'
+  /** The settings of the app. */
+  | 'settings'
+
+export interface NavigationEntry {
+  /** The route of the view. */
+  href: string
+  /** The label in the sidebar. */
+  label: string
+  /** The label in the mobile tab bar, when it is shorter. */
+  shortLabel?: string
+  /** How the view presents the files. */
+  view: ViewMode
+  /** The repository folder the view reads. Empty means the repository root. */
+  folder: string
+}
+
+/** The main menu of the sidebar, in the order it is shown. */
+export const MENU: NavigationEntry[] = [
+  { href: '/inbox', label: 'Inbox', view: 'flat-files', folder: 'inbox' },
+  { href: '/projects', label: 'Projects', view: 'project-overview', folder: 'projects' },
+  { href: '/skills', label: 'Skills', view: 'folder-tree', folder: 'skills' },
+  { href: '/research', label: 'Research', view: 'folder-tree', folder: 'research' },
+]
+
+/** The file explorer sits in its own bar, below the divider. */
+export const EXPLORER: NavigationEntry = {
+  href: '/files',
+  label: 'File Explorer',
+  shortLabel: 'Files',
+  view: 'folder-tree',
+  folder: '',
+}
+
+/** Settings stays at the bottom of the sidebar. */
+export const FOOTER: NavigationEntry = {
+  href: '/settings',
+  label: 'Settings',
+  view: 'settings',
+  folder: '',
+}
+
+/**
+ * The folders of the repository root. They are only visible in the file
+ * explorer, never as an entry of the menu.
+ */
+export const REPOSITORY_FOLDERS = ['projects', 'research', 'inbox', 'skills']
+
+/** Every entry of the menu, in the order it is shown. */
+export const ALL_ENTRIES: NavigationEntry[] = [...MENU, EXPLORER, FOOTER]
+
+/** The entries of the mobile tab bar: the menu plus the file explorer. */
+export const MOBILE_ENTRIES: NavigationEntry[] = [...MENU, EXPLORER]
