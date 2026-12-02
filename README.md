@@ -4,25 +4,13 @@ BentoBoard is a kanban board with drag and drop, workspace-based project managem
 
 ## How BentoBoard uses your repository
 
-In GitHub mode, BentoBoard works on a GitHub repository that you own. You sign in with
-GitHub, grant the `repo` scope, and choose one of your repositories. BentoBoard clones that
-repository over HTTPS and creates the workspace folders at its root if they are missing:
-`projects/`, `research/`, `inbox/` and `skills/`. The app uses the GitHub HTTPS API and the git CLI; it
-does not call the `gh` command.
+In GitHub mode, BentoBoard works on a GitHub repository that you own. You sign in with GitHub, grant the `repo` scope, and choose one of your repositories. BentoBoard clones that repository over HTTPS and creates the workspace folders at its root if they are missing: `projects/`, `research/`, `inbox/` and `skills/`. The app uses the GitHub HTTPS API and the git CLI; it does not call the `gh` command.
 
-Each folder is a workspace. `projects/` holds your boards, with one folder per project and
-one folder per status. `research/` holds research documents. `inbox/` holds items you
-capture for later. `skills/` holds reusable knowledge for the project.
+Each folder is a workspace. `projects/` holds your boards, with one folder per project and one folder per status. `research/` holds research documents. `inbox/` holds items you capture for later. `skills/` holds reusable knowledge for the project.
 
-The sidebar has a fixed menu. **Inbox** opens the flat list of the files of `inbox/`. **Projects**
-opens the boards overview at `/projects`, and a click on a project opens its kanban board.
-**Skills** and **Research** navigate the folders of `skills/` and `research/`. Below a divider the
-**File Explorer** opens the whole tree of the repository, starting at its root — it is the only
-place where the folders of the repository root are visible. **Settings** sits at the bottom of
-the sidebar.
+The sidebar has a fixed menu. **Inbox** opens the flat list of the files of `inbox/`. **Projects** opens the boards overview at `/projects`, and a click on a project opens its kanban board. **Skills** and **Research** navigate the folders of `skills/` and `research/`. Below a divider the **File Explorer** opens the whole tree of the repository, starting at its root — it is the only place where the folders of the repository root are visible. **Settings** sits at the bottom of the sidebar.
 
-The menu is written down in `src/lib/navigation-spec.ts` and held in place by the spec gate in
-`src/test/navigation-spec.test.tsx` (`npm run test:spec`, also a job of the CI).
+The menu is written down in `src/lib/navigation-spec.ts` and held in place by the spec gate in `src/test/navigation-spec.test.tsx` (`npm run test:spec`, also a job of the CI).
 
 ## How a board is laid out
 
@@ -40,33 +28,19 @@ projects/project-default/
 └── done/
 ```
 
-The board draws one lane per status folder, and dragging a card to another lane moves the
-file to that folder and records the move in the ticket's Phase History table.
+The board draws one lane per status folder, and dragging a card to another lane moves the file to that folder and records the move in the ticket's Phase History table.
 
-When you connect a repository, BentoBoard creates any missing workspace folders. It also
-creates the eight status folders in every project it finds. A repository with no project
-gets a default project called `project-default`.
+When you connect a repository, BentoBoard creates any missing workspace folders. It also creates the eight status folders in every project it finds. A repository with no project gets a default project called `project-default`.
 
-A ticket is one markdown file inside a status folder. Its name gives the ticket id, the
-acronym and the number, so `DASH-019-dark-mode.md` is ticket `DASH-019` of acronym `DASH`.
-The body holds the title and the sections `Description`, `Tasks`, `Acceptance Criteria`,
-`Questions & Assumption Check`, `Metadata`, `Phase History` and `Attempts`. There is no
-frontmatter: everything a ticket knows lives in its name and its body.
+A ticket is one markdown file inside a status folder. Its name gives the ticket id, the acronym and the number, so `DASH-019-dark-mode.md` is ticket `DASH-019` of acronym `DASH`. The body holds the title and the sections `Description`, `Tasks`, `Acceptance Criteria`, `Questions & Assumption Check`, `Metadata`, `Phase History` and `Attempts`. There is no frontmatter: everything a ticket knows lives in its name and its body.
 
-The app reads those folders when it loads. It shows only the top level at first, so the
-board opens quickly even when the repository is large. A loading screen shows which stage
-is ready. Deeper folders and file contents load when you open them.
+The app reads those folders when it loads. It shows only the top level at first, so the board opens quickly even when the repository is large. A loading screen shows which stage is ready. Deeper folders and file contents load when you open them.
 
-Every change you make in the app becomes one git commit. Commits accumulate on the server
-and BentoBoard pushes all of them to GitHub every five minutes. Nothing is pushed without
-your authorization, and the history in your repository records every change.
+Every change you make in the app becomes one git commit. Commits accumulate on the server and BentoBoard pushes all of them to GitHub every five minutes. Nothing is pushed without your authorization, and the history in your repository records every change.
 
-The repository is the only source of truth. Every folder list, file list, document and
-ticket is read from the git objects of `HEAD`. The clone on the server is only the staging
-area that commits and pushes are made from; there is no local file view.
+The repository is the only source of truth. Every folder list, file list, document and ticket is read from the git objects of `HEAD`. The clone on the server is only the staging area that commits and pushes are made from; there is no local file view.
 
-A change that another tool made on disk but did not commit stays invisible until the sync
-commits it, and the app refuses to overwrite it in the meantime.
+A change that another tool made on disk but did not commit stays invisible until the sync commits it, and the app refuses to overwrite it in the meantime.
 
 ## Features
 
