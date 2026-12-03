@@ -9,6 +9,7 @@ import {
   cloneProject,
   commitPaths,
   fetchBranch,
+  lastCommitDates,
   listTree,
   makeGitEnv,
   pushBranch,
@@ -179,6 +180,34 @@ describe('git repository wrapper', () => {
     const oid = (await git(['rev-parse', 'HEAD:note.md'], seedDir)).trim()
 
     expect(await readBlob(repo, oid)).toBe(SEED_NOTE)
+  })
+
+  it('reports the date of the last commit that touched a path', async () => {
+    const { repo, repoDir } = await cloneFixture('last-dates')
+    await materialize(repo)
+    await writeFile(path.join(repoDir, 'note.md'), 'changed note\n')
+    await git(['add', '--', 'note.md'], repoDir)
+    await git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'docs: change the note'], repoDir)
+
+    const dates = await lastCommitDates(repo, '')
+
+    expect(dates.get('note.md')).toBe((await git(['show', '-s', '--format=%cI', 'HEAD'], repoDir)).trim())
+    expect(dates.get('shared.md')).toBe((await git(['show', '-s', '--format=%cI', 'HEAD^'], repoDir)).trim())
+  })
+
+  it('limits the date lookup to the commits of a folder', async () => {
+    const { repo, repoDir } = await cloneFixture('last-dates-folder')
+    await materialize(repo)
+    await mkdir(path.join(repoDir, 'inbox'), { recursive: true })
+    await writeFile(path.join(repoDir, 'inbox', 'capture.md'), 'capture\n')
+    await git(['add', '--', 'inbox/capture.md'], repoDir)
+    await git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'docs: add a capture'], repoDir)
+
+    const dates = await lastCommitDates(repo, 'inbox')
+
+    expect(dates.has('inbox/capture.md')).toBe(true)
+    expect(dates.has('note.md')).toBe(false)
+    expect(dates.has('shared.md')).toBe(false)
   })
 
   it('commits only the listed paths and returns the commit oid', async () => {

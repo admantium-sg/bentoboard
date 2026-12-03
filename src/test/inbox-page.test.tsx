@@ -12,10 +12,10 @@ function treeResponse(): Response {
         path: 'ideas',
         type: 'directory',
         children: [
-          { name: 'first.md', path: 'ideas/first.md', type: 'file', size: 12 },
+          { name: 'first.md', path: 'ideas/first.md', type: 'file', size: 12, modifiedAt: '2026-12-02T18:13:00Z' },
         ],
       },
-      { name: 'second.md', path: 'second.md', type: 'file', size: 34 },
+      { name: 'second.md', path: 'second.md', type: 'file', size: 34, modifiedAt: '2026-07-01T10:00:00Z' },
     ],
   }), { status: 200, headers: { 'content-type': 'application/json' } })
 }
@@ -51,5 +51,15 @@ describe('inbox page', () => {
     })
     expect(screen.getByRole('link', { name: 'second.md' }).getAttribute('href'))
       .toBe('/docs/inbox/second.md')
+  })
+
+  it('shows the last modified time of every file in Berlin time', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => treeResponse()))
+
+    const { default: InboxPage } = await import('../app/(app)/inbox/page')
+    render(createElement(InboxPage))
+
+    expect(await screen.findByText('2026-12-02 19:13 CET')).toBeTruthy()
+    expect(screen.getByText('2026-07-01 12:00 CEST')).toBeTruthy()
   })
 })

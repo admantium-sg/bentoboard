@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildTree, countTree, filterTree } from '../lib/file-tree'
+import { buildTree, countTree, filterTree, flattenFiles } from '../lib/file-tree'
 
 describe('buildTree', () => {
   it('nests folders and files, folders first', () => {
@@ -82,5 +82,38 @@ describe('countTree', () => {
     ])
 
     expect(countTree(tree)).toEqual({ folders: 4, files: 2 })
+  })
+})
+
+describe('the modification time of a file', () => {
+  it('keeps the date of a file through the tree', () => {
+    const tree = buildTree([
+      { path: 'inbox/capture.md', type: 'file', size: 10, modifiedAt: '2026-12-02T18:13:00Z' },
+    ])
+
+    const capture = tree[0].children?.[0]
+    expect(capture?.name).toBe('capture.md')
+    expect(capture?.modifiedAt).toBe('2026-12-02T18:13:00Z')
+  })
+
+  it('leaves a folder without a date', () => {
+    const tree = buildTree([
+      { path: 'inbox', type: 'directory' },
+    ])
+
+    expect(tree[0].type).toBe('directory')
+    expect(tree[0].modifiedAt).toBeUndefined()
+  })
+
+  it('carries the date into the flat file list', () => {
+    const tree = buildTree([
+      { path: 'inbox/second.md', type: 'file', size: 34, modifiedAt: '2026-07-01T10:00:00Z' },
+      { path: 'inbox/first.md', type: 'file', size: 12 },
+    ])
+
+    const files = flattenFiles(tree)
+    expect(files.map((file) => file.name)).toEqual(['first.md', 'second.md'])
+    expect(files[0].modifiedAt).toBeUndefined()
+    expect(files[1].modifiedAt).toBe('2026-07-01T10:00:00Z')
   })
 })

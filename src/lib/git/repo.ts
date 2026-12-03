@@ -188,6 +188,43 @@ export async function lastCommitTime(repo: GitRepo): Promise<string> {
   return (await runGit(repo, ['log', '-1', '--format=%cI'])).trim()
 }
 
+/** How many commits the date lookup walks back at most. */
+const LAST_COMMIT_LIMIT = 500
+
+/**
+ * The date of the last commit that touched a path.
+ *
+ * One `git log` run for the whole folder: the output holds the commit date
+ * and the paths that commit changed. The log is newest first, so the first
+ * hit for a path is its last change. The keys are the paths of the
+ * repository root, the values are ISO dates.
+ *
+ * The history walk is limited to the last commits. A file that was changed
+ * earlier has no entry and needs a fallback.
+ */
+export async function lastCommitDates(
+  repo: GitRepo,
+  gitPath: string,
+  limit: number = LAST_COMMIT_LIMIT
+): Promise<Map<string, string>> {
+  const args = ['log', `-n${limit}`, '--format=%x00%cI', '--name-only']
+  if (gitPath !== '') args.push('--', gitPath)
+  const output = await runGit(repo, args)
+
+  const dates = new Map<string, string>()
+  for (const record of output.split('\0')) {
+    const lines = record.split('\n')
+    const date = lines[0]?.trim()
+    if (date === undefined || date === '') continue
+    for (const line of lines.slice(1)) {
+      const filePath = line.trim()
+      if (filePath === '') continue
+      if (!dates.has(filePath)) dates.set(filePath, date)
+    }
+  }
+  return dates
+}
+
 /** Whether a path holds anything in HEAD. */
 export async function headHasPath(repo: GitRepo, gitPath: string): Promise<boolean> {
   if (gitPath === '') return true
