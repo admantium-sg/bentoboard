@@ -9,7 +9,7 @@ import { FolderTree } from '@/components/files/FolderTree'
 import { useFolderTree } from '@/lib/use-folder-tree'
 
 export default function FilesPage() {
-  const { nodes, error, isLoading } = useFolderTree('')
+  const { nodes, error, isLoading, reload } = useFolderTree('')
   const [filter, setFilter] = useState('')
 
   return (
@@ -58,7 +58,7 @@ export default function FilesPage() {
       )}
 
       {!isLoading && error === null && nodes.length > 0 && (
-        <FolderTree nodes={nodes} filter={filter} />
+        <FolderTree nodes={nodes} filter={filter} onChange={reload} />
       )}
     </div>
   )

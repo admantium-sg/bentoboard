@@ -145,7 +145,7 @@ export default function ResearchPage() {
           description="Research files from the research/ directory will appear here."
         />
       ) : (
-        <FolderTree nodes={nodes} root={ROOT} filter={searchQuery} />
+        <FolderTree nodes={nodes} root={ROOT} filter={searchQuery} onChange={reload} />
       )}
 
       {/* New Folder Dialog */}

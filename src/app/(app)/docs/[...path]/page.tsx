@@ -7,8 +7,11 @@ import remarkGfm from 'remark-gfm'
 import { useBentoStore } from '@/lib/store'
 
 import { Button } from '@/components/ui/Button'
+import { DeleteDialog } from '@/components/files/DeleteDialog'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
-import { ChevronLeft, Check, RotateCcw } from 'lucide-react'
+import { ChevronLeft, Check, RotateCcw, Trash2 } from 'lucide-react'
+import { pathHref } from '@/lib/path-href'
+import { deletePaths } from '@/lib/utils'
 import type { LeaveEntry } from '@/lib/leave-tracker'
 
 export default function DocEditorPage() {
@@ -26,6 +29,8 @@ export default function DocEditorPage() {
   const { error, showError, dismissError } = useErrorPopup()
   const [expectedHash, setExpectedHash] = useState<string | null>(null)
   const [leaveStatus, setLeaveStatus] = useState<LeaveEntry['status'] | null>(null)
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
 
   useEffect(() => {
     if (!path) return
@@ -151,6 +156,23 @@ export default function DocEditorPage() {
     setIsEditing(false)
   }
 
+  /** The folder the file lives in; the file view returns there after the delete. */
+  const parentPath = pathSegments.slice(0, -1).join('/')
+
+  async function handleDelete() {
+    if (!path) return
+    setIsDeleting(true)
+    try {
+      await deletePaths([path])
+      setIsDeleteDialogOpen(false)
+      router.push(parentPath === '' ? '/workspace' : pathHref('/workspace', parentPath))
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Failed to delete the file')
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
   const hasChanges = content !== originalContent
 
   if (isLoading) {
@@ -177,6 +199,15 @@ export default function DocEditorPage() {
         </button>
 
         <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Trash2 size={14} />}
+            onClick={() => setIsDeleteDialogOpen(true)}
+            title="Delete this file"
+          >
+            Delete
+          </Button>
           {leaveStatus === 'done' ? (
             <span className="text-[13px] px-3 py-1.5 rounded-lg flex items-center gap-1.5" style={{ background: 'var(--glass-bg-flat)', color: 'var(--success)' }}>
               <Check size={13} /> Done
@@ -246,6 +277,15 @@ export default function DocEditorPage() {
         </div>
       )}
       <ErrorPopup error={error} onDismiss={dismissError} />
+      <DeleteDialog
+        isOpen={isDeleteDialogOpen}
+        onClose={() => setIsDeleteDialogOpen(false)}
+        onConfirm={handleDelete}
+        name={path ? (path.split('/').pop() ?? path) : ''}
+        type="file"
+        isDeleting={isDeleting}
+        note={hasChanges ? 'The unsaved changes are lost with the file.' : undefined}
+      />
     </div>
   )
 }

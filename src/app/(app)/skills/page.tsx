@@ -78,7 +78,7 @@ export default function SkillsPage() {
           description="Add a document to the skills folder of your repository."
         />
       ) : (
-        <FolderTree nodes={nodes} root={ROOT} />
+        <FolderTree nodes={nodes} root={ROOT} onChange={reload} />
       )}
 
       <Dialog

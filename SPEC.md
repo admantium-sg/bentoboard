@@ -259,7 +259,7 @@ The rules the gate holds:
 |---|---|
 | `/` | Landing page with "Sign in with GitHub". |
 | `/inbox` | Flat list of the files of the `inbox/` folder, no folders; **New File** creates `inbox/<slug>.md`. Every row shows the size and the last modification time. |
-| `/docs/[...path]` | Document editor: rendered markdown, an edit mode, Save and Cancel, a **Mark Done** button, and a back link labelled with the top-level folder. |
+| `/docs/[...path]` | Document editor: rendered markdown, an edit mode, Save and Cancel, a **Mark Done** button, a **Delete** button that removes the open file after a warning dialog, and a back link labelled with the top-level folder. |
 | `/skills` | Folder navigation over the `skills/` folder; **New Skill** creates a markdown file. |
 | `/research` | Folder navigation over the `research/` folder, with a search box; **New Folder** and **New File** create items under `research/`. |
 | `/projects` | One card per project with colour, name, ticket counts per phase and total. |
@@ -267,7 +267,7 @@ The rules the gate holds:
 | `/projects/[project]/ticket/[id]` | Ticket detail and editor. |
 | `/workspace` | The workspace root: folders and files as cards. A folder entry opens its own view when it has one. |
 | `/workspace/[...path]` | One folder: breadcrumb, folders and files, multi-select with checkboxes, delete, new folder, new file. Every folder is treated the same. |
-| `/files` | File explorer: the whole tree of the connected repository, starting at its root, with a name filter. Folders open on a click, files open in the document editor. |
+| `/files` | File explorer: the whole tree of the connected repository, starting at its root, with a name filter. Folders open on a click, files open in the document editor. Every folder has a trash icon that deletes the folder with everything in it, after a warning dialog. |
 | `/status` | Agent status cards. |
 | `/settings` | List of projects and a five-way theme picker. |
 | `/connect` | GitHub repository picker and connect progress. |
@@ -288,6 +288,13 @@ In the inbox the time is the last column, right-aligned, behind the size.
 - A `.md` file opens in the document editor, a `.json` file opens in a read-only JSON viewer with a copy button, anything else links nowhere.
 - **New File** creates a markdown file and navigates to it; **New Folder** creates a directory.
 - Folder and file names are stripped to letters, digits, dashes and underscores before being sent.
+
+Two views delete, and both ask first. The warning names the item and, for a folder, the number of files that go with it. **Cancel** is the safe default: nothing happens until **Delete** is pressed.
+
+- The file view (`/docs/[...path]`) has a **Delete** button in its header. It removes the open file and returns to the folder the file lived in. Unsaved changes are named in the warning.
+- The folder tree (`/files`, and the same tree over `skills/` and `research/`) has a trash icon on every folder row. It removes the folder with all its content, recursively, and the tree is loaded again.
+
+The delete is a commit in the repository: the endpoint removes the file or the directory on disk and commits every changed path. The history of the repository keeps the file, the user interface offers no undo.
 
 ### 9.6 Themes
 
