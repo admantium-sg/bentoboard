@@ -39,7 +39,7 @@ describe('loadConfig', () => {
       githubClientId: 'github-client',
       githubClientSecret: 'github-secret',
       stateDir: '/home/test/.bentoboard',
-      pushIntervalMs: 300000,
+      pushIntervalMs: 60000,
     })
   })
 
@@ -47,18 +47,18 @@ describe('loadConfig', () => {
     const config = loadConfig({
       ...githubEnv(),
       BENTOBOARD_STATE_DIR: '/srv/bentoboard',
-      BENTOBOARD_PUSH_INTERVAL_MS: '60000',
+      BENTOBOARD_PUSH_INTERVAL_MS: '120000',
     })
 
     expect(config).toMatchObject({
       stateDir: '/srv/bentoboard',
-      pushIntervalMs: 60000,
+      pushIntervalMs: 120000,
     })
   })
 
   it('uses the default push interval when the value is blank', () => {
     expect(loadConfig({ ...githubEnv(), BENTOBOARD_PUSH_INTERVAL_MS: '' })).toMatchObject({
-      pushIntervalMs: 300000,
+      pushIntervalMs: 60000,
     })
   })
 
