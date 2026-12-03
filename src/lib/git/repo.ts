@@ -265,3 +265,37 @@ export async function pushBranch(repo: GitRepo, branch: string): Promise<void> {
   if (shallow === 'true') await runGit(repo, ['fetch', '--unshallow'])
   await runGit(repo, ['push', 'origin', `HEAD:refs/heads/${branch}`])
 }
+
+/** Whether a push was rejected because the remote branch moved ahead. */
+export function isNonFastForward(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return message.includes('non-fast-forward') || message.includes('fetch first')
+}
+
+/**
+ * Push the branch and, when the remote moved ahead, rebase onto it and push once more.
+ * The original error is thrown when the rebase does not work out.
+ */
+export async function pushBranchWithRetry(repo: GitRepo, branch: string): Promise<void> {
+  try {
+    await pushBranch(repo, branch)
+    return
+  } catch (error) {
+    if (!isNonFastForward(error)) throw error
+    await fetchBranch(repo, branch)
+    const rebased = await rebaseOnto(repo, branch)
+    if (!rebased) throw error
+    await pushBranch(repo, branch)
+  }
+}
+
+/** The paths that differ from HEAD, untracked files included. */
+export async function changedPaths(repo: GitRepo): Promise<string[]> {
+  const output = await runGit(repo, [
+    'status', '--porcelain', '-z', '--untracked-files=all', '--no-renames',
+  ])
+  return output
+    .split('\0')
+    .filter((line) => line !== '')
+    .map((line) => line.slice(3))
+}

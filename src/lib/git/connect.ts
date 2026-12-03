@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { BOARD_ROOT } from '../board'
@@ -8,15 +8,24 @@ import { AuthStore } from '../auth/session-store'
 import { PHASES } from '../phases'
 import { isSafeSegment } from '../path-guard'
 import {
+  changedPaths,
   cloneProject,
   commitPaths,
   listTree,
   makeGitEnv,
-  pushBranch,
+  pushBranchWithRetry,
   runGit,
   type GitRepo,
-  type TreeEntry,
 } from './repo'
+import {
+  applyDelta,
+  captureDelta,
+  commitTip,
+  remoteHasExtraCommits,
+  resolveReconnect,
+  unshallow,
+  type DeltaCapture,
+} from './reconnect'
 
 export type ConnectStage = 'cloning' | 'listing' | 'preparing' | 'publishing' | 'done' | 'failed'
 
@@ -24,6 +33,8 @@ export interface ConnectStatus {
   stage: ConnectStage
   error?: string
   project?: string
+  /** A problem that did not stop the connect, for example work that could not be merged. */
+  warning?: string
 }
 
 type ConnectInput = {
@@ -37,8 +48,8 @@ type ConnectInput = {
 }
 
 const FOLDERS = [BOARD_ROOT, 'research', 'inbox', 'skills'] as const
-/** The project created in a repository that has no content yet. */
-const DEFAULT_PROJECT = 'project-default'
+/** The board the app creates when a repository has none. */
+const DEFAULT_PROJECT = 'default'
 const statuses = new Map<string, ConnectStatus>()
 const activeLogins = new Set<string>()
 
@@ -59,7 +70,28 @@ async function hasCommit(repo: GitRepo): Promise<boolean> {
   }
 }
 
-async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: string): Promise<void> {
+interface CloneOutcome {
+  /** The clone was made again from the remote. */
+  fresh: boolean
+  /** The work of the old clone, carried over into the new one. */
+  delta: DeltaCapture | null
+}
+
+function deltaDirectory(stateDir: string, login: string): string {
+  return path.join(stateDir, 'deltas', login, `${Date.now()}-${randomUUID()}`)
+}
+
+/** Remove the copies of earlier versions that a reconnect left behind. */
+async function removePreviousCopies(repoPath: string): Promise<void> {
+  const parent = path.dirname(repoPath)
+  const entries = await readdir(parent).catch(() => [] as string[])
+  for (const entry of entries) {
+    if (!entry.startsWith('repo.previous-')) continue
+    await rm(path.join(parent, entry), { recursive: true, force: true }).catch(() => '')
+  }
+}
+
+async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: string): Promise<CloneOutcome> {
   const env = makeGitEnv(input.token)
   const parent = path.dirname(repoPath)
 
@@ -72,8 +104,33 @@ async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: str
     }
 
     if (matches) {
-      await runGit({ dir: repoPath, env }, ['fetch', 'origin', input.defaultBranch]).catch(() => '')
-      return
+      const repo: GitRepo = { dir: repoPath, env }
+      await runGit(repo, ['fetch', 'origin', input.defaultBranch]).catch(() => '')
+      // The history has to be complete, a shallow clone cannot tell what the remote holds.
+      await unshallow(repo, input.defaultBranch)
+
+      const decision = resolveReconnect({
+        localTip: await commitTip(repo, 'HEAD'),
+        remoteTip: await commitTip(repo, `origin/${input.defaultBranch}`),
+        remoteHasExtraCommits: await remoteHasExtraCommits(repo, input.defaultBranch),
+      })
+
+      if (decision === 'recreate') {
+        // The remote moved ahead: it is authoritative, the local copy is stale. The work of
+        // the old copy is kept as a patch and put back into the new clone.
+        const delta = await captureDelta(repo, input.defaultBranch, deltaDirectory(input.stateDir, input.login))
+        await rm(repoPath, { recursive: true, force: true })
+        await cloneProject({
+          dir: repoPath,
+          remoteUrl,
+          branch: input.defaultBranch,
+          token: input.token,
+        })
+        await unshallow({ dir: repoPath, env }, input.defaultBranch)
+        return { fresh: true, delta }
+      }
+
+      return { fresh: false, delta: null }
     }
     await rename(repoPath, `${repoPath}.previous-${randomUUID()}`)
   }
@@ -85,7 +142,7 @@ async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: str
       branch: input.defaultBranch,
       token: input.token,
     })
-    return
+    return { fresh: true, delta: null }
   } catch (error) {
     const heads = await runGit({ dir: parent, env }, ['ls-remote', '--heads', remoteUrl])
     if (heads.trim() !== '') throw error
@@ -93,6 +150,17 @@ async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: str
     await rm(repoPath, { recursive: true, force: true })
     await runGit({ dir: parent, env }, ['init', '--initial-branch', input.defaultBranch, repoPath])
     await runGit({ dir: repoPath, env }, ['remote', 'add', 'origin', remoteUrl])
+    return { fresh: true, delta: null }
+  }
+}
+
+/** The board of a project, with one folder per phase. */
+async function createBoard(repo: GitRepo, project: string, created: string[]): Promise<void> {
+  for (const phase of PHASES) {
+    const dir = path.join(repo.dir, BOARD_ROOT, project, phase)
+    await mkdir(dir, { recursive: true })
+    await writeFile(path.join(dir, '.gitkeep'), '')
+    created.push(`${BOARD_ROOT}/${project}/${phase}/.gitkeep`)
   }
 }
 
@@ -110,11 +178,13 @@ export async function startConnect(
   const base = input.remoteBaseUrl ?? 'https://github.com'
   const remoteUrl = `${base.replace(/\/+$/, '')}/${input.repoFullName.replace(/^\/+|\/+$/g, '')}.git`
   let stage: ConnectStage = 'cloning'
+  let warning: string | undefined
 
   const record = (next: ConnectStage, error?: string): ConnectStatus => {
     stage = next
     const status: ConnectStatus = { stage: next, project: input.repoFullName }
     if (error !== undefined) status.error = error
+    if (warning !== undefined) status.warning = warning
     statuses.set(input.login, status)
     return status
   }
@@ -122,55 +192,51 @@ export async function startConnect(
   record('cloning')
 
   try {
-    await cloneOrInit(input, repoPath, remoteUrl)
+    const outcome = await cloneOrInit(input, repoPath, remoteUrl)
 
     record('listing')
     const repo: GitRepo = { dir: repoPath, env: makeGitEnv(input.token) }
     const committed = await hasCommit(repo)
     // The clone runs with --no-checkout, so the working tree is empty until HEAD is
     // checked out. Without this the files of a connected project never reach the disk.
-    if (committed) await runGit(repo, ['checkout', 'HEAD', '--', '.'])
-    const entries: TreeEntry[] = committed ? await listTree(repo, 'HEAD', '') : []
-    const present = new Set(entries.filter((entry) => entry.type === 'tree').map((entry) => entry.path))
-    const missing = FOLDERS.filter((folder) => !present.has(folder))
+    // An existing clone is left alone, its working tree may hold work that is not committed.
+    if (committed && outcome.fresh) await runGit(repo, ['checkout', 'HEAD', '--', '.'])
+
+    if (outcome.delta !== null) {
+      const merged = await applyDelta(repo, outcome.delta)
+      if (merged.applied) {
+        await commitPaths(repo, await changedPaths(repo), 'chore(workspace): restore local work after reconnect')
+      } else {
+        warning = `The local work did not merge, the patch is kept at ${outcome.delta.patchPath}`
+      }
+    }
 
     record('preparing')
     const created: string[] = []
-    for (const folder of missing) {
-      await mkdir(path.join(repoPath, folder), { recursive: true })
-      await writeFile(path.join(repoPath, folder, '.gitkeep'), '')
-      created.push(`${folder}/.gitkeep`)
-    }
-    let projects: string[] = []
-    if (committed && present.has(BOARD_ROOT)) {
-      const projectEntries = await listTree(repo, `HEAD:${BOARD_ROOT}`, '').catch(() => [])
-      projects = projectEntries
-        .filter((entry) => entry.type === 'tree')
-        .map((entry) => entry.path)
-        .filter((name) => name !== 'sessions' && isSafeSegment(name))
-    }
-    if (projects.length === 0) projects = [DEFAULT_PROJECT]
+    const boardEntries = committed ? await listTree(repo, `HEAD:${BOARD_ROOT}`, '').catch(() => []) : []
+    const projects = boardEntries
+      .filter((entry) => entry.type === 'tree')
+      .map((entry) => entry.path)
+      .filter((name) => name !== 'sessions' && isSafeSegment(name))
 
-    for (const project of projects) {
-      const phaseEntries = await listTree(repo, `HEAD:${BOARD_ROOT}/${project}`, '').catch(() => [])
-      const phases = new Set(phaseEntries
-        .filter((entry) => entry.type === 'tree')
-        .map((entry) => entry.path))
-
-      for (const phase of PHASES) {
-        if (phases.has(phase)) continue
-        const dir = path.join(repoPath, BOARD_ROOT, project, phase)
-        await mkdir(dir, { recursive: true })
-        await writeFile(path.join(dir, '.gitkeep'), '')
-        created.push(`${BOARD_ROOT}/${project}/${phase}/.gitkeep`)
+    if (!committed) {
+      // An empty repository: the app needs somewhere to work.
+      for (const folder of FOLDERS) {
+        await mkdir(path.join(repoPath, folder), { recursive: true })
+        await writeFile(path.join(repoPath, folder, '.gitkeep'), '')
+        created.push(`${folder}/.gitkeep`)
       }
+      await createBoard(repo, DEFAULT_PROJECT, created)
+    } else if (projects.length === 0) {
+      // The repository has content but no board: it gets the default one.
+      await createBoard(repo, DEFAULT_PROJECT, created)
     }
     if (created.length > 0) {
       await commitPaths(repo, created, 'chore: add workspace folders')
     }
 
     record('publishing')
-    await pushBranch(repo, input.defaultBranch)
+    await pushBranchWithRetry(repo, input.defaultBranch)
     await store.saveConnectionDetails(input.login, {
       githubRepoId: input.repoId,
       repoFullName: input.repoFullName,
@@ -178,6 +244,7 @@ export async function startConnect(
       repoPath,
       githubToken: input.token,
     })
+    await removePreviousCopies(repoPath)
 
     return record('done')
   } catch (error) {

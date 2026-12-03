@@ -23,6 +23,7 @@ function isConnectStatus(value: unknown): value is ConnectStatus {
   if (!isRecord(value) || typeof value.stage !== 'string') return false
   if (!CONNECT_STAGES.some((stage) => stage === value.stage)) return false
   if ('error' in value && typeof value.error !== 'string') return false
+  if ('warning' in value && typeof value.warning !== 'string') return false
   if ('project' in value && typeof value.project !== 'string') return false
   return true
 }

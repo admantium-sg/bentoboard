@@ -125,7 +125,8 @@ Session lifetime is 7 days; OAuth state lifetime is 10 minutes.
 the connect job in the background, returning 202.
 
 `GET /api/github/connect/status` reports the job's stage: `cloning`, `listing`,
-`preparing`, `publishing`, `done` or `failed` (with the error message).
+`preparing`, `publishing`, `done` or `failed` (with the error message). A `done` job can carry a
+warning, for example local work that did not merge into the new clone.
 
 The `/connect` page places the chosen repository on the left and a status panel on the
 right. The selected row stays highlighted. A failed job shows the error returned by the
@@ -136,21 +137,25 @@ The connect job (`src/lib/git/connect.ts`):
 1. **cloning** — clones `https://github.com/<owner>/<repo>.git` into
    `<stateDir>/users/<login>/repo`, shallow and single-branch. The token is supplied through
    an askpass script, never in the remote URL. If the directory already exists and points at
-   the same remote it is reused; if it points elsewhere it is renamed to
-   `<repo>.previous-<uuid>`.
+   the same remote, the clone is compared with the remote branch: the remote is authoritative,
+   so a clone that misses commits of the remote branch is stale and is thrown away, the work
+   of the old clone is kept as a patch and put back into the new one. If the directory points
+   elsewhere it is renamed to `<repo>.previous-<uuid>`; the copy is removed after a successful
+   connect.
 2. **listing** — reads the tree at HEAD to find the workspace folders and any project
    folders under `projects/`.
-3. **preparing** — creates missing workspace folders and missing status folders for every
-   project, with a `.gitkeep` file each, and commits them as `chore: add workspace folders`.
-4. **publishing** — pushes the branch to GitHub.
+3. **preparing** — a repository that already has a board is left alone, the app writes nothing
+   into it. A repository with content but without a board gets the board `default` with the
+   eight phase folders, an empty repository gets the four workspace folders as well.
+4. **publishing** — pushes the branch to GitHub. A push that is rejected because the remote
+   moved ahead is rebased onto the remote branch and pushed once more.
 5. **done** — stores the connection (repository id, path, branch, repo path, encrypted token).
 
 If the remote has no branches at all, the app initialises an empty git repository in the
 target folder and adds the remote instead.
 
-A repository with no project gets a default project `project-default`. Every project,
-including one in a repository that already has commits, gets all eight phase folders. Existing
-files and folders are kept.
+A repository without a board gets the project `default` with all eight phase folders. A
+repository that already has a board keeps its projects and their phase folders as they are.
 
 The `/connect` page polls the status every 500 ms while a job runs and offers a retry
 button on failure. It shows an "Authorize GitHub" button when no token is stored yet and a
