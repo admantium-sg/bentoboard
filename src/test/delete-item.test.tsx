@@ -2,10 +2,15 @@ import { createElement } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const navigation = vi.hoisted(() => ({ push: vi.fn(), back: vi.fn(), params: { path: ['notes.md'] } }))
+const navigation = vi.hoisted(() => ({
+  pathname: '/docs/notes.md',
+  push: vi.fn(),
+  back: vi.fn(),
+  params: { path: ['notes.md'] },
+}))
 
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/docs/notes.md',
+  usePathname: () => navigation.pathname,
   useParams: () => navigation.params,
   useRouter: () => ({ push: navigation.push, back: navigation.back }),
 }))
@@ -87,6 +92,21 @@ describe('file explorer: deleting a folder', () => {
     expect(screen.queryByLabelText('Delete README.md')).toBeNull()
   })
 
+  it('places the dialog in the window, not in the list it belongs to', async () => {
+    stubFetch()
+
+    const { default: FilesPage } = await import('../app/(app)/files/page')
+    const { container } = render(createElement(FilesPage))
+
+    fireEvent.click(await screen.findByLabelText('Delete projects'))
+
+    const dialog = screen.getByRole('dialog')
+    // the dialog is a child of the body: a card with a backdrop-filter would bind it
+    // to the card, and in a long list it would land far below the fold
+    expect(document.body.contains(dialog)).toBe(true)
+    expect(container.contains(dialog)).toBe(false)
+  })
+
   it('warns before it deletes and names the files that go with the folder', async () => {
     const request = stubFetch()
 
@@ -148,6 +168,7 @@ describe('file view: deleting the open file', () => {
     cleanup()
     vi.unstubAllGlobals()
     navigation.push.mockClear()
+    window.sessionStorage.clear()
   })
 
   it('has a delete button that asks first', async () => {
@@ -176,6 +197,36 @@ describe('file view: deleting the open file', () => {
     expect(navigation.push).toHaveBeenCalledWith('/workspace')
   })
 
+  it('returns to the explorer the file was opened from', async () => {
+    const request = stubFetch()
+    window.sessionStorage.setItem('bentoboard:last-explorer-path', '/files')
+
+    const { default: DocEditorPage } = await import('../app/(app)/docs/[...path]/page')
+    render(createElement(DocEditorPage))
+
+    fireEvent.click(await screen.findByText('Delete'))
+    fireEvent.click(confirmButton())
+
+    await waitFor(() => expect(deletedPaths(request)).toEqual(['notes.md']))
+    expect(navigation.push).toHaveBeenCalledWith('/files')
+  })
+
+  it('returns to the folder of the file when no explorer is known', async () => {
+    const request = stubFetch()
+    window.sessionStorage.clear()
+    navigation.params.path = ['projects', 'bentoboard', 'BENTO-001-first.md']
+
+    const { default: DocEditorPage } = await import('../app/(app)/docs/[...path]/page')
+    render(createElement(DocEditorPage))
+
+    fireEvent.click(await screen.findByText('Delete'))
+    fireEvent.click(confirmButton())
+
+    await waitFor(() => expect(deletedPaths(request)).toEqual(['projects/bentoboard/BENTO-001-first.md']))
+    expect(navigation.push).toHaveBeenCalledWith('/workspace/projects/bentoboard')
+    navigation.params.path = ['notes.md']
+  })
+
   it('keeps the file when the warning is cancelled', async () => {
     const request = stubFetch()
 
@@ -187,5 +238,36 @@ describe('file view: deleting the open file', () => {
 
     await waitFor(() => expect(screen.queryByText('Delete file')).toBeNull())
     expect(deletedPaths(request)).toEqual([])
+  })
+})
+
+describe('the last explorer path', () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    window.sessionStorage.clear()
+    navigation.pathname = '/docs/notes.md'
+  })
+
+  it('is remembered by the file explorer', async () => {
+    stubFetch()
+
+    const { default: FilesPage } = await import('../app/(app)/files/page')
+    render(createElement(FilesPage))
+
+    await screen.findByLabelText('Delete projects')
+    expect(window.sessionStorage.getItem('bentoboard:last-explorer-path')).toBe('/files')
+  })
+
+  it('is remembered by the folder browser with the folder it shows', async () => {
+    stubFetch()
+    navigation.pathname = '/workspace/projects/bentoboard'
+
+    const { default: WorkspacePage } = await import('../app/(app)/workspace/[...path]/page')
+    render(createElement(WorkspacePage))
+
+    await waitFor(() =>
+      expect(window.sessionStorage.getItem('bentoboard:last-explorer-path')).toBe('/workspace/projects/bentoboard')
+    )
   })
 })

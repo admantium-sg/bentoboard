@@ -12,6 +12,7 @@ import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
 import { ChevronLeft, Check, RotateCcw, Trash2 } from 'lucide-react'
 import { pathHref } from '@/lib/path-href'
 import { deletePaths } from '@/lib/utils'
+import { lastExplorerPath } from '@/lib/explorer-path'
 import type { LeaveEntry } from '@/lib/leave-tracker'
 
 export default function DocEditorPage() {
@@ -165,7 +166,9 @@ export default function DocEditorPage() {
     try {
       await deletePaths([path])
       setIsDeleteDialogOpen(false)
-      router.push(parentPath === '' ? '/workspace' : pathHref('/workspace', parentPath))
+      // The user opened the file in a file browser: it is where the file view returns to.
+      // Without a known browser the folder of the file is the way back.
+      router.push(lastExplorerPath(parentPath === '' ? '/workspace' : pathHref('/workspace', parentPath)))
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Failed to delete the file')
     } finally {

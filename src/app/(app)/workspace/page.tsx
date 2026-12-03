@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FileText, FolderOpen } from 'lucide-react'
 import { folderHref, folderLabel } from '@/lib/workspace-links'
+import { useExplorerPath } from '@/lib/use-explorer-path'
 
 interface RootEntry {
   name: string
@@ -24,6 +25,7 @@ function isRootEntry(value: unknown): value is RootEntry {
 export default function WorkspaceIndexPage() {
   const [entries, setEntries] = useState<RootEntry[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  useExplorerPath('/workspace')
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {

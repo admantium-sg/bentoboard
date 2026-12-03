@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { formatTimestamp } from '@/lib/format-date'
 import { pathHref } from '@/lib/path-href'
 import { useFolderTree } from '@/lib/use-folder-tree'
+import { useExplorerPath } from '@/lib/use-explorer-path'
 
 const ROOT = 'inbox'
 
@@ -27,6 +28,7 @@ function isDocument(name: string): boolean {
 
 export default function InboxPage() {
   const { files, error, isLoading, reload } = useFolderTree(ROOT)
+  useExplorerPath('/inbox')
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [newFileTitle, setNewFileTitle] = useState('')
   const [newFileContent, setNewFileContent] = useState('')

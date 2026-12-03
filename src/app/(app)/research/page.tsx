@@ -8,6 +8,7 @@ import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { FolderTree } from '@/components/files/FolderTree'
 import { useFolderTree } from '@/lib/use-folder-tree'
+import { useExplorerPath } from '@/lib/use-explorer-path'
 import { Search, FolderPlus, FilePlus } from 'lucide-react'
 
 const ROOT = 'research'
@@ -22,6 +23,7 @@ export default function ResearchPage() {
   const [newFileContent, setNewFileContent] = useState('')
   const [isCreating, setIsCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  useExplorerPath('/research')
 
   async function handleCreateFolder() {
     if (!newFolderName.trim()) return

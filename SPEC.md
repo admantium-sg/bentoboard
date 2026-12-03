@@ -291,10 +291,14 @@ In the inbox the time is the last column, right-aligned, behind the size.
 
 Two views delete, and both ask first. The warning names the item and, for a folder, the number of files that go with it. **Cancel** is the safe default: nothing happens until **Delete** is pressed.
 
-- The file view (`/docs/[...path]`) has a **Delete** button in its header. It removes the open file and returns to the folder the file lived in. Unsaved changes are named in the warning.
+- The file view (`/docs/[...path]`) has a **Delete** button in its header. It removes the open file and returns to the browser the file was opened from. Unsaved changes are named in the warning.
 - The folder tree (`/files`, and the same tree over `skills/` and `research/`) has a trash icon on every folder row. It removes the folder with all its content, recursively, and the tree is loaded again.
 
 The delete is a commit in the repository: the endpoint removes the file or the directory on disk and commits every changed path. The history of the repository keeps the file, the user interface offers no undo.
+
+The way back after the delete is the route of the browser the user came from. The file explorer, the skills tree, the research tree, the folder browser and the inbox write their route into the session storage (`src/lib/explorer-path.ts`); the file view reads it and navigates there. Without a known browser the file view returns to the folder of the file.
+
+The warning is placed in the window, not in the place it is written down. The `Dialog` renders into a portal on `document.body`: an ancestor with a `backdrop-filter` — every card of the app has one — creates a containing block for `position: fixed`, and a dialog inside such a card would sit in the middle of the card instead of the middle of the window. In a list that is longer than the window it would land below the fold.
 
 ### 9.6 Themes
 
@@ -302,7 +306,7 @@ Five themes — Light, Dark, Forest, Desert and Mountain — defined as CSS cust
 
 ### 9.7 Shared UI components
 
-`Button` (five variants, three sizes, loading state), `Dialog` (Escape to close, click outside to close, body scroll locked while open), `EmptyState`, `ErrorPopup`, `PageHeader`, `AutoSaveIndicator` and its `useAutoSave` hook, `JsonViewer`.
+`Button` (five variants, three sizes, loading state), `Dialog` (Escape to close, click outside to close, the scroll of the page locked while open, rendered into a portal on the body so it is placed in the window), `EmptyState`, `ErrorPopup`, `PageHeader`, `AutoSaveIndicator` and its `useAutoSave` hook, `JsonViewer`.
 
 ### 9.8 Client state (`src/lib/store.ts`)
 

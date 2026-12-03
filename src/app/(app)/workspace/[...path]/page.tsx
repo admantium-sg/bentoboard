@@ -10,6 +10,7 @@ import { JsonViewer } from '@/components/ui/JsonViewer'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { deletePaths, formatRelativeTime } from '@/lib/utils'
+import { useExplorerPath } from '@/lib/use-explorer-path'
 import { FileText, FolderOpen, ChevronRight, FolderPlus, FilePlus, Trash2, X, Circle, Check, RotateCcw } from 'lucide-react'
 
 interface FileNode {
@@ -83,6 +84,7 @@ export default function WorkspacePage() {
   // Extract the workspace path from the URL
   // URL format: /workspace/{folder}/{subfolder}/{...}
   const workspacePath = pathname.replace('/workspace/', '')
+  useExplorerPath(workspacePath === '' ? '/workspace' : pathHref('/workspace', workspacePath))
 
   useEffect(() => {
     async function fetchDirectory() {
@@ -432,7 +434,7 @@ export default function WorkspacePage() {
                         e.stopPropagation()
                         openDeleteDialog(dir.path, dir.name, 'directory')
                       }}
-                      className="p-1.5 rounded-lg hover:bg-red-500/20 transition-colors opacity-0 group-hover:opacity-100"
+                      className="p-1.5 rounded-lg hover:bg-red-500/20 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
                       title="Delete folder"
                     >
                       <Trash2 size={14} style={{ color: 'var(--text-muted)' }} />
@@ -502,7 +504,7 @@ export default function WorkspacePage() {
                           e.stopPropagation()
                           openDeleteDialog(file.path, file.name, 'file')
                         }}
-                        className="p-1.5 rounded-lg hover:bg-red-500/20 transition-colors opacity-0 group-hover:opacity-100"
+                        className="p-1.5 rounded-lg hover:bg-red-500/20 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
                         title="Delete file"
                       >
                         <Trash2 size={14} style={{ color: 'var(--text-muted)' }} />
