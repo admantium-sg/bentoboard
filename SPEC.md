@@ -49,7 +49,7 @@ request.
 
 Configuration requires `BENTOBOARD_GITHUB_CLIENT_ID`, `BENTOBOARD_GITHUB_CLIENT_SECRET`
 and `BENTOBOARD_APP_ORIGIN`. Optional: `BENTOBOARD_STATE_DIR` (default `$BENTOBOARD_ROOT_DIR/.bentoboard`, so `BENTOBOARD_ROOT_DIR` is required when it is unset),
-`BENTOBOARD_PUSH_INTERVAL_MS` (default 300000 = 5 minutes), `BENTOBOARD_GIT_AUTHOR_NAME`
+`BENTOBOARD_PUSH_INTERVAL_MS` (default 60000 = 1 minute), `BENTOBOARD_GIT_AUTHOR_NAME`
 and `BENTOBOARD_GIT_AUTHOR_EMAIL`. GitHub REST calls use `https://api.github.com`; git
 remotes use `https://github.com/<owner>/<repo>.git`.
 
@@ -297,7 +297,7 @@ field in each file, newest first. A file without that field uses the current tim
 
 Because the files come from the repository, a status file that another tool wrote on disk
 appears on the status page only after the sync has committed it, at the latest after
-`BENTOBOARD_PUSH_INTERVAL_MS` (default 5 minutes).
+`BENTOBOARD_PUSH_INTERVAL_MS` (default 1 minute).
 
 The `/status` page shows one card per agent with a coloured dot, the agent name, its
 current task, a progress bar, its blockers and the last update time. States are labelled:

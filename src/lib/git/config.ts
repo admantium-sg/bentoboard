@@ -24,7 +24,7 @@ function optional(env: NodeJS.ProcessEnv, name: string): string | undefined {
 }
 
 function pushIntervalMs(env: NodeJS.ProcessEnv): number {
-  const raw = optional(env, 'BENTOBOARD_PUSH_INTERVAL_MS') ?? '300000'
+  const raw = optional(env, 'BENTOBOARD_PUSH_INTERVAL_MS') ?? '60000'
   const value = Number(raw)
   if (!Number.isInteger(value) || value <= 0) {
     throw new Error('BENTOBOARD_PUSH_INTERVAL_MS must be a positive integer')
