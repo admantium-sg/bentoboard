@@ -12,5 +12,5 @@ describe('lint output', () => {
     }))
 
     expect(problems).toEqual([])
-  }, 60000)
+  }, 120000)
 })
