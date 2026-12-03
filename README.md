@@ -4,7 +4,7 @@ BentoBoard is a kanban board with drag and drop, workspace-based project managem
 
 ## How BentoBoard uses your repository
 
-In GitHub mode, BentoBoard works on a GitHub repository that you own. You sign in with GitHub, grant the `repo` scope, and choose one of your repositories. BentoBoard clones that repository over HTTPS and creates the workspace folders at its root if they are missing: `projects/`, `research/`, `inbox/` and `skills/`. The app uses the GitHub HTTPS API and the git CLI; it does not call the `gh` command.
+In GitHub mode, BentoBoard works on a GitHub repository that you own. You sign in with GitHub, grant the `repo` scope, and choose one of your repositories. BentoBoard clones that repository over HTTPS and works with the folders it finds there: `projects/`, `research/`, `inbox/` and `skills/`. The app uses the GitHub HTTPS API and the git CLI; it does not call the `gh` command.
 
 Each folder is a workspace. `projects/` holds your boards, with one folder per project and one folder per status. `research/` holds research documents. `inbox/` holds items you capture for later. `skills/` holds reusable knowledge for the project.
 
@@ -17,7 +17,7 @@ The menu is written down in `src/lib/navigation-spec.ts` and held in place by th
 Every project folder under `projects/` holds one lower-case folder per status:
 
 ```text
-projects/project-default/
+projects/default/
 ├── backlog/
 ├── to-do/
 ├── in-progress/
@@ -30,13 +30,13 @@ projects/project-default/
 
 The board draws one lane per status folder, and dragging a card to another lane moves the file to that folder and records the move in the ticket's Phase History table.
 
-When you connect a repository, BentoBoard creates any missing workspace folders. It also creates the eight status folders in every project it finds. A repository with no project gets a default project called `project-default`.
+When you connect a repository, BentoBoard mirrors it as it is. A repository that already has a board stays untouched. A repository with content but without a board gets a project called `default` with the eight status folders, an empty repository also gets the workspace folders `projects/`, `research/`, `inbox/` and `skills/`.
 
 A ticket is one markdown file inside a status folder. Its name gives the ticket id, the acronym and the number, so `DASH-019-dark-mode.md` is ticket `DASH-019` of acronym `DASH`. The body holds the title and the sections `Description`, `Tasks`, `Acceptance Criteria`, `Questions & Assumption Check`, `Metadata`, `Phase History` and `Attempts`. There is no frontmatter: everything a ticket knows lives in its name and its body.
 
 The app reads those folders when it loads. It shows only the top level at first, so the board opens quickly even when the repository is large. A loading screen shows which stage is ready. Deeper folders and file contents load when you open them.
 
-Every change you make in the app becomes one git commit. Commits accumulate on the server and BentoBoard pushes all of them to GitHub every five minutes. Nothing is pushed without your authorization, and the history in your repository records every change.
+Every change you make in the app becomes one git commit. Commits accumulate on the server and BentoBoard pushes all of them to GitHub every minute. Nothing is pushed without your authorization, and the history in your repository records every change.
 
 The repository is the only source of truth. Every folder list, file list, document and ticket is read from the git objects of `HEAD`. The clone on the server is only the staging area that commits and pushes are made from; there is no local file view.
 
