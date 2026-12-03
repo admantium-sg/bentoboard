@@ -7,10 +7,12 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { FolderTree } from '@/components/files/FolderTree'
 import { useFolderTree } from '@/lib/use-folder-tree'
+import { useExplorerPath } from '@/lib/use-explorer-path'
 
 export default function FilesPage() {
   const { nodes, error, isLoading, reload } = useFolderTree('')
   const [filter, setFilter] = useState('')
+  useExplorerPath('/files')
 
   return (
     <div className="animate-fade-in max-w-5xl">

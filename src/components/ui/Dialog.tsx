@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils'
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 
 interface DialogProps {
@@ -11,9 +12,23 @@ interface DialogProps {
   className?: string
 }
 
+/**
+ * A dialog is placed in the window, not in the place it is written down.
+ *
+ * The overlay uses `position: fixed`, but a fixed element is only placed relative to the
+ * viewport as long as no ancestor creates a containing block for it. A card with a
+ * `backdrop-filter` does — the tree of the file explorer renders the dialog inside such a
+ * card, and in a long list the dialog lands far below the fold. The portal into the body
+ * ends the trap: the overlay is a child of the body and always in the window.
+ */
 export function Dialog({ isOpen, onClose, title, description, children, className }: DialogProps) {
   const overlayRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  // The body is not there while the page is rendered on the server, the dialog is
+  // closed there anyway and opens in the browser.
+  const [portalNode] = useState<HTMLElement | null>(() =>
+    typeof document === 'undefined' ? null : document.body
+  )
 
   useEffect(() => {
     if (isOpen) {
@@ -23,6 +38,24 @@ export function Dialog({ isOpen, onClose, title, description, children, classNam
     }
     return () => {
       document.body.style.overflow = ''
+    }
+  }, [isOpen])
+
+  // The app scrolls in the main element, not in the body. The list behind the dialog
+  // would keep scrolling with the wheel over the dialog, so it is locked as well.
+  // The width of the scrollbar is given to the padding, the content does not jump.
+  useEffect(() => {
+    if (!isOpen) return
+    const scroller = document.getElementById('main-content')
+    if (scroller === null) return
+    const gap = scroller.offsetWidth - scroller.clientWidth
+    const previousOverflow = scroller.style.overflowY
+    const previousPadding = scroller.style.paddingRight
+    scroller.style.overflowY = 'hidden'
+    if (gap > 0) scroller.style.paddingRight = `${gap}px`
+    return () => {
+      scroller.style.overflowY = previousOverflow
+      scroller.style.paddingRight = previousPadding
     }
   }, [isOpen])
 
@@ -36,9 +69,9 @@ export function Dialog({ isOpen, onClose, title, description, children, classNam
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [isOpen, onClose])
 
-  if (!isOpen) return null
+  if (!isOpen || portalNode === null) return null
 
-  return (
+  return createPortal(
     <div
       ref={overlayRef}
       className="fixed inset-0 z-[100] flex items-center justify-center"
@@ -92,6 +125,7 @@ export function Dialog({ isOpen, onClose, title, description, children, classNam
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    portalNode
   )
 }

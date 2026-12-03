@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { FolderTree } from '@/components/files/FolderTree'
 import { useFolderTree } from '@/lib/use-folder-tree'
+import { useExplorerPath } from '@/lib/use-explorer-path'
 import { Plus } from 'lucide-react'
 
 const ROOT = 'skills'
@@ -19,6 +20,7 @@ export default function SkillsPage() {
   const [newContent, setNewContent] = useState('')
   const [isCreating, setIsCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  useExplorerPath('/skills')
 
   async function handleCreate() {
     const name = newTitle.trim().replace(/[^a-zA-Z0-9\s-]/g, '').replace(/\s+/g, '-').toLowerCase()
