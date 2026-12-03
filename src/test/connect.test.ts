@@ -20,7 +20,7 @@ const TOKEN = 'glpat-task6-secret-token-654321'
 const LOGIN = 'alice'
 const FOLDERS = ['inbox', 'projects', 'research', 'skills']
 const KEEPS = FOLDERS.map((folder) => `${folder}/.gitkeep`)
-const DEFAULT_LANES = PHASES.map((phase) => `projects/project-default/${phase}/.gitkeep`)
+const DEFAULT_LANES = PHASES.map((phase) => `projects/default/${phase}/.gitkeep`)
 
 let root: string
 let stateDir: string
@@ -116,34 +116,30 @@ afterAll(async () => {
 })
 
 describe('startConnect', () => {
-  it('adds the four folders in one commit when the repository has no layout', async () => {
-    const { input } = await createRemote('fresh', 'note')
+  it('writes nothing into a repository that already has a board', async () => {
+    const { input } = await createRemote('fresh', 'project')
 
     const status = await startConnect(input)
     const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
 
     expect(status).toEqual({ stage: 'done', project: 'site' })
     expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual(
-      lines([...KEEPS, 'note.md', ...DEFAULT_LANES].join('\n'))
+      lines(['note.md', 'projects/demo/backlog/DEMO-001-one.md'].join('\n'))
     )
-    expect((await git(['show', '-s', '--format=%s', 'HEAD'], repoDir)).trim()).toBe('chore: add workspace folders')
-    expect(lines(await git(['show', '--name-only', '--format=', 'HEAD'], repoDir))).toEqual(lines([...KEEPS, ...DEFAULT_LANES].join('\n')))
-    expect((await git(['rev-list', '--count', 'HEAD'], repoDir)).trim()).toBe('2')
+    expect((await git(['rev-list', '--count', 'HEAD'], repoDir)).trim()).toBe('1')
+    expect(await readdir(repoDir)).not.toContain('inbox')
   })
 
-  it('adds only the three missing folders and keeps the existing one', async () => {
+  it('keeps the folders of the remote as they are', async () => {
     const { input } = await createRemote('partial', 'folder')
 
     await startConnect(input)
     const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
 
-    expect(lines(await git(['show', '--name-only', '--format=', 'HEAD'], repoDir))).toEqual(
-      lines(['inbox/.gitkeep', 'research/.gitkeep', 'skills/.gitkeep', ...DEFAULT_LANES].join('\n'))
+    expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual(
+      lines(['note.md', 'projects/existing.md', ...DEFAULT_LANES].join('\n'))
     )
     expect((await git(['show', 'HEAD:projects/existing.md'], repoDir)).trim()).toBe('keep me')
-    expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual(
-      lines(['inbox/.gitkeep', 'projects/existing.md', 'note.md', 'research/.gitkeep', 'skills/.gitkeep', ...DEFAULT_LANES].join('\n'))
-    )
   })
 
   it('checks the repository out so its files reach the working tree', async () => {
@@ -165,8 +161,8 @@ describe('startConnect', () => {
     expect(status.stage).toBe('done')
     expect((await git(['rev-list', '--count', 'main'], remoteDir)).trim()).toBe('1')
     const tree = lines(await git(['ls-tree', '-r', '--name-only', 'main'], remoteDir))
-    expect(tree.filter((path) => !path.startsWith('projects/project-default/'))).toEqual(KEEPS)
-    expect(tree.filter((path) => path.startsWith('projects/project-default/'))).toHaveLength(8)
+    expect(tree.filter((path) => !path.startsWith('projects/default/'))).toEqual(KEEPS)
+    expect(tree.filter((path) => path.startsWith('projects/default/'))).toHaveLength(8)
     expect((await git(['rev-list', '--count', 'HEAD'], repoDir)).trim()).toBe('1')
   })
 
@@ -176,22 +172,34 @@ describe('startConnect', () => {
     await startConnect(input)
     const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
     const lanes = lines(await git(['ls-tree', '-r', '--name-only', 'main'], remoteDir))
-      .filter((path) => path.startsWith('projects/project-default/'))
+      .filter((path) => path.startsWith('projects/default/'))
 
     expect(lanes).toEqual([
-      'projects/project-default/backlog/.gitkeep',
-      'projects/project-default/blocked/.gitkeep',
-      'projects/project-default/cancelled/.gitkeep',
-      'projects/project-default/done/.gitkeep',
-      'projects/project-default/in-progress/.gitkeep',
-      'projects/project-default/in-review/.gitkeep',
-      'projects/project-default/pull-request/.gitkeep',
-      'projects/project-default/to-do/.gitkeep',
+      'projects/default/backlog/.gitkeep',
+      'projects/default/blocked/.gitkeep',
+      'projects/default/cancelled/.gitkeep',
+      'projects/default/done/.gitkeep',
+      'projects/default/in-progress/.gitkeep',
+      'projects/default/in-review/.gitkeep',
+      'projects/default/pull-request/.gitkeep',
+      'projects/default/to-do/.gitkeep',
     ])
-    expect(await readFile(path.join(repoDir, 'projects', 'project-default', 'backlog', '.gitkeep'), 'utf8')).toBe('')
+    expect(await readFile(path.join(repoDir, 'projects', 'default', 'backlog', '.gitkeep'), 'utf8')).toBe('')
   })
 
-  it('adds every missing status folder to an existing project', async () => {
+  it('creates the default board for a repository that has content but no board', async () => {
+    const { input, remoteDir } = await createRemote('no-board', 'note')
+
+    const status = await startConnect(input)
+
+    expect(status.stage).toBe('done')
+    const lanes = lines(await git(['ls-tree', '-r', '--name-only', 'main'], remoteDir))
+      .filter((path) => path.startsWith('projects/default/'))
+    expect(lanes).toHaveLength(8)
+    expect(lanes).toContain('projects/default/backlog/.gitkeep')
+  })
+
+  it('leaves the phases of an existing project as they are', async () => {
     const { input } = await createRemote('project-phases', 'project')
 
     await startConnect(input)
@@ -201,11 +209,8 @@ describe('startConnect', () => {
       .filter((entry) => entry.startsWith('projects/demo/'))
       .map((entry) => entry.split('/')[2])
 
-    expect(phases).toEqual([
-      'backlog', 'blocked', 'cancelled', 'done',
-      'in-progress', 'in-review', 'pull-request', 'to-do',
-    ])
-    expect(tree.filter((entry) => entry.startsWith('projects/project-default/'))).toEqual([])
+    expect(phases).toEqual(['backlog'])
+    expect(tree.filter((entry) => entry.startsWith('projects/default/'))).toEqual([])
   })
 
   it('reports cloning before the job finishes and done after publishing', async () => {
@@ -276,7 +281,7 @@ describe('startConnect', () => {
     expect((await git(['show', 'HEAD:local.md'], repoDir)).trim()).toBe('local work')
     expect((await git(['show', 'main:local.md'], remoteDir)).trim()).toBe('local work')
     expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual(
-      lines([...KEEPS, 'local.md', 'note.md', ...DEFAULT_LANES].join('\n'))
+      lines(['local.md', 'note.md', ...DEFAULT_LANES].join('\n'))
     )
   })
 
@@ -296,9 +301,8 @@ describe('startConnect', () => {
 
     expect(status.stage).toBe('done')
     expect((await git(['remote', 'get-url', 'origin'], repoDir)).trim()).toBe(remoteUrlFor(input))
-    const moved = (await readdir(userDir)).filter((name) => name !== 'repo')
-    expect(moved).toHaveLength(1)
-    expect(await readdir(path.join(userDir, moved[0] ?? ''))).toContain('.git')
+    const leftovers = (await readdir(userDir)).filter((name) => name !== 'repo')
+    expect(leftovers).toEqual([])
   })
 
   it('uses the state directory it is given for the clone and the askpass script', async () => {

@@ -26,6 +26,7 @@ export default function ConnectPage() {
   const [signedOut, setSignedOut] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [stage, setStage] = useState<string | null>(null)
+  const [warning, setWarning] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const pollRef = useRef<number | null>(null)
   const reducedMotion = useSyncExternalStore(subscribeToReducedMotion, reducedMotionSnapshot, () => false)
@@ -95,6 +96,7 @@ export default function ConnectPage() {
         ? status.stage
         : 'failed'
       setStage(current)
+      setWarning(isRecord(status) && typeof status.warning === 'string' ? status.warning : null)
       if (current === 'done' || current === 'failed') {
         if (pollRef.current !== null) window.clearInterval(pollRef.current)
         if (current === 'failed') {
@@ -168,6 +170,11 @@ export default function ConnectPage() {
           {error !== null && (
             <span role="alert" className="text-[13px] break-words" style={{ color: 'var(--error)' }}>
               {error}
+            </span>
+          )}
+          {warning !== null && (
+            <span role="status" className="text-[13px] break-words" style={{ color: 'var(--text-muted)' }}>
+              {warning}
             </span>
           )}
           {error !== null && selectedId !== null && (
