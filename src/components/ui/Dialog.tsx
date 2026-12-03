@@ -53,6 +53,8 @@ export function Dialog({ isOpen, onClose, title, description, children, classNam
       {/* Content */}
       <div
         ref={contentRef}
+        role="dialog"
+        aria-modal="true"
         className={cn(
           'relative z-10 w-full max-w-lg mx-4 animate-scale-in',
           'rounded-2xl shadow-2xl',

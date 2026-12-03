@@ -222,7 +222,8 @@ describe('navigation spec', () => {
       const { default: SkillsPage } = await import('../app/(app)/skills/page')
       render(createElement(SkillsPage))
 
-      const folder = await screen.findByRole('button', { name: /deep/ })
+      // the exact name of the folder row, the trash icon of the row has another name
+      const folder = await screen.findByRole('button', { name: 'deep' })
       expect(screen.queryByText('note.md')).toBeNull()
 
       fireEvent.click(folder)
@@ -236,7 +237,8 @@ describe('navigation spec', () => {
       const { default: ResearchPage } = await import('../app/(app)/research/page')
       render(createElement(ResearchPage))
 
-      const folder = await screen.findByRole('button', { name: /deep/ })
+      // the exact name of the folder row, the trash icon of the row has another name
+      const folder = await screen.findByRole('button', { name: 'deep' })
       expect(screen.queryByText('note.md')).toBeNull()
 
       fireEvent.click(folder)
@@ -250,7 +252,8 @@ describe('navigation spec', () => {
       const { default: FilesPage } = await import('../app/(app)/files/page')
       render(createElement(FilesPage))
 
-      const folder = await screen.findByRole('button', { name: /deep/ })
+      // the exact name of the folder row, the trash icon of the row has another name
+      const folder = await screen.findByRole('button', { name: 'deep' })
       expect(screen.queryByText('note.md')).toBeNull()
 
       fireEvent.click(folder)
