@@ -3,12 +3,13 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 
+import { commitAndPublish } from '@/lib/git/publish'
 import { runSerialized } from '@/lib/git/queue'
-import { commitPaths, headHasPath, runGit, type GitRepo } from '@/lib/git/repo'
+import { headHasPath, runGit, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject } from '@/lib/security'
 import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { gitPathFor, realInside, unsafePathStatus } from '@/lib/path-guard'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, workspaceGitForRequest } from '@/lib/workspace-request'
 
 /**
  * Create a new file without overwriting an existing one.
@@ -28,8 +29,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Content too large', maxSize: MAX_FILE_SIZE }, { status: 400 })
     }
 
-    const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
+    const workspace = await workspaceGitForRequest(request)
+    const workspaceRoot = workspace.repo.dir
+    const repo: GitRepo = workspace.repo
     const fullPath = realInside(workspaceRoot, filePath)
     const gitPath = gitPathFor(workspaceRoot, fullPath)
 
@@ -48,7 +50,7 @@ export async function POST(request: NextRequest) {
 
         const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
         const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
-        if (changed.length > 0) await commitPaths(repo, changed, `fs: create ${filePath}`)
+        if (changed.length > 0) await commitAndPublish(workspace, changed, `fs: create ${filePath}`)
 
         const stats = fs.statSync(fullPath)
         return NextResponse.json({

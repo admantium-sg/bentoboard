@@ -281,7 +281,18 @@ export async function fetchBranch(repo: GitRepo, branch: string): Promise<void> 
   await runGit(repo, ['fetch', 'origin', branch])
 }
 
-export async function rebaseOnto(repo: GitRepo, branch: string): Promise<boolean> {
+export interface RebaseResult {
+  ok: boolean
+  /** The files the rebase stopped on. */
+  files: string[]
+}
+
+/**
+ * Rebase the local branch onto the remote branch.
+ * A conflict is not a failure of the rebase: the files are reported and the rebase
+ * is aborted, the working tree stays as it was.
+ */
+export async function rebaseOnto(repo: GitRepo, branch: string): Promise<RebaseResult> {
   try {
     await runGit(repo, [
       ...identityArgs(),
@@ -290,10 +301,12 @@ export async function rebaseOnto(repo: GitRepo, branch: string): Promise<boolean
       '--reapply-cherry-picks',
       `origin/${branch}`,
     ])
-    return true
+    return { ok: true, files: [] }
   } catch {
+    const output = await runGit(repo, ['diff', '--name-only', '--diff-filter=U']).catch(() => '')
     await runGit(repo, ['rebase', '--abort']).catch(() => '')
-    return false
+    const files = output.split('\n').map((line) => line.trim()).filter((line) => line !== '')
+    return { ok: false, files }
   }
 }
 
@@ -321,7 +334,7 @@ export async function pushBranchWithRetry(repo: GitRepo, branch: string): Promis
     if (!isNonFastForward(error)) throw error
     await fetchBranch(repo, branch)
     const rebased = await rebaseOnto(repo, branch)
-    if (!rebased) throw error
+    if (!rebased.ok) throw error
     await pushBranch(repo, branch)
   }
 }

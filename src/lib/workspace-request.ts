@@ -1,9 +1,16 @@
 import { authStore } from './auth/github'
 import { loadConfig } from './git/config'
+import type { PublishTarget } from './git/publish'
+import { makeGitEnv } from './git/repo'
+import { stateDirForRepo } from './git/state'
 
 export interface WorkspaceLookup {
   userForToken(raw: string): Promise<{ login: string } | null>
-  getConnection(login: string): Promise<{ repoPath: string } | null>
+  getConnection(login: string): Promise<{
+    repoPath: string
+    defaultBranch?: string
+    githubToken?: string
+  } | null>
 }
 
 export class HttpError extends Error {
@@ -33,6 +40,18 @@ function sessionToken(request: Request): string | null {
 }
 
 export async function workspaceForRequest(request: Request): Promise<string> {
+  const workspace = await workspaceGitForRequest(request)
+  return workspace.repo.dir
+}
+
+/** The workspace of a request, with everything the git operations need. */
+export type WorkspaceGit = PublishTarget
+
+/**
+ * The workspace of the signed-in user, with the branch and the credentials.
+ * The push of a write needs them, the credentials never leave the server.
+ */
+export async function workspaceGitForRequest(request: Request): Promise<WorkspaceGit> {
   const config = loadConfig()
 
   const raw = sessionToken(request)
@@ -49,5 +68,18 @@ export async function workspaceForRequest(request: Request): Promise<string> {
     throw new HttpError(409, 'No GitHub repository is connected')
   }
 
-  return connection.repoPath
+  const token = connection.githubToken ?? ''
+  const branch = connection.defaultBranch ?? ''
+  const stateDir = stateDirForRepo(connection.repoPath)
+
+  return {
+    repo: {
+      dir: connection.repoPath,
+      env: token === '' ? process.env : makeGitEnv(token, 'oauth2', stateDir),
+    },
+    branch,
+    token,
+    login: user.login,
+    stateDir,
+  }
 }

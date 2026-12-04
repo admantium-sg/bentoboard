@@ -4,13 +4,14 @@ import fs from 'fs'
 import path from 'path'
 
 import { BOARD_ROOT } from '@/lib/board'
+import { commitAndPublish } from '@/lib/git/publish'
 import { runSerialized } from '@/lib/git/queue'
-import { commitPaths, headHasPath, runGit, type GitRepo } from '@/lib/git/repo'
+import { headHasPath, runGit, type GitRepo } from '@/lib/git/repo'
 import { isPhase } from '@/lib/phases'
 import { readJsonObject } from '@/lib/security'
 import { isSafeSegment, safeChild, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { findTicketFile } from '@/lib/git/ticket-source'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, workspaceGitForRequest } from '@/lib/workspace-request'
 import type { KanbanPhase } from '@/lib/types'
 
 function escapeCell(value: string): string {
@@ -67,8 +68,9 @@ export async function POST(
       return NextResponse.json({ error: 'Valid phase and optional notes are required' }, { status: 400 })
     }
 
-    const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
+    const workspace = await workspaceGitForRequest(request)
+    const workspaceRoot = workspace.repo.dir
+    const repo: GitRepo = workspace.repo
     return await runSerialized(workspaceRoot, async () => {
       const ticketInfo = await findTicketFile(workspaceRoot, `${BOARD_ROOT}/${project}`, id)
       if (!ticketInfo) return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
@@ -119,7 +121,7 @@ export async function POST(
         const status = await runGit(repo, ['status', '--porcelain', '-z', '--no-renames', '--', oldGitPath, targetGitPath])
         const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
         if (changed.length > 0) {
-          await commitPaths(repo, changed, `fix(kanban): move ${project}/${id} to ${phase}`)
+          await commitAndPublish(workspace, changed, `fix(kanban): move ${project}/${id} to ${phase}`)
         }
 
         return NextResponse.json({
