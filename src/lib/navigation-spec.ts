@@ -15,6 +15,8 @@ export type ViewMode =
   | 'folder-tree'
   /** A list of projects, a click opens the kanban board of the project. */
   | 'project-overview'
+  /** The file explorer: one folder at a time, with breadcrumb and actions. */
+  | 'file-explorer'
   /** The settings of the app. */
   | 'settings'
 
@@ -39,12 +41,21 @@ export const MENU: NavigationEntry[] = [
   { href: '/research', label: 'Research', view: 'folder-tree', folder: 'research' },
 ]
 
-/** The file explorer sits in its own bar, below the divider. */
-export const EXPLORER: NavigationEntry = {
-  href: '/files',
-  label: 'File Explorer',
-  shortLabel: 'Files',
+/** The file list sits in its own bar, below the divider. */
+export const FILE_LIST: NavigationEntry = {
+  href: '/file-list',
+  label: 'File List',
+  shortLabel: 'List',
   view: 'folder-tree',
+  folder: '',
+}
+
+/** The file explorer sits below the file list. */
+export const FILE_EXPLORER: NavigationEntry = {
+  href: '/file-explorer',
+  label: 'File Explorer',
+  shortLabel: 'Explorer',
+  view: 'file-explorer',
   folder: '',
 }
 
@@ -58,12 +69,12 @@ export const FOOTER: NavigationEntry = {
 
 /**
  * The folders of the repository root. They are only visible in the file
- * explorer, never as an entry of the menu.
+ * list and the file explorer, never as an entry of the menu.
  */
 export const REPOSITORY_FOLDERS = ['projects', 'research', 'inbox', 'skills']
 
 /** Every entry of the menu, in the order it is shown. */
-export const ALL_ENTRIES: NavigationEntry[] = [...MENU, EXPLORER, FOOTER]
+export const ALL_ENTRIES: NavigationEntry[] = [...MENU, FILE_LIST, FILE_EXPLORER, FOOTER]
 
-/** The entries of the mobile tab bar: the menu plus the file explorer. */
-export const MOBILE_ENTRIES: NavigationEntry[] = [...MENU, EXPLORER]
+/** The entries of the mobile tab bar: the menu plus the two file views. */
+export const MOBILE_ENTRIES: NavigationEntry[] = [...MENU, FILE_LIST, FILE_EXPLORER]

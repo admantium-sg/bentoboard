@@ -56,24 +56,26 @@ describe('desktop sidebar', () => {
     expect(hrefs).toContain('/projects')
     expect(hrefs).toContain('/skills')
     expect(hrefs).toContain('/research')
-    expect(hrefs).toContain('/files')
+    expect(hrefs).toContain('/file-list')
+    expect(hrefs).toContain('/file-explorer')
     expect(hrefs).toContain('/settings')
   })
 
-  it('keeps the file explorer in its own bar', async () => {
+  it('keeps the file list and the file explorer in their own bar', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => gitStatusResponse()))
 
     const { Sidebar } = await import('../components/layout/Sidebar')
     render(createElement(Sidebar))
 
-    await waitFor(() => expect(screen.getByRole('link', { name: 'File Explorer' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('link', { name: 'File List' })).toBeTruthy())
 
     const links = screen.getAllByRole('link').map((link) => ({
       name: link.textContent?.trim(),
       href: link.getAttribute('href'),
     }))
 
-    expect(links.find((link) => link.name === 'File Explorer')?.href).toBe('/files')
+    expect(links.find((link) => link.name === 'File List')?.href).toBe('/file-list')
+    expect(links.find((link) => link.name === 'File Explorer')?.href).toBe('/file-explorer')
   })
 
   it('shows no folders of the repository and no boards', async () => {

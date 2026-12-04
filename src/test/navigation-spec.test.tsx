@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  EXPLORER,
+  FILE_EXPLORER,
+  FILE_LIST,
   FOOTER,
   MENU,
   MOBILE_ENTRIES,
@@ -77,14 +78,15 @@ describe('navigation spec', () => {
   })
 
   describe('the spec itself', () => {
-    it('names the menu, the explorer and the settings', () => {
+    it('names the menu, the file list, the file explorer and the settings', () => {
       expect(MENU.map((entry) => entry.label)).toEqual(['Inbox', 'Projects', 'Skills', 'Research'])
-      expect(EXPLORER.label).toBe('File Explorer')
+      expect(FILE_LIST.label).toBe('File List')
+      expect(FILE_EXPLORER.label).toBe('File Explorer')
       expect(FOOTER.label).toBe('Settings')
     })
 
     it('gives every entry a view and a folder', () => {
-      for (const entry of [...MENU, EXPLORER, FOOTER]) {
+      for (const entry of [...MENU, FILE_LIST, FILE_EXPLORER, FOOTER]) {
         expect(entry.view).toBeTruthy()
         expect(entry.folder).toBeTypeOf('string')
       }
@@ -112,15 +114,16 @@ describe('navigation spec', () => {
         'Projects',
         'Skills',
         'Research',
+        'File List',
         'File Explorer',
         'Settings',
       ])
       expect(links.map((link) => link.getAttribute('href'))).toEqual(
-        [...MENU, EXPLORER, FOOTER].map((entry) => entry.href),
+        [...MENU, FILE_LIST, FILE_EXPLORER, FOOTER].map((entry) => entry.href),
       )
     })
 
-    it('keeps the file explorer in its own bar, below the divider', async () => {
+    it('keeps the file list and the file explorer in their own bar, below the divider', async () => {
       vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({
         repoPath: '/tmp/repo',
         branch: 'main',
@@ -138,11 +141,13 @@ describe('navigation spec', () => {
       expect(divider).toBeTruthy()
 
       const research = screen.getByRole('link', { name: 'Research' })
+      const fileList = screen.getByRole('link', { name: 'File List' })
       const explorer = screen.getByRole('link', { name: 'File Explorer' })
       const settings = screen.getByRole('link', { name: 'Settings' })
 
       expect(precedes(research, divider!)).toBe(true)
-      expect(precedes(divider!, explorer)).toBe(true)
+      expect(precedes(divider!, fileList)).toBe(true)
+      expect(precedes(fileList, explorer)).toBe(true)
       expect(precedes(explorer, settings)).toBe(true)
     })
 
@@ -161,10 +166,11 @@ describe('navigation spec', () => {
       await waitFor(() => expect(screen.getByRole('link', { name: 'Inbox' })).toBeTruthy())
 
       const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href') ?? '')
-      const allowed = new Set([...MENU, EXPLORER, FOOTER].map((entry) => entry.href))
+      const allowed = new Set([...MENU, FILE_LIST, FILE_EXPLORER, FOOTER].map((entry) => entry.href))
 
       expect(hrefs.filter((href) => !allowed.has(href))).toEqual([])
       expect(hrefs.filter((href) => href.startsWith('/workspace'))).toEqual([])
+      expect(hrefs.filter((href) => href.startsWith('/files'))).toEqual([])
       expect(REPOSITORY_FOLDERS.length).toBeGreaterThan(0)
     })
 
@@ -246,11 +252,11 @@ describe('navigation spec', () => {
       await waitFor(() => expect(screen.getByText('note.md')).toBeTruthy())
     })
 
-    it('navigates the folders of the file explorer', async () => {
+    it('navigates the folders of the file list', async () => {
       vi.stubGlobal('fetch', vi.fn(async () => treeResponse(NESTED_TREE, '')))
 
-      const { default: FilesPage } = await import('../app/(app)/files/page')
-      render(createElement(FilesPage))
+      const { default: FileListPage } = await import('../app/(app)/file-list/page')
+      render(createElement(FileListPage))
 
       // the exact name of the folder row, the trash icon of the row has another name
       const folder = await screen.findByRole('button', { name: 'deep' })

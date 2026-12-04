@@ -12,8 +12,8 @@ describe('folderHref', () => {
     expect(folderHref('skills')).toBe('/skills')
   })
 
-  it('opens any other folder in the file browser', () => {
-    expect(folderHref('notes')).toBe('/workspace/notes')
+  it('opens any other folder in the file explorer', () => {
+    expect(folderHref('notes')).toBe('/file-explorer/notes')
   })
 })
 

@@ -33,7 +33,7 @@ interface DeleteTarget {
   type: 'file' | 'directory' | 'multiple'
 }
 
-export default function WorkspacePage() {
+export default function FileExplorerPage() {
   const pathname = usePathname()
   const router = useRouter()
   const [nodes, setNodes] = useState<FileNode[]>([])
@@ -81,10 +81,10 @@ export default function WorkspacePage() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [selectedItems.length])
 
-  // Extract the workspace path from the URL
-  // URL format: /workspace/{folder}/{subfolder}/{...}
-  const workspacePath = pathname.replace('/workspace/', '')
-  useExplorerPath(workspacePath === '' ? '/workspace' : pathHref('/workspace', workspacePath))
+  // Extract the path of the folder from the URL
+  // URL format: /file-explorer/{folder}/{subfolder}/{...}
+  const workspacePath = pathname.replace('/file-explorer/', '')
+  useExplorerPath(workspacePath === '' ? '/file-explorer' : pathHref('/file-explorer', workspacePath))
 
   useEffect(() => {
     async function fetchDirectory() {
@@ -361,10 +361,10 @@ export default function WorkspacePage() {
 
       {/* Breadcrumb */}
       <div className="flex items-center gap-2 text-[13px] mb-6" style={{ color: 'var(--text-muted)' }}>
-        <Link href="/workspace" className="hover:underline">Workspace</Link>
+        <Link href="/file-explorer" className="hover:underline">Workspace</Link>
         {parts.map((part, index) => {
           const isLast = index === parts.length - 1
-          const href = `/workspace/${parts.slice(0, index + 1).join('/')}`
+          const href = `/file-explorer/${parts.slice(0, index + 1).join('/')}`
           return (
             <div key={index} className="flex items-center gap-2">
               <ChevronRight size={14} />
@@ -414,7 +414,7 @@ export default function WorkspacePage() {
                       className="w-4 h-4 rounded border-[var(--border)] bg-transparent accent-[var(--accent)] flex-shrink-0"
                     />
                     <Link
-                      href={pathHref('/workspace', dir.path)}
+                      href={pathHref('/file-explorer', dir.path)}
                       className="flex items-center gap-3 flex-1 min-w-0"
                     >
                       <FolderOpen size={20} className="flex-shrink-0" style={{ color: 'var(--accent)' }} />
@@ -461,7 +461,7 @@ export default function WorkspacePage() {
                 {files.map((file) => {
                   const isMarkdown = file.name.endsWith('.md')
                   const isJson = file.name.endsWith('.json')
-                  const href = isMarkdown ? `/docs/${file.path}` : isJson ? `/workspace/${file.path}` : '#'
+                  const href = isMarkdown ? `/docs/${file.path}` : isJson ? `/file-explorer/${file.path}` : '#'
                   const leaveStatus = getLeaveStatus(file.path)
 
                   return (

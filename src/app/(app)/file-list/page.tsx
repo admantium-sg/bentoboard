@@ -9,15 +9,15 @@ import { FolderTree } from '@/components/files/FolderTree'
 import { useFolderTree } from '@/lib/use-folder-tree'
 import { useExplorerPath } from '@/lib/use-explorer-path'
 
-export default function FilesPage() {
+export default function FileListPage() {
   const { nodes, error, isLoading, reload } = useFolderTree('')
   const [filter, setFilter] = useState('')
-  useExplorerPath('/files')
+  useExplorerPath('/file-list')
 
   return (
     <div className="animate-fade-in max-w-5xl">
       <PageHeader
-        title="File Explorer"
+        title="File List"
         description="Every folder of the connected repository, starting at its root."
         actions={
           <div

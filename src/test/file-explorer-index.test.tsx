@@ -3,11 +3,11 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/workspace',
+  usePathname: () => '/file-explorer',
   useRouter: () => ({ push: vi.fn() }),
 }))
 
-describe('workspace root page', () => {
+describe('file explorer root page', () => {
   afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
@@ -25,8 +25,8 @@ describe('workspace root page', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    const { default: WorkspaceIndexPage } = await import('../app/(app)/workspace/page')
-    render(createElement(WorkspaceIndexPage))
+    const { default: FileExplorerIndexPage } = await import('../app/(app)/file-explorer/page')
+    render(createElement(FileExplorerIndexPage))
 
     expect(await screen.findByRole('link', { name: 'Projects' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Projects' }).getAttribute('href')).toBe('/projects')

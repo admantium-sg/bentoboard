@@ -5,12 +5,13 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SyncStatus } from '@/lib/git/sync'
-import { EXPLORER, FOOTER, MENU } from '@/lib/navigation-spec'
+import { FILE_EXPLORER, FILE_LIST, FOOTER, MENU } from '@/lib/navigation-spec'
 import { useBentoStore } from '@/lib/store'
 import { useThemeStore } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import {
   FolderTree,
+  FolderOpen,
   LayoutDashboard,
   Inbox,
   GraduationCap,
@@ -31,7 +32,8 @@ const MENU_ICONS: Record<string, ReactNode> = {
   '/projects': <LayoutDashboard size={18} strokeWidth={1.6} />,
   '/skills': <GraduationCap size={18} strokeWidth={1.6} />,
   '/research': <FlaskConical size={18} strokeWidth={1.6} />,
-  '/files': <FolderTree size={18} strokeWidth={1.6} />,
+  '/file-list': <FolderTree size={18} strokeWidth={1.6} />,
+  '/file-explorer': <FolderOpen size={18} strokeWidth={1.6} />,
   '/settings': <Settings size={18} strokeWidth={1.6} />,
 }
 
@@ -174,13 +176,21 @@ export function Sidebar() {
         {/* Divider */}
         <div className="h-px mx-2 my-3" style={{ background: 'var(--divider)' }} />
 
-        {/* The file explorer is the only place that shows the folders of the repository */}
+        {/* The file list and the file explorer show the folders of the repository */}
         <MenuLink
-          href={EXPLORER.href}
-          active={isActive(EXPLORER.href)}
-          icon={MENU_ICONS[EXPLORER.href]}
+          href={FILE_LIST.href}
+          active={isActive(FILE_LIST.href)}
+          icon={MENU_ICONS[FILE_LIST.href]}
         >
-          {EXPLORER.label}
+          {FILE_LIST.label}
+        </MenuLink>
+
+        <MenuLink
+          href={FILE_EXPLORER.href}
+          active={isActive(FILE_EXPLORER.href)}
+          icon={MENU_ICONS[FILE_EXPLORER.href]}
+        >
+          {FILE_EXPLORER.label}
         </MenuLink>
 
         {/* Spacer keeps the settings at the bottom of the bar */}

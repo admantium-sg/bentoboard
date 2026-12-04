@@ -83,8 +83,8 @@ describe('file explorer: deleting a folder', () => {
   it('puts a trash icon on every folder', async () => {
     stubFetch()
 
-    const { default: FilesPage } = await import('../app/(app)/files/page')
-    render(createElement(FilesPage))
+    const { default: FileListPage } = await import('../app/(app)/file-list/page')
+    render(createElement(FileListPage))
 
     expect(await screen.findByLabelText('Delete projects')).toBeTruthy()
     expect(screen.getByLabelText('Delete research')).toBeTruthy()
@@ -95,8 +95,8 @@ describe('file explorer: deleting a folder', () => {
   it('places the dialog in the window, not in the list it belongs to', async () => {
     stubFetch()
 
-    const { default: FilesPage } = await import('../app/(app)/files/page')
-    const { container } = render(createElement(FilesPage))
+    const { default: FileListPage } = await import('../app/(app)/file-list/page')
+    const { container } = render(createElement(FileListPage))
 
     fireEvent.click(await screen.findByLabelText('Delete projects'))
 
@@ -110,8 +110,8 @@ describe('file explorer: deleting a folder', () => {
   it('warns before it deletes and names the files that go with the folder', async () => {
     const request = stubFetch()
 
-    const { default: FilesPage } = await import('../app/(app)/files/page')
-    render(createElement(FilesPage))
+    const { default: FileListPage } = await import('../app/(app)/file-list/page')
+    render(createElement(FileListPage))
 
     fireEvent.click(await screen.findByLabelText('Delete projects'))
 
@@ -123,8 +123,8 @@ describe('file explorer: deleting a folder', () => {
   it('deletes nothing when the warning is cancelled', async () => {
     const request = stubFetch()
 
-    const { default: FilesPage } = await import('../app/(app)/files/page')
-    render(createElement(FilesPage))
+    const { default: FileListPage } = await import('../app/(app)/file-list/page')
+    render(createElement(FileListPage))
 
     fireEvent.click(await screen.findByLabelText('Delete projects'))
     fireEvent.click(screen.getByText('Cancel'))
@@ -136,8 +136,8 @@ describe('file explorer: deleting a folder', () => {
   it('deletes the folder recursively after the confirmation and loads the tree again', async () => {
     const request = stubFetch()
 
-    const { default: FilesPage } = await import('../app/(app)/files/page')
-    render(createElement(FilesPage))
+    const { default: FileListPage } = await import('../app/(app)/file-list/page')
+    render(createElement(FileListPage))
 
     fireEvent.click(await screen.findByLabelText('Delete projects'))
     fireEvent.click(confirmButton())
@@ -194,12 +194,12 @@ describe('file view: deleting the open file', () => {
     fireEvent.click(confirmButton())
 
     await waitFor(() => expect(deletedPaths(request)).toEqual(['notes.md']))
-    expect(navigation.push).toHaveBeenCalledWith('/workspace')
+    expect(navigation.push).toHaveBeenCalledWith('/file-explorer')
   })
 
   it('returns to the explorer the file was opened from', async () => {
     const request = stubFetch()
-    window.sessionStorage.setItem('bentoboard:last-explorer-path', '/files')
+    window.sessionStorage.setItem('bentoboard:last-explorer-path', '/file-list')
 
     const { default: DocEditorPage } = await import('../app/(app)/docs/[...path]/page')
     render(createElement(DocEditorPage))
@@ -208,7 +208,7 @@ describe('file view: deleting the open file', () => {
     fireEvent.click(confirmButton())
 
     await waitFor(() => expect(deletedPaths(request)).toEqual(['notes.md']))
-    expect(navigation.push).toHaveBeenCalledWith('/files')
+    expect(navigation.push).toHaveBeenCalledWith('/file-list')
   })
 
   it('returns to the folder of the file when no explorer is known', async () => {
@@ -223,7 +223,7 @@ describe('file view: deleting the open file', () => {
     fireEvent.click(confirmButton())
 
     await waitFor(() => expect(deletedPaths(request)).toEqual(['projects/bentoboard/BENTO-001-first.md']))
-    expect(navigation.push).toHaveBeenCalledWith('/workspace/projects/bentoboard')
+    expect(navigation.push).toHaveBeenCalledWith('/file-explorer/projects/bentoboard')
     navigation.params.path = ['notes.md']
   })
 
@@ -252,22 +252,22 @@ describe('the last explorer path', () => {
   it('is remembered by the file explorer', async () => {
     stubFetch()
 
-    const { default: FilesPage } = await import('../app/(app)/files/page')
-    render(createElement(FilesPage))
+    const { default: FileListPage } = await import('../app/(app)/file-list/page')
+    render(createElement(FileListPage))
 
     await screen.findByLabelText('Delete projects')
-    expect(window.sessionStorage.getItem('bentoboard:last-explorer-path')).toBe('/files')
+    expect(window.sessionStorage.getItem('bentoboard:last-explorer-path')).toBe('/file-list')
   })
 
   it('is remembered by the folder browser with the folder it shows', async () => {
     stubFetch()
-    navigation.pathname = '/workspace/projects/bentoboard'
+    navigation.pathname = '/file-explorer/projects/bentoboard'
 
-    const { default: WorkspacePage } = await import('../app/(app)/workspace/[...path]/page')
-    render(createElement(WorkspacePage))
+    const { default: FileExplorerPage } = await import('../app/(app)/file-explorer/[...path]/page')
+    render(createElement(FileExplorerPage))
 
     await waitFor(() =>
-      expect(window.sessionStorage.getItem('bentoboard:last-explorer-path')).toBe('/workspace/projects/bentoboard')
+      expect(window.sessionStorage.getItem('bentoboard:last-explorer-path')).toBe('/file-explorer/projects/bentoboard')
     )
   })
 })
