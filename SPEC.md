@@ -67,6 +67,12 @@ A write that changes the repository is committed and **published right away** â€
 
 The connect path uses the same reset, so there is one implementation of "the remote is authoritative".
 
+### 2.6 The credentials of the git operations (`src/lib/git/repo.ts`)
+
+The token of the remote never reaches the disk. The git operations ask for it with an askpass script: `GIT_ASKPASS` points at `<stateDir>/askpass.sh` (mode 700), the script holds no token and prints `$BB_GIT_USERNAME` and `$BB_GIT_TOKEN` from the environment of the git process. The token is therefore not in the remote URL, not in `.git/config`, not in the command line and not in the file.
+
+The environment is built per operation, so two logins never share it. The environment of the app itself never holds a token.
+
 ---
 
 ## 3. Authentication and connection
@@ -84,11 +90,11 @@ A GitHub user id may not be moved to a different login name; that is rejected.
 `GET /api/github/repos` requires a session and a stored GitHub token. It calls GitHub's HTTPS `/user/repos` endpoint with a bearer token, 100 repositories per page, until a page has fewer than 100 entries. Each entry is returned as `{ id, fullName, name, defaultBranch, htmlUrl }`.
 
 ### 3.3 Session storage (`src/lib/auth/session-store.ts`)
-
 All auth state lives in one JSON file, `.bb-auth.json`, in the state directory, written with mode `0600` through a temp file and a rename so a crash cannot truncate it.
 
 - **Sessions and states are hashed** with SHA-256 before being stored; the raw token only ever exists in the cookie.
 - **The GitHub token is encrypted** with AES-256-GCM using a 32-byte key in `secret.key` (mode `0600`) in the same directory. The key is created on first use; if it already exists it is reused.
+- **The token lives apart from the connection.** The token of a login is in its own field of the store, the connection holds the details of the repository. A repository can be disconnected without losing the sign-in. An older store, which carried the token in the connection record, is migrated when it is read.
 - **Writes are serialized** through a promise chain inside the store, so two requests cannot interleave read-modify-write cycles.
 - The file is re-read and validated on every operation; a malformed file throws `Invalid auth store`. Connection records with an unrecognised shape are dropped, so an older auth file does not block sign-in.
 
@@ -97,6 +103,10 @@ Session lifetime is 7 days; OAuth state lifetime is 10 minutes.
 ### 3.4 Connecting a project (`/connect`)
 
 `GET /api/github/repos` lists the user's GitHub repositories (paginated 100 at a time).
+
+`GET /api/github/connection` reports the repository of the signed-in user: `{ connected, repository, branch, status }`. `status` is the state of the last publish.
+
+`DELETE /api/github/connection` disconnects the repository: the connection is dropped from the store, the checkout of the login and the copies a reconnect left behind are deleted, and the status is cleared. **The GitHub token stays** â€” the sign-in survives, another repository can be picked right away. The path of the checkout comes from the login and the state directory, never from a file that can be edited; a stored path that points somewhere else is only removed when it is inside the state directory.
 
 `POST /api/github/connect` takes a repository id, re-checks it against that list, and starts the connect job in the background, returning 202.
 
@@ -287,7 +297,7 @@ The rules the gate holds:
 | `/file-explorer/[...path]` | One folder: breadcrumb, folders and files, multi-select with checkboxes, delete, new folder, new file. Every folder is treated the same. |
 | `/file-list` | File list: the whole tree of the connected repository, starting at its root, with a name filter. Folders open on a click, files open in the document editor. Every row lights up on hover and carries a trash icon that deletes the folder with everything in it, or the file, after a warning dialog. |
 | `/status` | Agent status cards. |
-| `/settings` | List of projects and a five-way theme picker. |
+| `/settings` | List of projects, a five-way theme picker and the section **Repository**: the connected repository with its branch and the state of the last push, the last commit with its author and its time, and the actions **Sync** (fetch the remote, rebase, publish), **Change Repo** (the list of the GitHub repositories, the same one the connect page uses) and **Logout** (the repository is disconnected, the sign-in stays). The logout asks first. |
 | `/connect` | GitHub repository picker and connect progress. |
 
 ### 9.4 The modification time of a file
