@@ -41,17 +41,24 @@ function MenuLink({
   href,
   active,
   icon,
-  children,
+  label,
+  collapsed,
 }: {
   href: string
   active: boolean
   icon: ReactNode
-  children: ReactNode
+  label: string
+  collapsed: boolean
 }) {
   return (
     <Link
       href={href}
-      className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
+      title={label}
+      aria-label={collapsed ? label : undefined}
+      className={cn(
+        'flex items-center rounded-xl py-2.5 font-medium transition-all duration-150',
+        collapsed ? 'justify-center px-0' : 'gap-3 px-3'
+      )}
       style={{
         background: active ? 'var(--nav-item-active)' : 'transparent',
         color: active ? 'var(--nav-item-active-text)' : 'var(--nav-item-text)',
@@ -60,7 +67,7 @@ function MenuLink({
       onMouseLeave={(e) => { if (!active) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
     >
       {icon}
-      <span className="flex-1 text-[14px]">{children}</span>
+      {!collapsed && <span className="flex-1 text-[14px]">{label}</span>}
     </Link>
   )
 }
@@ -168,9 +175,9 @@ export function Sidebar() {
             href={entry.href}
             active={isActive(entry.href)}
             icon={MENU_ICONS[entry.href]}
-          >
-            {entry.label}
-          </MenuLink>
+            label={entry.label}
+            collapsed={sidebarCollapsed}
+          />
         ))}
 
         {/* Divider */}
@@ -181,17 +188,17 @@ export function Sidebar() {
           href={FILE_LIST.href}
           active={isActive(FILE_LIST.href)}
           icon={MENU_ICONS[FILE_LIST.href]}
-        >
-          {FILE_LIST.label}
-        </MenuLink>
+          label={FILE_LIST.label}
+          collapsed={sidebarCollapsed}
+        />
 
         <MenuLink
           href={FILE_EXPLORER.href}
           active={isActive(FILE_EXPLORER.href)}
           icon={MENU_ICONS[FILE_EXPLORER.href]}
-        >
-          {FILE_EXPLORER.label}
-        </MenuLink>
+          label={FILE_EXPLORER.label}
+          collapsed={sidebarCollapsed}
+        />
 
         {/* Spacer keeps the settings at the bottom of the bar */}
         <div className="flex-1" />
@@ -201,14 +208,18 @@ export function Sidebar() {
           href={FOOTER.href}
           active={isActive(FOOTER.href)}
           icon={MENU_ICONS[FOOTER.href]}
-        >
-          {FOOTER.label}
-        </MenuLink>
+          label={FOOTER.label}
+          collapsed={sidebarCollapsed}
+        />
 
         {/* Collapse toggle */}
         <button
           onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-          className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
+          title={sidebarCollapsed ? 'Expand' : 'Collapse'}
+          className={cn(
+            'w-full flex items-center rounded-xl py-2.5 font-medium transition-all duration-150',
+            sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3'
+          )}
           style={{ color: 'var(--text-muted)' }}
           onMouseEnter={(e) => (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)'}
           onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent' }}
@@ -233,7 +244,10 @@ export function Sidebar() {
         {/* Theme cycle */}
         <button
           onClick={cycle}
-          className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-150"
+          className={cn(
+            'w-full flex items-center rounded-xl py-2.5 font-medium transition-all duration-150',
+            sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3'
+          )}
           style={{ color: 'var(--nav-item-text)' }}
           onMouseEnter={(e) => (e.currentTarget as HTMLElement).style.background = 'var(--nav-item-hover)'}
           onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent' }}
