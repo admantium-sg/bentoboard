@@ -38,7 +38,9 @@ A ticket is one markdown file inside a status folder. Its name gives the ticket 
 
 The app reads those folders when it loads. It shows only the top level at first, so the board opens quickly even when the repository is large. A loading screen shows which stage is ready. Deeper folders and file contents load when you open them.
 
-Every change you make in the app becomes one git commit. Commits accumulate on the server and BentoBoard pushes all of them to GitHub every minute. Nothing is pushed without your authorization, and the history in your repository records every change.
+Every change you make in the app becomes one git commit, and the commit is pushed to GitHub right away — there is no push buffer and no waiting. The push happens in the background, so a save never waits for the network; the status line at the bottom of the sidebar shows the branch and the result of the last push. Nothing is pushed without your authorization, and the history in your repository records every change.
+
+When the repository on GitHub moved ahead and the two cannot be merged, the app does not keep a diverged copy: it follows the repository on GitHub and drops the local copy. The status line names the files that conflicted.
 
 The repository is the only source of truth. Every folder list, file list, document and ticket is read from the git objects of `HEAD`. The clone on the server is only the staging area that commits and pushes are made from; there is no local file view.
 
@@ -87,7 +89,7 @@ BENTOBOARD_APP_ORIGIN=http://localhost:3333
 
 All three variables are required. `BENTOBOARD_APP_ORIGIN` is the URL you open in the browser. State-changing requests must use that origin. Register `<origin>/api/auth/github/callback` as the callback URL in your GitHub OAuth app. The app asks for `repo read:user`, so one sign-in grants both identity and repository access.
 
-Optional variables are `BENTOBOARD_STATE_DIR` (default `$BENTOBOARD_ROOT_DIR/.bentoboard`, so `BENTOBOARD_ROOT_DIR` is required when it is unset), `BENTOBOARD_PUSH_INTERVAL_MS` (default `60000`, one minute), `BENTOBOARD_GIT_AUTHOR_NAME` and `BENTOBOARD_GIT_AUTHOR_EMAIL`. There is no local workspace mode and no Basic authentication. The standalone build does not include bundled study content.
+Optional variables are `BENTOBOARD_STATE_DIR` (default `$BENTOBOARD_ROOT_DIR/.bentoboard`, so `BENTOBOARD_ROOT_DIR` is required when it is unset), `BENTOBOARD_PUSH_INTERVAL_MS` (default `60000`, one minute — the loop that fetches the changes of the other writers), `BENTOBOARD_GIT_AUTHOR_NAME` and `BENTOBOARD_GIT_AUTHOR_EMAIL`. There is no local workspace mode and no Basic authentication. The standalone build does not include bundled study content.
 
 ### Development
 
