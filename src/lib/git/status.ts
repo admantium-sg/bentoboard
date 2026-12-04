@@ -21,6 +21,11 @@ export function setSyncStatus(login: string, status: SyncStatus): SyncStatus {
   return status
 }
 
+/** The status of a login is gone — the repository was disconnected. */
+export function clearSyncStatus(login: string): void {
+  statuses.delete(login)
+}
+
 /** The result of a publish, as it is shown in the status line. */
 export interface PublishReport {
   outcome: 'ok' | 'conflict' | 'failed' | 'skipped'

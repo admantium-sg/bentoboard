@@ -1,10 +1,15 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { Dialog } from '@/components/ui/Dialog'
+import { Button } from '@/components/ui/Button'
 import { useThemeStore } from '@/lib/theme'
 import { useBentoStore } from '@/lib/store'
 import { Sun, Moon, TreePine, Sunset, MountainSnow } from 'lucide-react'
+
+import type { GitHubRepository } from '@/lib/github/repos'
 
 interface SectionProps {
   title: string
@@ -22,9 +27,88 @@ function Section({ title, children }: SectionProps) {
   )
 }
 
+interface SyncStatus {
+  branch: string
+  ahead: number
+  lastPushAt: string | null
+  lastResult: 'ok' | 'failed' | 'conflict' | 'reset'
+  conflict?: string
+}
+
+interface LastCommit {
+  sha: string
+  author: string
+  date: string
+  message: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function formatTime(value: string): string {
+  const date = new Date(value)
+  if (isNaN(date.getTime())) return value
+  return date.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
 export default function SettingsPage() {
   const { theme, setTheme } = useThemeStore()
   const { projects, setProjects } = useBentoStore()
+  const router = useRouter()
+
+  const [repository, setRepository] = useState('')
+  const [branch, setBranch] = useState('')
+  const [connected, setConnected] = useState<boolean | null>(null)
+  const [status, setStatus] = useState<SyncStatus | null>(null)
+  const [commit, setCommit] = useState<LastCommit | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const [syncing, setSyncing] = useState(false)
+  const [showRepositories, setShowRepositories] = useState(false)
+  const [repositories, setRepositories] = useState<GitHubRepository[]>([])
+  const [repositoriesLoading, setRepositoriesLoading] = useState(false)
+  const [connectingId, setConnectingId] = useState<number | null>(null)
+  const [showLogout, setShowLogout] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+  const pollRef = useRef<number | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch('/api/github/connection')
+      if (!response.ok) {
+        setConnected(false)
+        return
+      }
+      const body: unknown = await response.json()
+      if (!isRecord(body)) return
+      setConnected(body.connected === true)
+      setRepository(typeof body.repository === 'string' ? body.repository : '')
+      setBranch(typeof body.branch === 'string' ? body.branch : '')
+      setStatus(isRecord(body.status) ? (body.status as unknown as SyncStatus) : null)
+    } catch {
+      setConnected(false)
+    }
+
+    try {
+      const response = await fetch('/api/git/last-commit')
+      if (!response.ok) {
+        setCommit(null)
+        return
+      }
+      const body: unknown = await response.json()
+      const value = isRecord(body) ? body.commit : null
+      setCommit(isRecord(value) ? (value as unknown as LastCommit) : null)
+    } catch {
+      setCommit(null)
+    }
+  }, [])
 
   useEffect(() => {
     async function fetchProjects() {
@@ -39,6 +123,121 @@ export default function SettingsPage() {
     }
     fetchProjects()
   }, [setProjects])
+
+  useEffect(() => {
+    let active = true
+    async function refresh() {
+      if (!active) return
+      await load()
+    }
+    void refresh()
+    return () => { active = false }
+  }, [load])
+
+  useEffect(() => () => {
+    if (pollRef.current !== null) window.clearInterval(pollRef.current)
+  }, [])
+
+  async function sync() {
+    setSyncing(true)
+    setError(null)
+    try {
+      const response = await fetch('/api/git/sync', { method: 'POST' })
+      if (!response.ok) {
+        const body: unknown = await response.json().catch(() => ({}))
+        setError(isRecord(body) && typeof body.error === 'string' ? body.error : 'The sync failed')
+        return
+      }
+      await load()
+    } catch {
+      setError('The sync failed')
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  async function openRepositories() {
+    setShowRepositories(true)
+    setRepositoriesLoading(true)
+    setError(null)
+    try {
+      const response = await fetch('/api/github/repos')
+      if (!response.ok) {
+        setError(response.status === 409 ? 'Authorize GitHub first' : 'Could not load the repositories')
+        return
+      }
+      const body: unknown = await response.json()
+      if (Array.isArray(body)) setRepositories(body as GitHubRepository[])
+    } catch {
+      setError('Could not load the repositories')
+    } finally {
+      setRepositoriesLoading(false)
+    }
+  }
+
+  async function connect(repoId: number) {
+    if (pollRef.current !== null) window.clearInterval(pollRef.current)
+    setConnectingId(repoId)
+    setError(null)
+
+    const response = await fetch('/api/github/connect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ repoId }),
+    })
+    if (!response.ok) {
+      setError('Could not start the connection')
+      setConnectingId(null)
+      return
+    }
+
+    pollRef.current = window.setInterval(async () => {
+      const statusResponse = await fetch('/api/github/connect/status')
+      if (!statusResponse.ok) {
+        if (pollRef.current !== null) window.clearInterval(pollRef.current)
+        setError('Could not read the connection status')
+        return
+      }
+      const body: unknown = await statusResponse.json()
+      const stage = isRecord(body) && typeof body.stage === 'string' ? body.stage : 'failed'
+      if (stage === 'done') {
+        if (pollRef.current !== null) window.clearInterval(pollRef.current)
+        setConnectingId(null)
+        setShowRepositories(false)
+        await load()
+        router.refresh()
+        return
+      }
+      if (stage === 'failed') {
+        if (pollRef.current !== null) window.clearInterval(pollRef.current)
+        setConnectingId(null)
+        setError(isRecord(body) && typeof body.error === 'string' ? body.error : 'The connection failed')
+      }
+    }, 500)
+  }
+
+  async function logout() {
+    setLoggingOut(true)
+    setError(null)
+    try {
+      const response = await fetch('/api/github/connection', { method: 'DELETE' })
+      if (!response.ok) {
+        const body: unknown = await response.json().catch(() => ({}))
+        setError(isRecord(body) && typeof body.error === 'string' ? body.error : 'The logout failed')
+        return
+      }
+      setShowLogout(false)
+      router.push('/connect')
+    } catch {
+      setError('The logout failed')
+    } finally {
+      setLoggingOut(false)
+    }
+  }
+
+  const actionClass =
+    'rounded-xl px-3 py-1.5 text-[13px] font-medium transition-opacity hover:opacity-80 disabled:opacity-50'
+  const actionStyle = { background: 'var(--glass-bg-flat)', border: '1px solid var(--border-subtle)' }
 
   return (
     <div className="animate-fade-in max-w-2xl">
@@ -105,6 +304,136 @@ export default function SettingsPage() {
           </div>
         </div>
       </Section>
+
+      <Section title="Repository">
+        {connected === null && (
+          <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>Loading the repository…</p>
+        )}
+
+        {connected === false && (
+          <div>
+            <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
+              No repository is connected.
+            </p>
+            <button
+              type="button"
+              onClick={() => { void openRepositories() }}
+              className={`${actionClass} mt-3`}
+              style={actionStyle}
+            >
+              Connect a repository
+            </button>
+          </div>
+        )}
+
+        {connected === true && (
+          <div className="space-y-4">
+            <div>
+              <p className="text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                {repository || 'Unknown repository'}
+              </p>
+              <p className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                {branch || 'main'}
+                {status !== null && ` · ${status.lastResult}`}
+                {status !== null && status.ahead > 0 && ` · ${status.ahead} ahead`}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>
+                Last commit
+              </p>
+              {commit === null ? (
+                <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                  No commit yet.
+                </p>
+              ) : (
+                <>
+                  <p className="text-[13px] break-words" style={{ color: 'var(--text-primary)' }}>
+                    {commit.message.split('\n')[0]}
+                  </p>
+                  <p className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                    {commit.author} · {formatTime(commit.date)} · {commit.sha.slice(0, 7)}
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => { void sync() }}
+                disabled={syncing}
+                className={actionClass}
+                style={actionStyle}
+              >
+                {syncing ? 'Syncing…' : 'Sync'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { void openRepositories() }}
+                className={actionClass}
+                style={actionStyle}
+              >
+                Change Repo
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLogout(true)}
+                className={actionClass}
+                style={actionStyle}
+              >
+                Logout
+              </button>
+            </div>
+
+            {showRepositories && (
+              <div>
+                {repositoriesLoading && (
+                  <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>Loading the repositories…</p>
+                )}
+                {!repositoriesLoading && repositories.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => { void connect(item.id) }}
+                    disabled={connectingId !== null}
+                    className="block w-full text-left rounded-xl px-4 py-2.5 mb-2 transition-opacity hover:opacity-80 disabled:opacity-50"
+                    style={{ background: 'var(--glass-bg-flat)', border: '1px solid var(--border-subtle)' }}
+                  >
+                    <span className="block text-[14px] font-medium">
+                      {connectingId === item.id ? 'Connecting…' : item.name}
+                    </span>
+                    <span className="block text-[12px] opacity-70">{item.fullName}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {error !== null && (
+          <p role="alert" className="mt-3 text-[13px]" style={{ color: 'var(--text-danger, #f87171)' }}>
+            {error}
+          </p>
+        )}
+      </Section>
+
+      <Dialog
+        isOpen={showLogout}
+        onClose={() => setShowLogout(false)}
+        title="Disconnect the repository"
+        description={`The app forgets ${repository || 'the repository'} and deletes its checkout on the server. The GitHub sign-in stays, another repository can be picked right away.`}
+      >
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="ghost" size="sm" onClick={() => setShowLogout(false)} disabled={loggingOut}>
+            Cancel
+          </Button>
+          <Button variant="danger" size="sm" onClick={() => { void logout() }} loading={loggingOut} disabled={loggingOut}>
+            Logout
+          </Button>
+        </div>
+      </Dialog>
     </div>
   )
 }

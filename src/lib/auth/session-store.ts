@@ -48,7 +48,7 @@ interface StoredState {
 }
 
 interface StoredConnection extends Omit<ConnectionRecord, 'githubToken'> {
-  token: TokenEnvelope
+  token?: TokenEnvelope
 }
 
 interface StoredAuth {
@@ -56,6 +56,8 @@ interface StoredAuth {
   sessions: Record<string, StoredSession>
   states: Record<string, StoredState>
   connections: Record<string, StoredConnection>
+  /** The GitHub token of a login, kept apart from the connection. */
+  tokens: Record<string, TokenEnvelope>
 }
 
 const STORE_FILE = '.bb-auth.json'
@@ -67,7 +69,7 @@ const KEY_BYTES = 32
 const FILE_MODE = 0o600
 
 function emptyAuth(): StoredAuth {
-  return { users: {}, sessions: {}, states: {}, connections: {} }
+  return { users: {}, sessions: {}, states: {}, connections: {}, tokens: {} }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -136,12 +138,14 @@ function parseConnection(value: unknown): StoredConnection | null {
     !Number.isFinite(githubRepoId) ||
     typeof repoFullName !== 'string' ||
     typeof defaultBranch !== 'string' ||
-    typeof repoPath !== 'string' ||
-    envelope === null
+    typeof repoPath !== 'string'
   ) {
     return null
   }
-  return { githubRepoId, repoFullName, defaultBranch, repoPath, token: envelope }
+  // The token is optional: it moved into its own field, an old store still carries it here.
+  return envelope === null
+    ? { githubRepoId, repoFullName, defaultBranch, repoPath }
+    : { githubRepoId, repoFullName, defaultBranch, repoPath, token: envelope }
 }
 
 function parseMap<T>(
@@ -172,12 +176,35 @@ function parseAuth(raw: string): StoredAuth {
   const parsed: unknown = JSON.parse(raw)
   if (!isRecord(parsed)) throw new Error('Invalid auth store')
 
+  const connections = parseConnections(parsed.connections)
+  const tokens = parseTokens(parsed.tokens)
+
+  // The token used to live in the connection record. It moves into its own field, so a
+  // repository can be disconnected without losing the sign-in.
+  for (const [login, connection] of Object.entries(connections)) {
+    if (connection.token === undefined) continue
+    if (tokens[login] === undefined) tokens[login] = connection.token
+    delete connection.token
+  }
+
   return {
     users: parseMap(parsed.users, parseProfile),
     sessions: parseMap(parsed.sessions, parseSession),
     states: parseMap(parsed.states, parseStateEntry),
-    connections: parseConnections(parsed.connections),
+    connections,
+    tokens,
   }
+}
+
+function parseTokens(value: unknown): Record<string, TokenEnvelope> {
+  if (value === undefined) return {}
+  if (!isRecord(value)) throw new Error('Invalid auth store')
+  const result: Record<string, TokenEnvelope> = {}
+  for (const [key, item] of Object.entries(value)) {
+    const parsed = parseTokenEnvelope(item)
+    if (parsed !== null) result[key] = parsed
+  }
+  return result
 }
 
 function hashToken(raw: string): string {
@@ -354,36 +381,47 @@ export class AuthStore {
       const key = await this.keyPromise
       const auth = await this.readAuth()
       const { githubToken, ...details } = connection
-      auth.connections[login] = { ...details, token: encryptToken(githubToken, key) }
+      auth.connections[login] = { ...details }
+      auth.tokens[login] = encryptToken(githubToken, key)
       await this.writeAuth(auth)
     })
   }
 
+  /**
+   * The GitHub token of a login, kept apart from the connection: a repository can be
+   * disconnected without losing the sign-in.
+   */
   setGitHubToken(login: string, token: string): Promise<void> {
     return this.serialize(async () => {
       const key = await this.keyPromise
       const auth = await this.readAuth()
-      const existing = auth.connections[login]
-      auth.connections[login] = {
-        githubRepoId: existing?.githubRepoId ?? 0,
-        repoFullName: existing?.repoFullName ?? '',
-        defaultBranch: existing?.defaultBranch ?? '',
-        repoPath: existing?.repoPath ?? '',
-        token: encryptToken(token, key),
-      }
+      auth.tokens[login] = encryptToken(token, key)
       await this.writeAuth(auth)
     })
   }
 
   saveConnectionDetails(login: string, connection: ConnectionRecord): Promise<void> {
     return this.serialize(async () => {
-      const key = await this.keyPromise
       const auth = await this.readAuth()
-      const { githubToken, ...details } = connection
-      auth.connections[login] = {
-        ...details,
-        token: auth.connections[login]?.token ?? encryptToken(githubToken, key),
+      const details = {
+        githubRepoId: connection.githubRepoId,
+        repoFullName: connection.repoFullName,
+        defaultBranch: connection.defaultBranch,
+        repoPath: connection.repoPath,
       }
+      auth.connections[login] = details
+      await this.writeAuth(auth)
+    })
+  }
+
+  /**
+   * The repository of a login is disconnected. The GitHub token stays, so another
+   * repository can be picked without a new sign-in.
+   */
+  deleteConnection(login: string): Promise<void> {
+    return this.serialize(async () => {
+      const auth = await this.readAuth()
+      delete auth.connections[login]
       await this.writeAuth(auth)
     })
   }
@@ -392,11 +430,23 @@ export class AuthStore {
     return this.serialize(async () => {
       const auth = await this.readAuth()
       const stored = auth.connections[login]
-      if (stored === undefined) return null
+      const token = auth.tokens[login]
+      if (stored === undefined && token === undefined) return null
 
       const key = await this.keyPromise
-      const { token, ...details } = stored
-      return { ...details, githubToken: decryptToken(token, key) }
+      const details = stored ?? {
+        githubRepoId: 0,
+        repoFullName: '',
+        defaultBranch: '',
+        repoPath: '',
+      }
+      return {
+        githubRepoId: details.githubRepoId,
+        repoFullName: details.repoFullName,
+        defaultBranch: details.defaultBranch,
+        repoPath: details.repoPath,
+        githubToken: token === undefined ? '' : decryptToken(token, key),
+      }
     })
   }
 
