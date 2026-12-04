@@ -4,14 +4,15 @@ import fs from 'fs'
 import path from 'path'
 
 import { BOARD_ROOT } from '@/lib/board'
+import { commitAndPublish } from '@/lib/git/publish'
 import { runSerialized } from '@/lib/git/queue'
-import { commitPaths, headHasPath, listTree, runGit, type GitRepo } from '@/lib/git/repo'
+import { headHasPath, listTree, runGit, type GitRepo } from '@/lib/git/repo'
 import { PHASES, isPhase } from '@/lib/phases'
 import { ticketDirectoryExists, ticketFiles } from '@/lib/git/ticket-source'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { UnsafePathError, gitPathFor, isSafeSegment, safeChild, unsafePathStatus } from '@/lib/path-guard'
 import { parseTicketMarkdown, ticketIdFromFilename } from '@/lib/parsers/ticketParser'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, workspaceForRequest, workspaceGitForRequest } from '@/lib/workspace-request'
 import type { KanbanPhase, KanbanTicket } from '@/lib/types'
 
 const TICKET_TEMPLATE = `# {TITLE}
@@ -101,8 +102,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Valid project, title and phase are required' }, { status: 400 })
     }
 
-    const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
+    const workspace = await workspaceGitForRequest(request)
+    const workspaceRoot = workspace.repo.dir
+    const repo: GitRepo = workspace.repo
     const base = repoFullName(workspaceRoot, project)
 
     return await runSerialized(workspaceRoot, async () => {
@@ -147,7 +149,7 @@ export async function POST(request: NextRequest) {
         const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
         const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
         if (changed.length > 0) {
-          await commitPaths(repo, changed, `feat(kanban): create ${project}/${id}`)
+          await commitAndPublish(workspace, changed, `feat(kanban): create ${project}/${id}`)
         }
 
         return NextResponse.json({

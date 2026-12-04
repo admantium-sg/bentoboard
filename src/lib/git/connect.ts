@@ -8,7 +8,6 @@ import { AuthStore } from '../auth/session-store'
 import { PHASES } from '../phases'
 import { isSafeSegment } from '../path-guard'
 import {
-  changedPaths,
   cloneProject,
   commitPaths,
   listTree,
@@ -17,14 +16,12 @@ import {
   runGit,
   type GitRepo,
 } from './repo'
+import { resetToRemote } from './reset'
 import {
-  applyDelta,
-  captureDelta,
   commitTip,
   remoteHasExtraCommits,
   resolveReconnect,
   unshallow,
-  type DeltaCapture,
 } from './reconnect'
 
 export type ConnectStage = 'cloning' | 'listing' | 'preparing' | 'publishing' | 'done' | 'failed'
@@ -73,13 +70,10 @@ async function hasCommit(repo: GitRepo): Promise<boolean> {
 interface CloneOutcome {
   /** The clone was made again from the remote. */
   fresh: boolean
-  /** The work of the old clone, carried over into the new one. */
-  delta: DeltaCapture | null
+  /** A problem that did not stop the connect. */
+  warning?: string
 }
 
-function deltaDirectory(stateDir: string, login: string): string {
-  return path.join(stateDir, 'deltas', login, `${Date.now()}-${randomUUID()}`)
-}
 
 /** Remove the copies of earlier versions that a reconnect left behind. */
 async function removePreviousCopies(repoPath: string): Promise<void> {
@@ -118,19 +112,18 @@ async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: str
       if (decision === 'recreate') {
         // The remote moved ahead: it is authoritative, the local copy is stale. The work of
         // the old copy is kept as a patch and put back into the new clone.
-        const delta = await captureDelta(repo, input.defaultBranch, deltaDirectory(input.stateDir, input.login))
-        await rm(repoPath, { recursive: true, force: true })
-        await cloneProject({
-          dir: repoPath,
-          remoteUrl,
+        const result = await resetToRemote({
+          repoPath,
           branch: input.defaultBranch,
           token: input.token,
+          stateDir: input.stateDir,
+          login: input.login,
         })
-        await unshallow({ dir: repoPath, env }, input.defaultBranch)
-        return { fresh: true, delta }
+        if (!result.ok) throw new Error(result.error ?? 'The clone could not be recreated')
+        return { fresh: true, warning: result.warning }
       }
 
-      return { fresh: false, delta: null }
+      return { fresh: false }
     }
     await rename(repoPath, `${repoPath}.previous-${randomUUID()}`)
   }
@@ -142,7 +135,7 @@ async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: str
       branch: input.defaultBranch,
       token: input.token,
     })
-    return { fresh: true, delta: null }
+    return { fresh: true }
   } catch (error) {
     const heads = await runGit({ dir: parent, env }, ['ls-remote', '--heads', remoteUrl])
     if (heads.trim() !== '') throw error
@@ -150,7 +143,7 @@ async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: str
     await rm(repoPath, { recursive: true, force: true })
     await runGit({ dir: parent, env }, ['init', '--initial-branch', input.defaultBranch, repoPath])
     await runGit({ dir: repoPath, env }, ['remote', 'add', 'origin', remoteUrl])
-    return { fresh: true, delta: null }
+    return { fresh: true }
   }
 }
 
@@ -202,14 +195,8 @@ export async function startConnect(
     // An existing clone is left alone, its working tree may hold work that is not committed.
     if (committed && outcome.fresh) await runGit(repo, ['checkout', 'HEAD', '--', '.'])
 
-    if (outcome.delta !== null) {
-      const merged = await applyDelta(repo, outcome.delta)
-      if (merged.applied) {
-        await commitPaths(repo, await changedPaths(repo), 'chore(workspace): restore local work after reconnect')
-      } else {
-        warning = `The local work did not merge, the patch is kept at ${outcome.delta.patchPath}`
-      }
-    }
+    if (outcome.warning !== undefined) warning = outcome.warning
+
 
     record('preparing')
     const created: string[] = []

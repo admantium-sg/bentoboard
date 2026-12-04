@@ -39,6 +39,8 @@ Configuration requires `BENTOBOARD_GITHUB_CLIENT_ID`, `BENTOBOARD_GITHUB_CLIENT_
 
 On boot the app reads the users directory in the state dir. It starts a timer that repeats the sync every `BENTOBOARD_PUSH_INTERVAL_MS`, then runs one sync for every login with a stored connection. A global flag prevents a second loop from starting.
 
+The loop is the safety net, not the way the work leaves the app: it commits the work that happened outside the app, fetches the commits of the other writer and integrates them. The work of the app itself is published with the write that made it (section 2.5). Every cycle is logged: the login, the branch, the ahead count and the result.
+
 ### 2.3 Request guard (`src/proxy.ts`)
 
 Runs on every request except static assets. Two rules:
@@ -49,6 +51,21 @@ Runs on every request except static assets. Two rules:
 ### 2.4 Workspace resolution per request (`src/lib/workspace-request.ts`)
 
 Every file and kanban route asks `workspaceForRequest(request)` for the `repoPath` of the connected GitHub repository for the signed-in user. A missing session is 401, a missing connection is 409.
+
+`workspaceGitForRequest(request)` returns the same workspace with the branch, the token and the state directory. The write routes need them to publish their commit. The token stays on the server, it never reaches the browser.
+
+### 2.5 Publishing a write (`src/lib/git/publish.ts`)
+
+A write that changes the repository is committed and **published right away** — there is no push buffer and no push interval for the work of the app:
+
+1. The write route commits the changed paths (`commitPaths`) inside the queue of the workspace.
+2. The publish follows in the background (`publishInBackground`), queued behind the write so the git operations of a workspace never overlap. The route answers the user before the push is done.
+3. The push itself (`publishBranch`): push, and when the remote moved ahead, fetch, rebase and push once more.
+4. The result lands in the status of the login (`src/lib/git/status.ts`): `ok`, `failed` or `reset`. The sidebar shows it as `git: <branch> · <result>`.
+
+**The remote is the source of truth.** When the rebase stops on a conflict, the app does not keep a diverged clone: the clone is dropped and cloned again from the remote (`resetToRemote`, `src/lib/git/reset.ts`). The local commits are dropped with it, the status names the files that conflicted. The work in the working tree is carried over as a patch when a reconnect recreates the clone; after a conflict it is dropped, because it is what caused the conflict.
+
+The connect path uses the same reset, so there is one implementation of "the remote is authoritative".
 
 ---
 
@@ -128,7 +145,7 @@ A rejected path gives 400, or 403 for a symlink escape.
 | POST | `/api/fs/create` | Creates `{path, content?}`. Refuses to overwrite: an existing file gives 409. Content over 5 MB is refused. |
 | POST | `/api/fs/mkdir` | Creates a directory. An existing path gives 409. |
 | DELETE | `/api/fs/delete` | Deletes a file or a directory and everything under it. The workspace root cannot be deleted. |
-Writes to the same workspace go through one queue, so two requests never fight over its git index. Each write is also committed with a message naming the path.
+Writes to the same workspace go through one queue, so two requests never fight over its git index. Each write is also committed with a message naming the path, and published right away (section 2.5).
 
 ---
 
@@ -331,7 +348,7 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 - configuration loading and startup validation;
 - the session store (hashing, encryption, serialization, TTLs);
 - GitHub OAuth and repository helpers, against a stubbed fetch;
-- the git layer: repository helpers, the commit queue, the sync loop, connect against real local git remotes;
+- the git layer: repository helpers, the commit queue, the sync loop, the publish of a write, connect against real local git remotes;
 - ticket parsing and serialising, and ticket scoping;
 - the leave tracker and its durability;
 - per-request workspace resolution;

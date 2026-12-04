@@ -5,12 +5,13 @@ import path from 'path'
 
 import { BOARD_ROOT } from '@/lib/board'
 import { MAX_FILE_SIZE } from '@/lib/file-size'
+import { commitAndPublish } from '@/lib/git/publish'
 import { runSerialized } from '@/lib/git/queue'
-import { commitPaths, runGit, workingCopyDiffers, type GitRepo } from '@/lib/git/repo'
+import { runGit, workingCopyDiffers, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { isSafeSegment, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { findTicketFile } from '@/lib/git/ticket-source'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, workspaceForRequest, workspaceGitForRequest } from '@/lib/workspace-request'
 
 function normalizeId(rawId: string): string | null {
   const id = rawId.toUpperCase()
@@ -70,8 +71,9 @@ export async function POST(
       return NextResponse.json({ error: 'Content too large', maxSize: MAX_FILE_SIZE }, { status: 400 })
     }
 
-    const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
+    const workspace = await workspaceGitForRequest(request)
+    const workspaceRoot = workspace.repo.dir
+    const repo: GitRepo = workspace.repo
     return await runSerialized(workspaceRoot, async () => {
       const found = await findTicketFile(workspaceRoot, `${BOARD_ROOT}/${project}`, id)
       if (found === null) return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
@@ -108,7 +110,7 @@ export async function POST(
         const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
         const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
         if (changed.length > 0) {
-          await commitPaths(repo, changed, `fix(kanban): update ${project}/${id}`)
+          await commitAndPublish(workspace, changed, `fix(kanban): update ${project}/${id}`)
         }
 
         return NextResponse.json({

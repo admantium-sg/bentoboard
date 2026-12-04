@@ -4,11 +4,12 @@ import fs from 'fs'
 import path from 'path'
 
 import { MAX_FILE_SIZE } from '@/lib/file-size'
+import { commitAndPublish } from '@/lib/git/publish'
 import { runSerialized } from '@/lib/git/queue'
-import { commitPaths, headFile, lastCommitTime, readBlob, runGit, workingCopyDiffers, type GitRepo } from '@/lib/git/repo'
+import { headFile, lastCommitTime, readBlob, runGit, workingCopyDiffers, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, workspaceGitForRequest } from '@/lib/workspace-request'
 
 function docPathFrom(params: unknown): string | null {
   if (typeof params !== 'object' || params === null || !('path' in params)) return null
@@ -31,8 +32,9 @@ export async function GET(
     const docPath = docPathFrom(await params)
     if (!docPath) return NextResponse.json({ error: 'Invalid doc path' }, { status: 400 })
 
-    const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
+    const workspace = await workspaceGitForRequest(request)
+    const workspaceRoot = workspace.repo.dir
+    const repo: GitRepo = workspace.repo
     const fullPath = realInside(workspaceRoot, docPath)
     const gitPath = gitPathFor(workspaceRoot, fullPath)
 
@@ -92,8 +94,9 @@ export async function POST(
       return NextResponse.json({ error: 'Content too large', maxSize: MAX_FILE_SIZE }, { status: 400 })
     }
 
-    const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
+    const workspace = await workspaceGitForRequest(request)
+    const workspaceRoot = workspace.repo.dir
+    const repo: GitRepo = workspace.repo
     const fullPath = realInside(workspaceRoot, docPath)
     const gitPath = gitPathFor(workspaceRoot, fullPath)
 
@@ -139,7 +142,7 @@ export async function POST(
 
         const status = await runGit(repo, ['status', '--porcelain', '-z', '--no-renames', '--', gitPath])
         const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
-        if (changed.length > 0) await commitPaths(repo, changed, `docs: write ${docPath}`)
+        if (changed.length > 0) await commitAndPublish(workspace, changed, `docs: write ${docPath}`)
 
         return NextResponse.json({
           success: true,
