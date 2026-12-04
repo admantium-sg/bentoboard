@@ -252,11 +252,11 @@ describe('sidebar links', () => {
       '/projects',
       '/research',
       '/inbox',
-      '/files',
+      '/file-list',
     ]))
     expect(hrefs).not.toContain('/ideas')
     expect(hrefs).not.toContain('/tasks')
-    expect(hrefs).toContain('/files')
+    expect(hrefs).toContain('/file-list')
     vi.unstubAllGlobals()
   }, 20000)
 })

@@ -241,7 +241,7 @@ describe('navigation cleanup', () => {
     const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
     expect(hrefs).not.toContain('/ideas')
     expect(hrefs).not.toContain('/tasks')
-    expect(hrefs).toContain('/files')
+    expect(hrefs).toContain('/file-list')
   })
 
   it('opens the same entries as the desktop menu', () => {
@@ -251,6 +251,6 @@ describe('navigation cleanup', () => {
     expect(hrefs).toContain('/inbox')
     expect(hrefs).toContain('/skills')
     expect(hrefs).toContain('/projects')
-    expect(hrefs).toContain('/files')
+    expect(hrefs).toContain('/file-list')
   })
 })
