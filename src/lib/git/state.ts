@@ -13,3 +13,11 @@ export function stateDirForRepo(repoPath: string): string {
 export function loginForRepo(repoPath: string): string {
   return path.basename(path.dirname(repoPath))
 }
+
+/**
+ * The checkout of a login. The path comes from the login and the state directory, never
+ * from a file that can be edited.
+ */
+export function repoPathFor(stateDir: string, login: string): string {
+  return path.join(stateDir, 'users', login, 'repo')
+}
