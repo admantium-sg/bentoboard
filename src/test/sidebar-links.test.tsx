@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useBentoStore } from '../lib/store'
 
 const navigation = vi.hoisted(() => ({ pathname: '/' }))
 
@@ -24,6 +25,7 @@ describe('desktop sidebar', () => {
     cleanup()
     vi.unstubAllGlobals()
     navigation.pathname = '/'
+    useBentoStore.setState({ sidebarCollapsed: false })
   })
 
   it('shows the menu in the order inbox, projects, skills, research', async () => {
@@ -93,6 +95,20 @@ describe('desktop sidebar', () => {
     expect(names.filter((name) => name === 'Dedicated views')).toHaveLength(0)
     expect(names.filter((name) => name === 'Folders')).toHaveLength(0)
     expect(hrefs.filter((href) => href?.startsWith('/workspace/'))).toHaveLength(0)
+  })
+
+  it('shows only the icons, no labels, when the sidebar is collapsed', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => gitStatusResponse()))
+    useBentoStore.setState({ sidebarCollapsed: true })
+
+    const { Sidebar } = await import('../components/layout/Sidebar')
+    render(createElement(Sidebar))
+
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Inbox' })).toBeTruthy())
+
+    for (const name of ['Inbox', 'Projects', 'Skills', 'Research', 'File List', 'File Explorer', 'Settings']) {
+      expect(screen.getByRole('link', { name }).textContent?.trim()).toBe('')
+    }
   })
 
   it('puts the settings at the bottom of the bar', async () => {
