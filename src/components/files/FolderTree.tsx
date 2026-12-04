@@ -15,8 +15,14 @@ interface FolderTreeProps {
   filter?: string
   /** Repository folder the tree was loaded from, e.g. `skills`. */
   root?: string
-  /** Called after a folder was deleted, to load the tree again. */
+  /** Called after an item was deleted, to load the tree again. */
   onChange?: () => void
+}
+
+/** The item the delete dialog is about. */
+interface DeleteTarget {
+  node: TreeNode
+  type: 'file' | 'directory'
 }
 
 function formatSize(size: number | undefined): string {
@@ -39,7 +45,10 @@ export function countFiles(node: TreeNode): number {
 
 /**
  * Folder navigation: folders open and close, files link to the editor.
- * Used by the file explorer, skills and research.
+ * Used by the file list, skills and research.
+ *
+ * Every row, folder or file, lights up on hover and carries a trash can
+ * that deletes the item after a confirmation.
  *
  * The folders of the first level start out open, deeper ones stay closed
  * until they are clicked.
@@ -48,7 +57,7 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
   // Explicit open/closed decisions of the user. A folder without an entry
   // follows its default: the first level is open, deeper levels are closed.
   const [overrides, setOverrides] = useState<Record<string, boolean>>({})
-  const [folderToDelete, setFolderToDelete] = useState<TreeNode | null>(null)
+  const [targetToDelete, setTargetToDelete] = useState<DeleteTarget | null>(null)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -63,23 +72,24 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
   /** Path of a node in the repository, with the root folder in front. */
   const repoPath = (path: string) => (root === '' ? path : `${root}/${path}`)
 
-  function openDeleteDialog(node: TreeNode) {
+  function openDeleteDialog(node: TreeNode, type: 'file' | 'directory') {
     setDeleteError(null)
-    setFolderToDelete(node)
+    setTargetToDelete({ node, type })
     setIsDeleteDialogOpen(true)
   }
 
-  async function handleDeleteFolder() {
-    if (folderToDelete === null) return
+  async function handleDelete() {
+    if (targetToDelete === null) return
     setIsDeleting(true)
     setDeleteError(null)
     try {
-      await deletePaths([repoPath(folderToDelete.path)])
+      await deletePaths([repoPath(targetToDelete.node.path)])
       setIsDeleteDialogOpen(false)
-      setFolderToDelete(null)
+      setTargetToDelete(null)
       onChange?.()
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : 'Failed to delete the folder')
+      const fallback = targetToDelete.type === 'directory' ? 'Failed to delete the folder' : 'Failed to delete the file'
+      setDeleteError(error instanceof Error ? error.message : fallback)
     } finally {
       setIsDeleting(false)
     }
@@ -97,7 +107,7 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
         return (
           <div
             key={node.path}
-            className="flex items-center gap-2 py-1.5 pr-3"
+            className="flex items-center gap-2 py-1.5 pr-3 hover:bg-[var(--nav-item-hover)] rounded-lg transition-colors group"
             style={{ paddingLeft: `${depth * 16 + 8}px` }}
           >
             <FileText size={15} strokeWidth={1.6} className="flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
@@ -111,6 +121,18 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
             <span className="text-[11px] font-mono ml-auto flex-shrink-0" style={{ color: 'var(--text-muted)' }}>
               {formatSize(node.size)}
             </span>
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                openDeleteDialog(node, 'file')
+              }}
+              className="p-1 rounded-lg hover:bg-red-500/20 transition-colors flex-shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100"
+              title={`Delete ${node.name}`}
+              aria-label={`Delete ${node.name}`}
+            >
+              <Trash2 size={14} style={{ color: 'var(--text-muted)' }} />
+            </button>
           </div>
         )
       }
@@ -147,7 +169,7 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
               type="button"
               onClick={(event) => {
                 event.stopPropagation()
-                openDeleteDialog(node)
+                openDeleteDialog(node, 'directory')
               }}
               className="p-1 rounded-lg hover:bg-red-500/20 transition-colors flex-shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100"
               title={`Delete ${node.name}`}
@@ -183,10 +205,10 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
       <DeleteDialog
         isOpen={isDeleteDialogOpen}
         onClose={() => setIsDeleteDialogOpen(false)}
-        onConfirm={handleDeleteFolder}
-        name={folderToDelete?.name ?? ''}
-        type="directory"
-        fileCount={folderToDelete === null ? 0 : countFiles(folderToDelete)}
+        onConfirm={handleDelete}
+        name={targetToDelete?.node.name ?? ''}
+        type={targetToDelete?.type ?? 'directory'}
+        fileCount={targetToDelete?.type === 'directory' ? countFiles(targetToDelete.node) : 0}
         isDeleting={isDeleting}
       />
     </div>

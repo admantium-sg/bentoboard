@@ -80,7 +80,7 @@ describe('file explorer: deleting a folder', () => {
     navigation.push.mockClear()
   })
 
-  it('puts a trash icon on every folder', async () => {
+  it('puts a trash icon on every row', async () => {
     stubFetch()
 
     const { default: FileListPage } = await import('../app/(app)/file-list/page')
@@ -88,8 +88,8 @@ describe('file explorer: deleting a folder', () => {
 
     expect(await screen.findByLabelText('Delete projects')).toBeTruthy()
     expect(screen.getByLabelText('Delete research')).toBeTruthy()
-    // a file has no trash icon in the tree, it is deleted in the file view
-    expect(screen.queryByLabelText('Delete README.md')).toBeNull()
+    // a file carries a trash icon as well, it is deleted from the tree
+    expect(screen.getByLabelText('Delete README.md')).toBeTruthy()
   })
 
   it('places the dialog in the window, not in the list it belongs to', async () => {

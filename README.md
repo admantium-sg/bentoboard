@@ -10,6 +10,8 @@ Each folder is a workspace. `projects/` holds your boards, with one folder per p
 
 The sidebar has a fixed menu. **Inbox** opens the flat list of the files of `inbox/`. **Projects** opens the boards overview at `/projects`, and a click on a project opens its kanban board. **Skills** and **Research** navigate the folders of `skills/` and `research/`. Below a divider the **File List** opens the whole tree of the repository, starting at its root, and the **File Explorer** opens the repository folder by folder, with breadcrumb, delete, new folder and new file — they are the only places where the folders of the repository root are visible. **Settings** sits at the bottom of the sidebar.
 
+Every row of a folder tree — the file list, the skills and the research — lights up on hover and carries a trash can. It deletes the file or the folder after a warning, also a file that has no viewer, such as an `.xml`. The deletion is a commit in the repository.
+
 The menu is written down in `src/lib/navigation-spec.ts` and held in place by the spec gate in `src/test/navigation-spec.test.tsx` (`npm run test:spec`, also a job of the CI).
 
 ## How a board is laid out

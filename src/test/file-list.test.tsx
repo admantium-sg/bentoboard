@@ -12,7 +12,7 @@ vi.mock('next/navigation', () => ({
 function treeResponse(): Response {
   return new Response(JSON.stringify({
     path: '',
-    count: 4,
+    count: 5,
     tree: [
       {
         name: 'projects',
@@ -31,6 +31,7 @@ function treeResponse(): Response {
       },
       { name: 'research', path: 'research', type: 'directory', children: [] },
       { name: 'README.md', path: 'README.md', type: 'file', size: 42 },
+      { name: 'config.xml', path: 'config.xml', type: 'file', size: 64 },
     ],
   }), { status: 200, headers: { 'content-type': 'application/json' } })
 }
@@ -86,6 +87,59 @@ describe('file list', () => {
     render(createElement(FileListPage))
 
     expect(await screen.findByText('3 folders')).toBeTruthy()
-    expect(screen.getByText('2 files')).toBeTruthy()
+    expect(screen.getByText('3 files')).toBeTruthy()
+  })
+
+  it('offers the delete action on every file, also without a viewer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => treeResponse()))
+
+    const { default: FileListPage } = await import('../app/(app)/file-list/page')
+    render(createElement(FileListPage))
+
+    expect(await screen.findByText('README.md')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Delete README.md' })).toBeTruthy()
+    // a file without a viewer is plain text, it has no link, but it can be deleted
+    expect(screen.getByText('config.xml')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'config.xml' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Delete config.xml' })).toBeTruthy()
+  })
+
+  it('deletes a file after the confirmation and loads the tree again', async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        return new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return treeResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { default: FileListPage } = await import('../app/(app)/file-list/page')
+    render(createElement(FileListPage))
+
+    const trash = await screen.findByRole('button', { name: 'Delete config.xml' })
+    fireEvent.click(trash)
+
+    // the dialog names the file before anything is deleted
+    expect(await screen.findByText(/This deletes the file "config.xml"/)).toBeTruthy()
+    expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'DELETE')).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => {
+      const deletes = fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'DELETE')
+      expect(deletes).toHaveLength(1)
+      const [url, init] = deletes[0] as [string, RequestInit]
+      expect(url).toBe('/api/fs/delete')
+      expect(JSON.parse(String(init.body))).toEqual({ path: 'config.xml' })
+    })
+
+    // the tree is loaded again after the delete
+    await waitFor(() => {
+      const trees = fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/fs/tree'))
+      expect(trees.length).toBeGreaterThan(1)
+    })
   })
 })
