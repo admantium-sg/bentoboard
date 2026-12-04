@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { Inbox, FileText, Folder, FolderOpen, FlaskConical } from 'lucide-react'
+import { Inbox, FileText, Files, Folder, FolderOpen, FlaskConical } from 'lucide-react'
 import { MOBILE_ENTRIES } from '@/lib/navigation-spec'
 
 const ICONS: Record<string, ReactNode> = {
@@ -11,7 +11,8 @@ const ICONS: Record<string, ReactNode> = {
   '/projects': <FolderOpen size={20} strokeWidth={1.75} />,
   '/skills': <FileText size={20} strokeWidth={1.75} />,
   '/research': <FlaskConical size={20} strokeWidth={1.75} />,
-  '/files': <Folder size={20} strokeWidth={1.75} />,
+  '/file-list': <Folder size={20} strokeWidth={1.75} />,
+  '/file-explorer': <Files size={20} strokeWidth={1.75} />,
 }
 
 export function MobileNav() {

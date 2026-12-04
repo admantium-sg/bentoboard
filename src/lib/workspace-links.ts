@@ -14,7 +14,7 @@ export function isDedicatedView(name: string): boolean {
 }
 
 export function folderHref(name: string): string {
-  return FOLDER_VIEWS[name] ?? `/workspace/${name}`
+  return FOLDER_VIEWS[name] ?? `/file-explorer/${name}`
 }
 
 export function folderLabel(name: string): string {

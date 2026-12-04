@@ -22,10 +22,10 @@ function isRootEntry(value: unknown): value is RootEntry {
   return value.type === 'directory' || value.type === 'file'
 }
 
-export default function WorkspaceIndexPage() {
+export default function FileExplorerIndexPage() {
   const [entries, setEntries] = useState<RootEntry[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  useExplorerPath('/workspace')
+  useExplorerPath('/file-explorer')
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -55,7 +55,7 @@ export default function WorkspaceIndexPage() {
 
   return (
     <div className="animate-fade-in max-w-5xl">
-      <PageHeader title="Workspace" description={`${entries.length} items`} />
+      <PageHeader title="File Explorer" description={`${entries.length} items`} />
 
       {error !== null && (
         <div role="alert" className="glass-card p-6 text-[14px]" style={{ color: 'var(--danger)' }}>

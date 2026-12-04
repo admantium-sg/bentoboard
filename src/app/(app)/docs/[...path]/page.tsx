@@ -112,7 +112,7 @@ export default function DocEditorPage() {
     if (window.history.length > 1) {
       router.back()
     } else {
-      router.push('/workspace')
+      router.push('/file-explorer')
     }
   }
 
@@ -168,7 +168,7 @@ export default function DocEditorPage() {
       setIsDeleteDialogOpen(false)
       // The user opened the file in a file browser: it is where the file view returns to.
       // Without a known browser the folder of the file is the way back.
-      router.push(lastExplorerPath(parentPath === '' ? '/workspace' : pathHref('/workspace', parentPath)))
+      router.push(lastExplorerPath(parentPath === '' ? '/file-explorer' : pathHref('/file-explorer', parentPath)))
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Failed to delete the file')
     } finally {
