@@ -17,7 +17,7 @@ The workspace root holds four folders, each a workspace:
 | `inbox/` | quick capture, items waiting for a decision | flat list of files at `/inbox` |
 | `skills/` | reusable knowledge for the project | folder navigation at `/skills` |
 
-The four folders are never listed in the menu of the sidebar. They are only visible in the file explorer at `/files`, which shows the whole tree of the repository. The menu itself is written down in `src/lib/navigation-spec.ts` and described in section 9.2.
+The four folders are never listed in the menu of the sidebar. They are only visible in the file list at `/file-list`, which shows the whole tree of the repository, and in the file explorer at `/file-explorer`. The menu itself is written down in `src/lib/navigation-spec.ts` and described in section 9.2.
 
 Everything the user changes becomes a git commit.
 
@@ -225,9 +225,9 @@ The `/status` page shows one card per agent with a coloured dot, the agent name,
 
 ### 9.1 Layout
 
-- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox, Projects, Skills, Research and Files. The tab bar opens the same entries as the sidebar.
+- A fixed desktop sidebar on the left, a bottom tab bar on mobile with Inbox, Projects, Skills, Research, File List and File Explorer. The tab bar opens the same entries as the sidebar.
 - The sidebar can be collapsed to icons; the main area's padding follows the sidebar width.
-- The sidebar shows the name of the app, the main menu, the file explorer in its own bar, Settings, a collapse toggle, a theme cycle button and the git sync status line (`git: <branch> · <result>`).
+- The sidebar shows the name of the app, the main menu, the file list and the file explorer in their own bar, Settings, a collapse toggle, a theme cycle button and the git sync status line (`git: <branch> · <result>`).
 
 ### 9.2 Navigation spec
 
@@ -240,15 +240,16 @@ The menu of the sidebar is fixed. It is written down in `src/lib/navigation-spec
 | Menu | `Skills` | `/skills` | folder navigation over `skills/` |
 | Menu | `Research` | `/research` | folder navigation over `research/` |
 | Divider | | | |
-| Own bar | `File Explorer` | `/files` | folder navigation over the repository root |
+| Own bar | `File List` | `/file-list` | folder navigation over the repository root |
+| Own bar | `File Explorer` | `/file-explorer` | the file explorer: one folder at a time |
 | Bottom | `Settings` | `/settings` | the settings of the app |
 
 The rules the gate holds:
 
-1. The menu is exactly `Inbox`, `Projects`, `Skills`, `Research`, in that order. The file explorer sits below a divider in its own bar. `Settings` is the last entry, at the bottom of the sidebar.
-2. The menu never lists a folder of the repository root. `projects/`, `research/`, `inbox/` and `skills/` are only visible in the file explorer. There is no boards section and no list of boards.
+1. The menu is exactly `Inbox`, `Projects`, `Skills`, `Research`, in that order. The file list and the file explorer sit below a divider in their own bar, the file list first. `Settings` is the last entry, at the bottom of the sidebar.
+2. The menu never lists a folder of the repository root. `projects/`, `research/`, `inbox/` and `skills/` are only visible in the file list and the file explorer. There is no boards section and no list of boards.
 3. `Inbox` is flat: it lists the files of `inbox/` and nothing else. A file in a subfolder of `inbox/` shows up in the list, the folder itself does not.
-4. `Skills`, `Research` and the file explorer navigate folders. A folder opens on a click, a Markdown or text file opens in the document editor.
+4. `Skills`, `Research` and the file list navigate folders. A folder opens on a click, a Markdown or text file opens in the document editor.
 5. `Projects` shows the overview of the projects. A click on a project opens its kanban board at `/projects/<project>`.
 
 `npm run test:spec` runs the gate on its own; CI runs it as the `Spec gate` job.
@@ -265,9 +266,9 @@ The rules the gate holds:
 | `/projects` | One card per project with colour, name, ticket counts per phase and total. |
 | `/projects/[project]` | The kanban board for one project. |
 | `/projects/[project]/ticket/[id]` | Ticket detail and editor. |
-| `/workspace` | The workspace root: folders and files as cards. A folder entry opens its own view when it has one. |
-| `/workspace/[...path]` | One folder: breadcrumb, folders and files, multi-select with checkboxes, delete, new folder, new file. Every folder is treated the same. |
-| `/files` | File explorer: the whole tree of the connected repository, starting at its root, with a name filter. Folders open on a click, files open in the document editor. Every folder has a trash icon that deletes the folder with everything in it, after a warning dialog. |
+| `/file-explorer` | The file explorer: the workspace root with folders and files as cards. A folder entry opens its own view when it has one. |
+| `/file-explorer/[...path]` | One folder: breadcrumb, folders and files, multi-select with checkboxes, delete, new folder, new file. Every folder is treated the same. |
+| `/file-list` | File list: the whole tree of the connected repository, starting at its root, with a name filter. Folders open on a click, files open in the document editor. Every folder has a trash icon that deletes the folder with everything in it, after a warning dialog. |
 | `/status` | Agent status cards. |
 | `/settings` | List of projects and a five-way theme picker. |
 | `/connect` | GitHub repository picker and connect progress. |
@@ -292,11 +293,11 @@ In the inbox the time is the last column, right-aligned, behind the size.
 Two views delete, and both ask first. The warning names the item and, for a folder, the number of files that go with it. **Cancel** is the safe default: nothing happens until **Delete** is pressed.
 
 - The file view (`/docs/[...path]`) has a **Delete** button in its header. It removes the open file and returns to the browser the file was opened from. Unsaved changes are named in the warning.
-- The folder tree (`/files`, and the same tree over `skills/` and `research/`) has a trash icon on every folder row. It removes the folder with all its content, recursively, and the tree is loaded again.
+- The folder tree (`/file-list`, and the same tree over `skills/` and `research/`) has a trash icon on every folder row. It removes the folder with all its content, recursively, and the tree is loaded again.
 
 The delete is a commit in the repository: the endpoint removes the file or the directory on disk and commits every changed path. The history of the repository keeps the file, the user interface offers no undo.
 
-The way back after the delete is the route of the browser the user came from. The file explorer, the skills tree, the research tree, the folder browser and the inbox write their route into the session storage (`src/lib/explorer-path.ts`); the file view reads it and navigates there. Without a known browser the file view returns to the folder of the file.
+The way back after the delete is the route of the browser the user came from. The file list, the file explorer, the skills tree, the research tree, the folder browser and the inbox write their route into the session storage (`src/lib/explorer-path.ts`); the file view reads it and navigates there. Without a known browser the file view returns to the folder of the file.
 
 The warning is placed in the window, not in the place it is written down. The `Dialog` renders into a portal on `document.body`: an ancestor with a `backdrop-filter` — every card of the app has one — creates a containing block for `position: fixed`, and a dialog inside such a card would sit in the middle of the card instead of the middle of the window. In a list that is longer than the window it would land below the fold.
 

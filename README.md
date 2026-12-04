@@ -8,7 +8,7 @@ In GitHub mode, BentoBoard works on a GitHub repository that you own. You sign i
 
 Each folder is a workspace. `projects/` holds your boards, with one folder per project and one folder per status. `research/` holds research documents. `inbox/` holds items you capture for later. `skills/` holds reusable knowledge for the project.
 
-The sidebar has a fixed menu. **Inbox** opens the flat list of the files of `inbox/`. **Projects** opens the boards overview at `/projects`, and a click on a project opens its kanban board. **Skills** and **Research** navigate the folders of `skills/` and `research/`. Below a divider the **File Explorer** opens the whole tree of the repository, starting at its root — it is the only place where the folders of the repository root are visible. **Settings** sits at the bottom of the sidebar.
+The sidebar has a fixed menu. **Inbox** opens the flat list of the files of `inbox/`. **Projects** opens the boards overview at `/projects`, and a click on a project opens its kanban board. **Skills** and **Research** navigate the folders of `skills/` and `research/`. Below a divider the **File List** opens the whole tree of the repository, starting at its root, and the **File Explorer** opens the repository folder by folder, with breadcrumb, delete, new folder and new file — they are the only places where the folders of the repository root are visible. **Settings** sits at the bottom of the sidebar.
 
 The menu is written down in `src/lib/navigation-spec.ts` and held in place by the spec gate in `src/test/navigation-spec.test.tsx` (`npm run test:spec`, also a job of the CI).
 
