@@ -192,7 +192,7 @@ describe('syncConnection', () => {
     expect(await readFile(path.join(repoDir, 'duplicate.md'), 'utf8')).toBe('duplicate\n')
   })
 
-  it('records a conflict and leaves local commits unpushed', async () => {
+  it('resets the clone to the remote when the two cannot be merged', async () => {
     const { connection, remoteDir, repoDir } = await fixture('conflict')
     await writeFile(path.join(repoDir, 'shared.md'), 'local\n')
     await commitAll(repoDir, 'docs: local edit')
@@ -205,22 +205,49 @@ describe('syncConnection', () => {
 
     await writeFile(path.join(repoDir, 'shared.md'), 'local again\n')
     await commitAll(repoDir, 'docs: local again')
-    const before = (await git(['rev-parse', 'HEAD'], repoDir)).trim()
 
     const status = await syncConnection(connection)
 
-    expect(status.lastResult).toBe('conflict')
-    expect(status.conflict).toBeTruthy()
-    expect(status.ahead).toBeGreaterThan(0)
-    expect(status.lastPushAt).toBeNull()
-    expect((await git(['rev-parse', 'HEAD'], repoDir)).trim()).toBe(before)
+    // The remote is the source of truth: the clone follows it.
+    expect(status.lastResult).toBe('reset')
+    expect(status.conflict).toContain('shared.md')
     expect(await subjects(remoteDir, 'main')).toEqual([
       'chore: seed', 'docs: local edit', 'docs: remote edit',
     ])
     expect((await git(['show', 'main:shared.md'], remoteDir)).trim()).toBe('remote')
+
+    // The clone is the remote now, the local commits are gone.
+    expect(await subjects(repoDir)).toEqual([
+      'chore: seed', 'docs: local edit', 'docs: remote edit',
+    ])
+    expect((await git(['show', 'HEAD:shared.md'], repoDir)).trim()).toBe('remote')
     expect((await git(['status', '--porcelain'], repoDir)).trim()).toBe('')
-    expect(await subjects(repoDir)).toContain('docs: local again')
-    expect(await subjects(repoDir)).toContain('docs: local edit')
+  })
+
+  it('keeps working after a reset', async () => {
+    const { connection, remoteDir, repoDir } = await fixture('conflict-then-ok')
+    await writeFile(path.join(repoDir, 'shared.md'), 'local\n')
+    await commitAll(repoDir, 'docs: local edit')
+    await syncConnection(connection)
+
+    const peerDir = await peerClone('conflict-then-ok-peer', remoteDir)
+    await writeFile(path.join(peerDir, 'shared.md'), 'remote\n')
+    await commitAll(peerDir, 'docs: remote edit')
+    await git(['push', 'origin', 'main'], peerDir)
+
+    await writeFile(path.join(repoDir, 'shared.md'), 'local again\n')
+    await commitAll(repoDir, 'docs: local again')
+
+    expect((await syncConnection(connection)).lastResult).toBe('reset')
+
+    // The next cycle works again.
+    await writeFile(path.join(repoDir, 'after.md'), 'after\n')
+    await commitAll(repoDir, 'docs: after the reset')
+
+    const status = await syncConnection(connection)
+
+    expect(status.lastResult).toBe('ok')
+    expect(await subjects(remoteDir, 'main')).toContain('docs: after the reset')
   })
 
   it('commits untracked paths as one external-changes commit before pushing', async () => {

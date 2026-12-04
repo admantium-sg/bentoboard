@@ -241,13 +241,13 @@ describe('git repository wrapper', () => {
     const remoteOid = await advanceRemote(seedDir, 'remote version\n')
 
     await fetchBranch(repo, 'main')
-    await expect(rebaseOnto(repo, 'main')).resolves.toBe(true)
+    await expect(rebaseOnto(repo, 'main')).resolves.toEqual({ ok: true, files: [] })
     expect((await runGit(repo, ['show', '-s', '--format=%s', 'HEAD'])).trim()).toBe('docs: local note')
     expect((await runGit(repo, ['show', 'HEAD:local.md'])).trim()).toBe('local only')
     expect((await runGit(repo, ['rev-parse', 'HEAD^'])).trim()).toBe(remoteOid)
   })
 
-  it('returns false on a rebase conflict and leaves local commits intact', async () => {
+  it('reports the files of a rebase conflict and leaves local commits intact', async () => {
     const { repo, repoDir, seedDir } = await cloneFixture('rebase-conflict')
     await materialize(repo)
     await writeFile(path.join(repoDir, 'shared.md'), 'local version\n')
@@ -255,7 +255,7 @@ describe('git repository wrapper', () => {
     await advanceRemote(seedDir, 'remote version\n')
 
     await fetchBranch(repo, 'main')
-    await expect(rebaseOnto(repo, 'main')).resolves.toBe(false)
+    await expect(rebaseOnto(repo, 'main')).resolves.toEqual({ ok: false, files: ['shared.md'] })
     expect((await runGit(repo, ['rev-parse', 'HEAD'])).trim()).toBe(localOid)
     expect((await runGit(repo, ['show', '-s', '--format=%s', 'HEAD'])).trim()).toBe('docs: local change')
     expect((await runGit(repo, ['show', 'HEAD:shared.md'])).trim()).toBe('local version')
