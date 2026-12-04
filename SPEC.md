@@ -268,7 +268,7 @@ The rules the gate holds:
 | `/projects/[project]/ticket/[id]` | Ticket detail and editor. |
 | `/file-explorer` | The file explorer: the workspace root with folders and files as cards. A folder entry opens its own view when it has one. |
 | `/file-explorer/[...path]` | One folder: breadcrumb, folders and files, multi-select with checkboxes, delete, new folder, new file. Every folder is treated the same. |
-| `/file-list` | File list: the whole tree of the connected repository, starting at its root, with a name filter. Folders open on a click, files open in the document editor. Every folder has a trash icon that deletes the folder with everything in it, after a warning dialog. |
+| `/file-list` | File list: the whole tree of the connected repository, starting at its root, with a name filter. Folders open on a click, files open in the document editor. Every row lights up on hover and carries a trash icon that deletes the folder with everything in it, or the file, after a warning dialog. |
 | `/status` | Agent status cards. |
 | `/settings` | List of projects and a five-way theme picker. |
 | `/connect` | GitHub repository picker and connect progress. |
@@ -293,7 +293,7 @@ In the inbox the time is the last column, right-aligned, behind the size.
 Two views delete, and both ask first. The warning names the item and, for a folder, the number of files that go with it. **Cancel** is the safe default: nothing happens until **Delete** is pressed.
 
 - The file view (`/docs/[...path]`) has a **Delete** button in its header. It removes the open file and returns to the browser the file was opened from. Unsaved changes are named in the warning.
-- The folder tree (`/file-list`, and the same tree over `skills/` and `research/`) has a trash icon on every folder row. It removes the folder with all its content, recursively, and the tree is loaded again.
+- The folder tree (`/file-list`, and the same tree over `skills/` and `research/`) has a trash icon on every row, on the folder rows and on the file rows alike. It removes the folder with all its content, recursively, or the single file, and the tree is loaded again. A file without a viewer, such as an `.xml`, is deleted the same way, it only has no link to open.
 
 The delete is a commit in the repository: the endpoint removes the file or the directory on disk and commits every changed path. The history of the repository keeps the file, the user interface offers no undo.
 
