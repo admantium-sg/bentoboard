@@ -54,6 +54,7 @@ A change that another tool made on disk but did not commit stays invisible until
 - Workspace and file management in a connected GitHub repository.
 - Multi-select in the file list: a click on the background of a row selects it, the trash can of any row deletes the whole selection.
 - Views for projects, inbox, research, skills, workspace folders, status and settings.
+- A new board is created in the projects overview: the **New Project** button scaffolds `projects/<slug>/` with one folder per phase.
 - Markdown rendering with react-markdown and remark-gfm.
 - A single newline in a markdown file ends the line: the files of the workspace are written one line per logical line, so a block of labels stays a block of lines.
 - YAML frontmatter is shown as a list of fields above the document, not as prose.
