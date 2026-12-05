@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useBentoStore } from '@/lib/store'
 
 import { Button } from '@/components/ui/Button'
@@ -10,15 +10,18 @@ import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
 import { MarkdownView } from '@/components/markdown/MarkdownView'
 import { ChevronLeft, Check, RotateCcw, Trash2 } from 'lucide-react'
 import { pathHref } from '@/lib/path-href'
+import { encodePathSegments, pathFromRoute } from '@/lib/path-decode'
 import { deletePaths } from '@/lib/utils'
 import { lastExplorerPath } from '@/lib/explorer-path'
 import type { LeaveEntry } from '@/lib/leave-tracker'
 
 export default function DocEditorPage() {
-  const params = useParams()
+  const pathname = usePathname()
   const router = useRouter()
-  const path = Array.isArray(params.path) ? params.path.join('/') : params.path
-  const encodedPath = path ? path.split('/').map(encodeURIComponent).join('/') : ''
+  // The path of the file comes from the URL. Its segments are encoded there; decoding them once
+  // gives the path in the repository, encoding them again gives the URL of the API.
+  const path = pathFromRoute(pathname, '/docs')
+  const encodedPath = path ? encodePathSegments(path) : ''
   const [content, setContent] = useState('')
   const [originalContent, setOriginalContent] = useState('')
   const [isLoading, setIsLoading] = useState(true)

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const router = vi.hoisted(() => ({ push: vi.fn(), back: vi.fn() }))
 
 vi.mock('next/navigation', () => ({
-  useParams: () => ({ path: ['skills', 'code-brainstorm', 'SKILL.md'] }),
+  usePathname: () => '/docs/skills/code-brainstorm/SKILL.md',
   useRouter: () => router,
 }))
 

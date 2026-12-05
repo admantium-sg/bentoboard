@@ -3,9 +3,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const router = vi.hoisted(() => ({ push: vi.fn(), back: vi.fn() }))
+const nav = vi.hoisted(() => ({ pathname: '/docs/research/what%3Fwhy%23note.md' }))
 
 vi.mock('next/navigation', () => ({
-  useParams: () => ({ path: ['research', 'what?why#note.md'] }),
+  // The URL holds the path of the file: the segments are encoded there.
+  usePathname: () => nav.pathname,
   useRouter: () => router,
 }))
 
@@ -26,6 +28,7 @@ describe('document editor URLs', () => {
     vi.unstubAllGlobals()
     router.back.mockClear()
     router.push.mockClear()
+    nav.pathname = '/docs/research/what%3Fwhy%23note.md'
   })
 
   it('encodes every path segment on both load and save', async () => {
@@ -48,6 +51,31 @@ describe('document editor URLs', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(ENCODED, expect.objectContaining({ method: 'POST' })))
     expect(fetchMock.mock.calls.some((call) => String(call[0]).includes('what?why'))).toBe(false)
+  })
+
+  it('loads and saves a file with a space in its name', async () => {
+    nav.pathname = '/docs/inbox/Agent%20Tools.md'
+    const encoded = '/api/docs/inbox/Agent%20Tools.md'
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.startsWith('/api/leave-tracker/entries?')) return jsonResponse({ entry: null })
+      if (url === encoded) return jsonResponse({ content: '# Agent Tools', hash: 'abc', title: 'Agent Tools' })
+      throw new Error(`Unexpected fetch to ${url}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { default: DocEditorPage } = await import('../app/(app)/docs/[...path]/page')
+    render(createElement(DocEditorPage))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(encoded, expect.anything()))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '# Changed' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(encoded, expect.objectContaining({ method: 'POST' })))
+    // The path is encoded once: the API decodes it and finds the file.
+    expect(fetchMock.mock.calls.some((call) => String(call[0]).includes('%2520'))).toBe(false)
   })
 
   it('asks before leaving an edited document', async () => {
