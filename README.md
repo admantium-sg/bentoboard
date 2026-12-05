@@ -54,6 +54,7 @@ A change that another tool made on disk but did not commit stays invisible until
 - Workspace and file management in a connected GitHub repository.
 - Views for projects, inbox, research, skills, workspace folders, status and settings.
 - Markdown rendering with react-markdown and remark-gfm.
+- A single newline in a markdown file ends the line: the files of the workspace are written one line per logical line, so a block of labels stays a block of lines.
 - YAML frontmatter is shown as a list of fields above the document, not as prose.
 - Client state with Zustand.
 
@@ -63,7 +64,7 @@ A change that another tool made on disk but did not commit stays invisible until
 - Language: TypeScript
 - Drag and drop: @dnd-kit/core and @dnd-kit/sortable
 - State: Zustand
-- Markdown: react-markdown, remark-gfm and yaml
+- Markdown: react-markdown, remark-gfm, remark-breaks and yaml
 - Utilities: date-fns and lucide-react
 - Tests: Vitest and @vitest/coverage-v8
 - CI: Node.js 22

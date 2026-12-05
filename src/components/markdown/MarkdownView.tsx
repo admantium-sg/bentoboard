@@ -1,9 +1,21 @@
 'use client'
 
 import ReactMarkdown from 'react-markdown'
+import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 
 import { splitFrontmatter, type FrontmatterField } from '@/lib/frontmatter'
+
+/**
+ * The plugins of the markdown pipeline.
+ *
+ * `remark-breaks` turns every soft break into a line break: a single newline in the file ends
+ * the line. The files in the workspace are written one line per logical line — a block of
+ * labels, a list of findings — so the soft break rule of CommonMark would run them together
+ * into one paragraph. A file whose prose is hard-wrapped across several lines shows a break at
+ * every wrapped line; that is the trade-off of the rule, and it is the same everywhere.
+ */
+const REMARK_PLUGINS = [remarkGfm, remarkBreaks]
 
 /**
  * The metadata of a markdown file, shown above the document.
@@ -52,7 +64,7 @@ export function MarkdownView({ content, className }: { content: string; classNam
   if (!hasMetadata && !hasRawBlock) {
     return (
       <div className={className}>
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>{body}</ReactMarkdown>
+        <ReactMarkdown remarkPlugins={REMARK_PLUGINS}>{body}</ReactMarkdown>
       </div>
     )
   }
@@ -71,7 +83,7 @@ export function MarkdownView({ content, className }: { content: string; classNam
         </div>
       )}
       <div className="frontmatter-fence" role="separator" aria-label="Document" />
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{body}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={REMARK_PLUGINS}>{body}</ReactMarkdown>
     </div>
   )
 }
