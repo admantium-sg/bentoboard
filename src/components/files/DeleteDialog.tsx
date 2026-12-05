@@ -20,6 +20,8 @@ interface DeleteDialogProps {
   isDeleting?: boolean
   /** An extra warning, e.g. about unsaved changes. */
   note?: string
+  /** The dialog is about a selection, not about a single item. */
+  bulk?: boolean
 }
 
 /**
@@ -35,21 +37,26 @@ export function DeleteDialog({
   fileCount = 0,
   isDeleting = false,
   note,
+  bulk = false,
 }: DeleteDialogProps) {
   const isFolder = type === 'directory'
-  const title = isFolder ? 'Delete folder' : 'Delete file'
-  const description = isFolder
-    ? fileCount > 0
-      ? `This deletes the folder "${name}" and the ${fileCount} ${fileCount === 1 ? 'file' : 'files'} in it.`
-      : `This deletes the folder "${name}" and everything in it.`
-    : `This deletes the file "${name}".`
+  const title = bulk ? 'Delete selection' : isFolder ? 'Delete folder' : 'Delete file'
+  const description = bulk
+    ? 'Do you want to delete selected files/folders?'
+    : isFolder
+      ? fileCount > 0
+        ? `This deletes the folder "${name}" and the ${fileCount} ${fileCount === 1 ? 'file' : 'files'} in it.`
+        : `This deletes the folder "${name}" and everything in it.`
+      : `This deletes the file "${name}".`
 
   return (
     <Dialog isOpen={isOpen} onClose={onClose} title={title} description={description}>
       <div className="space-y-4">
-        <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-          Are you sure you want to delete <strong>{name}</strong>?
-        </p>
+        {!bulk && (
+          <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+            Are you sure you want to delete <strong>{name}</strong>?
+          </p>
+        )}
         {note !== undefined && (
           <p className="text-[13px]" style={{ color: 'var(--text-danger, #f87171)' }}>
             {note}
