@@ -97,4 +97,26 @@ describe('the markdown view', () => {
     expect(screen.getByText('Body')).toBeTruthy()
     expect(container.querySelector('.frontmatter-list')).toBeNull()
   })
+
+  it('renders a single newline as a line break', () => {
+    const content = [
+      '**Last Updated:** December 5, 2026',
+      '**Research Period:** April–December 2026',
+      '',
+    ].join('\n')
+
+    const { container } = render(<MarkdownView content={content} />)
+
+    // The two labels are on their own lines, not one paragraph.
+    expect(container.querySelectorAll('br')).toHaveLength(1)
+    expect(container.querySelector('p')!.textContent).toContain('Last Updated')
+  })
+
+  it('keeps a paragraph of a hard-wrapped file readable', () => {
+    const content = 'A paragraph that is hard-wrapped\nover two lines.\n'
+
+    const { container } = render(<MarkdownView content={content} />)
+
+    expect(container.querySelectorAll('br')).toHaveLength(1)
+  })
 })
