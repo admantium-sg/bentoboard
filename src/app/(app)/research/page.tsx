@@ -112,7 +112,7 @@ export default function ResearchPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search research..."
-                className="input-glass pl-10 pr-4 py-2 text-[14px] w-64"
+                className="input-glass input-glass--icon text-[14px] w-64"
               />
             </div>
             <Button
