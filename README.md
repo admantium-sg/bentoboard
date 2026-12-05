@@ -52,6 +52,7 @@ A change that another tool made on disk but did not commit stays invisible until
 
 - Drag and drop ticket management with @dnd-kit.
 - Workspace and file management in a connected GitHub repository.
+- Multi-select in the file list: a click on the background of a row selects it, the trash can of any row deletes the whole selection.
 - Views for projects, inbox, research, skills, workspace folders, status and settings.
 - Markdown rendering with react-markdown and remark-gfm.
 - YAML frontmatter is shown as a list of fields above the document, not as prose.

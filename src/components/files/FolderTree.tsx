@@ -1,13 +1,13 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, Trash2 } from 'lucide-react'
 
 import { DeleteDialog } from '@/components/files/DeleteDialog'
 import { countTree, filterTree, type TreeNode } from '@/lib/file-tree'
 import { pathHref } from '@/lib/path-href'
-import { deletePaths } from '@/lib/utils'
+import { deletePaths, cn } from '@/lib/utils'
 
 interface FolderTreeProps {
   nodes: TreeNode[]
@@ -23,6 +23,11 @@ interface FolderTreeProps {
 interface DeleteTarget {
   node: TreeNode
   type: 'file' | 'directory'
+}
+
+/** The delete of a selection: a list of paths, no single item. */
+interface DeleteSelection {
+  paths: string[]
 }
 
 function formatSize(size: number | undefined): string {
@@ -58,9 +63,22 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
   // follows its default: the first level is open, deeper levels are closed.
   const [overrides, setOverrides] = useState<Record<string, boolean>>({})
   const [targetToDelete, setTargetToDelete] = useState<DeleteTarget | null>(null)
+  const [selectionToDelete, setSelectionToDelete] = useState<DeleteSelection | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  const hasSelection = selected.length > 0
+
+  // The escape key clears the selection.
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setSelected([])
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
 
   const visible = useMemo(() => filterTree(nodes, filter), [nodes, filter])
   const counts = useMemo(() => countTree(visible), [visible])
@@ -74,21 +92,47 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
 
   function openDeleteDialog(node: TreeNode, type: 'file' | 'directory') {
     setDeleteError(null)
-    setTargetToDelete({ node, type })
+    // A selection wins: the trash can of any row deletes everything that is selected.
+    if (hasSelection) {
+      setTargetToDelete(null)
+      setSelectionToDelete({ paths: selected })
+    } else {
+      setSelectionToDelete(null)
+      setTargetToDelete({ node, type })
+    }
     setIsDeleteDialogOpen(true)
   }
 
+  /** A click on the row background selects the row; the name and the trash can do not. */
+  function toggleSelection(path: string) {
+    setSelected((previous) => previous.includes(path)
+      ? previous.filter((item) => item !== path)
+      : [...previous, path])
+  }
+
+  /** The row is selected when its path is in the selection. */
+  function isSelected(path: string) {
+    return selected.includes(repoPath(path))
+  }
+
   async function handleDelete() {
-    if (targetToDelete === null) return
+    const paths = selectionToDelete !== null
+      ? selectionToDelete.paths
+      : targetToDelete !== null
+        ? [repoPath(targetToDelete.node.path)]
+        : []
+    if (paths.length === 0) return
     setIsDeleting(true)
     setDeleteError(null)
     try {
-      await deletePaths([repoPath(targetToDelete.node.path)])
+      await deletePaths(paths)
       setIsDeleteDialogOpen(false)
       setTargetToDelete(null)
+      setSelectionToDelete(null)
+      setSelected([])
       onChange?.()
     } catch (error) {
-      const fallback = targetToDelete.type === 'directory' ? 'Failed to delete the folder' : 'Failed to delete the file'
+      const fallback = targetToDelete?.type === 'directory' ? 'Failed to delete the folder' : 'Failed to delete the file'
       setDeleteError(error instanceof Error ? error.message : fallback)
     } finally {
       setIsDeleting(false)
@@ -107,12 +151,20 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
         return (
           <div
             key={node.path}
-            className="flex items-center gap-2 py-1.5 pr-3 hover:bg-[var(--nav-item-hover)] rounded-lg transition-colors group"
-            style={{ paddingLeft: `${depth * 16 + 8}px` }}
+            onClick={() => toggleSelection(repoPath(node.path))}
+            className="flex items-center gap-2 py-1.5 pr-3 hover:bg-[var(--nav-item-hover)] rounded-lg transition-colors group cursor-default"
+            style={{
+              paddingLeft: `${depth * 16 + 8}px`,
+              background: isSelected(node.path) ? 'var(--nav-item-active)' : undefined,
+            }}
           >
             <FileText size={15} strokeWidth={1.6} className="flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
             {isDocument(node.path) ? (
-              <Link href={pathHref('/docs', repoPath(node.path))} className="truncate hover:underline">
+              <Link
+                href={pathHref('/docs', repoPath(node.path))}
+                className="truncate hover:underline"
+                onClick={(event) => event.stopPropagation()}
+              >
                 {label}
               </Link>
             ) : (
@@ -127,7 +179,10 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
                 event.stopPropagation()
                 openDeleteDialog(node, 'file')
               }}
-              className="p-1 rounded-lg hover:bg-red-500/20 transition-colors flex-shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100"
+              className={cn(
+                'p-1 rounded-lg hover:bg-red-500/20 transition-colors flex-shrink-0',
+                hasSelection ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
+              )}
               title={`Delete ${node.name}`}
               aria-label={`Delete ${node.name}`}
             >
@@ -143,12 +198,19 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
       return (
         <div key={node.path}>
           <div
-            className="flex items-center gap-2 py-1.5 pr-3 hover:bg-[var(--nav-item-hover)] rounded-lg transition-colors group"
-            style={{ paddingLeft: `${depth * 16 + 8}px` }}
+            onClick={() => toggleSelection(repoPath(node.path))}
+            className="flex items-center gap-2 py-1.5 pr-3 hover:bg-[var(--nav-item-hover)] rounded-lg transition-colors group cursor-default"
+            style={{
+              paddingLeft: `${depth * 16 + 8}px`,
+              background: isSelected(node.path) ? 'var(--nav-item-active)' : undefined,
+            }}
           >
             <button
               type="button"
-              onClick={() => toggle(node.path, isOpen)}
+              onClick={(event) => {
+                event.stopPropagation()
+                toggle(node.path, isOpen)
+              }}
               className="flex items-center gap-2 min-w-0 flex-1 text-left"
               title={`${isOpen ? 'Close' : 'Open'} ${node.name}`}
             >
@@ -171,7 +233,10 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
                 event.stopPropagation()
                 openDeleteDialog(node, 'directory')
               }}
-              className="p-1 rounded-lg hover:bg-red-500/20 transition-colors flex-shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100"
+              className={cn(
+                'p-1 rounded-lg hover:bg-red-500/20 transition-colors flex-shrink-0',
+                hasSelection ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
+              )}
               title={`Delete ${node.name}`}
               aria-label={`Delete ${node.name}`}
             >
@@ -193,6 +258,11 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
         <span>{counts.folders} folders</span>
         <span>{counts.files} files</span>
         {filter.trim() !== '' && <span>{`filtered by "${filter.trim()}"`}</span>}
+        {hasSelection && (
+          <span style={{ color: 'var(--nav-item-active-text)' }}>
+            {`${selected.length} selected`}
+          </span>
+        )}
       </div>
       {deleteError !== null && (
         <p role="alert" className="px-3 py-2 text-[12px]" style={{ color: 'var(--text-danger, #f87171)' }}>
@@ -210,6 +280,7 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
         type={targetToDelete?.type ?? 'directory'}
         fileCount={targetToDelete?.type === 'directory' ? countFiles(targetToDelete.node) : 0}
         isDeleting={isDeleting}
+        bulk={selectionToDelete !== null}
       />
     </div>
   )
