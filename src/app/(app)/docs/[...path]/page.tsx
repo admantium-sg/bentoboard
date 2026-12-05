@@ -2,13 +2,12 @@
 
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { useBentoStore } from '@/lib/store'
 
 import { Button } from '@/components/ui/Button'
 import { DeleteDialog } from '@/components/files/DeleteDialog'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
+import { MarkdownView } from '@/components/markdown/MarkdownView'
 import { ChevronLeft, Check, RotateCcw, Trash2 } from 'lucide-react'
 import { pathHref } from '@/lib/path-href'
 import { deletePaths } from '@/lib/utils'
@@ -279,9 +278,7 @@ export default function DocEditorPage() {
       ) : (
         <div className="glass-card p-6">
           <div className="prose-bentoboard">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
-              {content}
-            </ReactMarkdown>
+            <MarkdownView content={content} />
           </div>
         </div>
       )}
