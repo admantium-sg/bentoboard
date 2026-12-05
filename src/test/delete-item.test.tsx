@@ -214,7 +214,7 @@ describe('file view: deleting the open file', () => {
   it('returns to the folder of the file when no explorer is known', async () => {
     const request = stubFetch()
     window.sessionStorage.clear()
-    navigation.params.path = ['projects', 'bentoboard', 'BENTO-001-first.md']
+    navigation.pathname = '/docs/projects/bentoboard/BENTO-001-first.md'
 
     const { default: DocEditorPage } = await import('../app/(app)/docs/[...path]/page')
     render(createElement(DocEditorPage))
@@ -224,7 +224,7 @@ describe('file view: deleting the open file', () => {
 
     await waitFor(() => expect(deletedPaths(request)).toEqual(['projects/bentoboard/BENTO-001-first.md']))
     expect(navigation.push).toHaveBeenCalledWith('/file-explorer/projects/bentoboard')
-    navigation.params.path = ['notes.md']
+    navigation.pathname = '/docs/notes.md'
   })
 
   it('keeps the file when the warning is cancelled', async () => {

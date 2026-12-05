@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { pathHref } from '@/lib/path-href'
+import { pathFromRoute } from '@/lib/path-decode'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { JsonViewer } from '@/components/ui/JsonViewer'
@@ -83,7 +84,8 @@ export default function FileExplorerPage() {
 
   // Extract the path of the folder from the URL
   // URL format: /file-explorer/{folder}/{subfolder}/{...}
-  const workspacePath = pathname.replace('/file-explorer/', '')
+  // The path of the folder comes from the URL: encoded there, decoded once here.
+  const workspacePath = pathFromRoute(pathname, '/file-explorer')
   useExplorerPath(workspacePath === '' ? '/file-explorer' : pathHref('/file-explorer', workspacePath))
 
   useEffect(() => {
