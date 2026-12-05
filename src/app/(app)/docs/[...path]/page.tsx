@@ -95,10 +95,16 @@ export default function DocEditorPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'done', path }),
       })
-      if (!res.ok) throw new Error('Failed to mark done')
+      if (!res.ok) {
+        // The server says why it refused; a bare "failed" leaves the user without a reason.
+        const data = await res.json().catch(() => null)
+        const reason = data && typeof data.error === 'string' ? data.error : null
+        throw new Error(reason ?? `Failed to mark done (${res.status})`)
+      }
       setLeaveStatus('done')
     } catch (err) {
-      console.error('Failed to mark done:', err)
+      // A failed request must be visible: without this the button looks dead.
+      showError(err instanceof Error ? err.message : 'Failed to mark done')
     }
   }
 
