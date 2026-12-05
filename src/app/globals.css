@@ -616,6 +616,10 @@ body {
   box-shadow: 0 0 0 3px var(--accent-muted);
 }
 .input-glass::placeholder { color: var(--text-placeholder); }
+/* An input with a leading icon: the text starts behind the icon. */
+.input-glass--icon {
+  padding-left: 2.5rem;
+}
 
 /* ─────────────────────────────────────────────────────────────
    BADGE PULSE

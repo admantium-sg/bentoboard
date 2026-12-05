@@ -46,4 +46,15 @@ describe('research page', () => {
         .toBe('/docs/research/bentoboard/findings.md')
     })
   })
+
+  it('gives the search input the padding that keeps the text clear of the icon', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => treeResponse()))
+
+    const { default: ResearchPage } = await import('../app/(app)/research/page')
+    render(createElement(ResearchPage))
+
+    const input = await screen.findByPlaceholderText('Search research...')
+    expect(input.className).toContain('input-glass--icon')
+    expect(input.className).not.toContain('pl-10')
+  })
 })
