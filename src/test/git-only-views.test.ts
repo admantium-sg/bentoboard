@@ -59,6 +59,8 @@ beforeAll(async () => {
     'note.md': '# Committed\n',
     'projects/demo/backlog/DEMO-001-one.md': '# DEMO-001 One\n',
     'research/topic/paper.md': '# Paper\n',
+    'skills/code-brainstorm/SKILL.md':
+      '---\nname: code-brainstorm\ndescription: Brainstorm new features.\n---\n\n# Git Project Feature Brainstorming\n',
   }
   for (const [name, content] of Object.entries(files)) {
     const fullPath = path.join(seedDir, name)
@@ -162,6 +164,28 @@ describe('the repository is the only source of truth', () => {
       params: Promise.resolve({ path: ['scratch.md'] }),
     })
     expect(response.status).toBe(404)
+  })
+
+  it('takes the title of a document from its frontmatter', async () => {
+    const response = await docsRoute.GET(apiRequest('/api/docs/skills/code-brainstorm/SKILL.md'), {
+      params: Promise.resolve({ path: ['skills', 'code-brainstorm', 'SKILL.md'] }),
+    })
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as { title: string; content: string }
+    expect(data.title).toBe('code-brainstorm')
+    // the content keeps the frontmatter, the editor shows the file as it is
+    expect(data.content.startsWith('---\nname: code-brainstorm')).toBe(true)
+  })
+
+  it('takes the title of a document without frontmatter from its heading', async () => {
+    const response = await docsRoute.GET(apiRequest('/api/docs/research/topic/paper.md'), {
+      params: Promise.resolve({ path: ['research', 'topic', 'paper.md'] }),
+    })
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as { title: string }
+    expect(data.title).toBe('Paper')
   })
 
   it('does not list a ticket that is only on disk', async () => {

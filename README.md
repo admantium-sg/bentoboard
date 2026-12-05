@@ -54,6 +54,7 @@ A change that another tool made on disk but did not commit stays invisible until
 - Workspace and file management in a connected GitHub repository.
 - Views for projects, inbox, research, skills, workspace folders, status and settings.
 - Markdown rendering with react-markdown and remark-gfm.
+- YAML frontmatter is shown as a list of fields above the document, not as prose.
 - Client state with Zustand.
 
 ## Tech Stack
@@ -62,7 +63,7 @@ A change that another tool made on disk but did not commit stays invisible until
 - Language: TypeScript
 - Drag and drop: @dnd-kit/core and @dnd-kit/sortable
 - State: Zustand
-- Markdown: react-markdown and remark-gfm
+- Markdown: react-markdown, remark-gfm and yaml
 - Utilities: date-fns and lucide-react
 - Tests: Vitest and @vitest/coverage-v8
 - CI: Node.js 22

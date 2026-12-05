@@ -8,8 +8,7 @@ import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
 import type { KanbanTicket } from '@/lib/types'
 import { ChevronLeft, Check, RotateCcw } from 'lucide-react'
 import Link from 'next/link'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { MarkdownView } from '@/components/markdown/MarkdownView'
 
 export default function TicketDetailPage() {
   const params = useParams()
@@ -216,9 +215,7 @@ export default function TicketDetailPage() {
       ) : (
         <div className="glass-card p-6">
           <div className="prose-bentoboard">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
-              {markdownContent}
-            </ReactMarkdown>
+            <MarkdownView content={markdownContent} />
           </div>
         </div>
       )}

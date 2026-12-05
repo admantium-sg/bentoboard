@@ -9,6 +9,7 @@ import { runSerialized } from '@/lib/git/queue'
 import { headFile, lastCommitTime, readBlob, runGit, workingCopyDiffers, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
+import { frontmatterTitle, splitFrontmatter } from '@/lib/frontmatter'
 import { HttpError, workspaceGitForRequest } from '@/lib/workspace-request'
 
 function docPathFrom(params: unknown): string | null {
@@ -52,7 +53,10 @@ export async function GET(
     }
 
     const firstLine = content.split('\n')[0]
-    const title = firstLine.startsWith('# ') ? firstLine.slice(2).trim() : path.basename(docPath, '.md')
+    const heading = firstLine.startsWith('# ') ? firstLine.slice(2).trim() : null
+    // The frontmatter carries the name of the file; the heading and the file name are the fallbacks.
+    const { fields } = splitFrontmatter(content)
+    const title = frontmatterTitle(fields, heading ?? path.basename(docPath, '.md'))
 
     return NextResponse.json({
       path: docPath,

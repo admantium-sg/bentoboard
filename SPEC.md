@@ -328,15 +328,27 @@ The way back after the delete is the route of the browser the user came from. Th
 
 The warning is placed in the window, not in the place it is written down. The `Dialog` renders into a portal on `document.body`: an ancestor with a `backdrop-filter` — every card of the app has one — creates a containing block for `position: fixed`, and a dialog inside such a card would sit in the middle of the card instead of the middle of the window. In a list that is longer than the window it would land below the fold.
 
-### 9.6 Themes
+### 9.6 The frontmatter of a markdown file
+
+A markdown file may open with a YAML frontmatter: the block between two `---` fences at the top of the file. It holds the metadata of the file — the name and the description of a skill — and is not part of the document.
+
+The frontmatter is separated from the body before the markdown runs, so the `---` fences never render as rules and the YAML never renders as prose. The fields are shown as a list of key/value rows above the document, separated from it by a fence. A value that is not a string is shown as JSON, so a nested object stays on one line.
+
+A file without frontmatter renders as before. An empty frontmatter renders as before. A block that cannot be read as YAML, or that is not a list of fields, is shown as it is in a monospace card, with the reason above it, and the document below it still renders.
+
+The editor is untouched: it shows the file as it is, frontmatter included, and saving writes it back byte for byte. Only the read view parses the frontmatter.
+
+The title of a document comes from the `name` or the `title` field of its frontmatter. The first `# ` heading and the file name are the fallbacks.
+
+### 9.7 Themes
 
 Five themes — Light, Dark, Forest, Desert and Mountain — defined as CSS custom properties in `src/app/globals.css`. The theme is stored in `localStorage` under `bb-theme`, applied as `data-theme` on `<html>`, and set by an inline script in the document head so there is no flash on load. The sidebar cycles through the themes; Settings offers all five at once.
 
-### 9.7 Shared UI components
+### 9.8 Shared UI components
 
 `Button` (five variants, three sizes, loading state), `Dialog` (Escape to close, click outside to close, the scroll of the page locked while open, rendered into a portal on the body so it is placed in the window), `EmptyState`, `ErrorPopup`, `PageHeader`, `AutoSaveIndicator` and its `useAutoSave` hook, `JsonViewer`.
 
-### 9.8 Client state (`src/lib/store.ts`)
+### 9.9 Client state (`src/lib/store.ts`)
 
 A Zustand store holds the projects, the ticket map keyed by `project/id`, the document list, the agent status list, the selected project, the sidebar collapsed flag and the last poll time. The document editor and the ticket detail page keep their edit buffers in local component state.
 
