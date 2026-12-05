@@ -21,7 +21,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   const base =
-    'inline-flex items-center justify-center gap-2 font-medium rounded-xl transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:opacity-40 disabled:cursor-not-allowed select-none'
+    'inline-flex items-center justify-center gap-2 font-medium rounded-xl transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:opacity-40 disabled:cursor-not-allowed select-none'
 
   const sizes = {
     sm: 'text-xs px-3 py-1.5',
@@ -29,13 +29,15 @@ export function Button({
     lg: 'text-sm px-5 py-2.5',
   }
 
-  // Variant styles use inline style for theme-aware values where needed
+  // Variant styles use inline style for theme-aware values where needed.
+  // The hover lives in the class list: an inline style cannot carry a `:hover`.
+  // `enabled:` keeps the hover away from a button that does not act.
   const variantClass = {
-    primary:   'text-white shadow-sm',
-    secondary: 'shadow-sm',
-    danger:    'text-white shadow-sm',
-    success:   'text-white shadow-sm',
-    ghost:     '',
+    primary:   'text-white shadow-sm enabled:hover:brightness-110',
+    secondary: 'bg-[var(--glass-bg)] shadow-sm enabled:hover:bg-[var(--glass-bg-hover)]',
+    danger:    'text-white shadow-sm enabled:hover:brightness-110',
+    success:   'text-white shadow-sm enabled:hover:brightness-110',
+    ghost:     'text-[var(--text-muted)] enabled:hover:text-[var(--text-primary)] enabled:hover:bg-[var(--nav-item-hover)]',
   }[variant]
 
   const variantStyle: React.CSSProperties = (() => {
@@ -47,7 +49,6 @@ export function Button({
         }
       case 'secondary':
         return {
-          background: 'var(--glass-bg)',
           color: 'var(--text-secondary)',
           border: '1px solid var(--border-subtle)',
         }
@@ -62,9 +63,7 @@ export function Button({
           boxShadow: '0 1px 4px rgba(16,185,129,0.20)',
         }
       case 'ghost':
-        return {
-          color: 'var(--text-muted)',
-        }
+        return {}
     }
   })()
 
