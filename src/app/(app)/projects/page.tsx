@@ -3,21 +3,35 @@
 import { useMemo, useState, useEffect } from 'react'
 import { useBentoStore } from '@/lib/store'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { Button } from '@/components/ui/Button'
+import { Dialog } from '@/components/ui/Dialog'
 import Link from 'next/link'
-import { ArrowRight, FolderOpen, Layers } from 'lucide-react'
+import { ArrowRight, FolderOpen, Layers, Plus } from 'lucide-react'
+
+/** The boards of the workspace. */
+type ProjectInfo = { slug: string; name: string; acronym: string; color: string; ticketCounts: Record<string, number>; totalTickets: number }
+
+async function loadProjects(): Promise<ProjectInfo[]> {
+  const res = await fetch('/api/kanban/projects')
+  if (!res.ok) throw new Error('Failed to fetch projects')
+  const data = await res.json()
+  return (data.projects || []) as ProjectInfo[]
+}
 
 export default function ProjectsPage() {
   const { projects, selectedProject, setSelectedProject } = useBentoStore()
   const [isLoading, setIsLoading] = useState(false)
+  const [isProjectDialogOpen, setIsProjectDialogOpen] = useState(false)
+  const [newProjectName, setNewProjectName] = useState('')
+  const [isCreating, setIsCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
 
   useEffect(() => {
     async function fetchProjects() {
       setIsLoading(true)
       try {
-        const res = await fetch('/api/kanban/projects')
-        if (!res.ok) throw new Error('Failed to fetch projects')
-        const data = await res.json()
-        useBentoStore.getState().setProjects(data.projects || [])
+        const list = await loadProjects()
+        useBentoStore.getState().setProjects(list)
       } catch (error) {
         console.error('Failed to fetch projects:', error)
       } finally {
@@ -27,6 +41,101 @@ export default function ProjectsPage() {
 
     fetchProjects()
   }, [])
+
+  /** The slug of a project: lower case, no spaces, no special characters. */
+  const projectSlug = useMemo(() => newProjectName
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, ''), [newProjectName])
+
+  async function handleCreateProject() {
+    if (!projectSlug) return
+    setIsCreating(true)
+    setCreateError(null)
+    try {
+      const res = await fetch('/api/kanban/projects', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ slug: projectSlug }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setCreateError(data.error ?? 'The project could not be created')
+        return
+      }
+      setIsProjectDialogOpen(false)
+      setNewProjectName('')
+      // the new board is in the list right away
+      const list = await loadProjects()
+      useBentoStore.getState().setProjects(list)
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : 'The project could not be created')
+    } finally {
+      setIsCreating(false)
+    }
+  }
+
+  const newProjectButton = (
+    <Button
+      variant="primary"
+      size="sm"
+      icon={<Plus size={14} />}
+      onClick={() => {
+        setCreateError(null)
+        setIsProjectDialogOpen(true)
+      }}
+    >
+      New Project
+    </Button>
+  )
+
+  const newProjectDialog = (
+    <Dialog
+      isOpen={isProjectDialogOpen}
+      onClose={() => setIsProjectDialogOpen(false)}
+      title="New Project"
+      description="Create a new board with one folder per phase"
+    >
+      <div className="space-y-4">
+        <div>
+          <label className="block text-[13px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+            Project Name
+          </label>
+          <input
+            type="text"
+            value={newProjectName}
+            onChange={(e) => setNewProjectName(e.target.value)}
+            placeholder="e.g. bentoboard"
+            className="input-glass w-full px-3 py-2 text-[14px]"
+            autoFocus
+          />
+          <p className="mt-1.5 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+            {projectSlug ? `The board is created in projects/${projectSlug}` : 'Letters, numbers, dots, dashes and underscores.'}
+          </p>
+        </div>
+        {createError !== null && (
+          <p role="alert" className="text-[13px]" style={{ color: 'var(--text-danger, #f87171)' }}>
+            {createError}
+          </p>
+        )}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="ghost" size="sm" onClick={() => setIsProjectDialogOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={handleCreateProject}
+            loading={isCreating}
+            disabled={!projectSlug || isCreating}
+          >
+            Create Project
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  )
 
   const totalTickets = useMemo(() => {
     return projects.reduce((sum, p) => sum + (p.totalTickets || 0), 0)
@@ -49,7 +158,11 @@ export default function ProjectsPage() {
   if (projects.length === 0) {
     return (
       <div className="animate-fade-in max-w-5xl">
-        <PageHeader title="Projects" description="Kanban boards for your work" />
+        <PageHeader
+          title="Projects"
+          description="Kanban boards for your work"
+          actions={<div className="flex items-center gap-2">{newProjectButton}</div>}
+        />
         <div className="glass-card p-12 text-center">
           <FolderOpen size={48} className="mx-auto mb-4" style={{ color: 'var(--text-muted)', opacity: 0.5 }} />
           <h3 className="text-lg font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>No projects found</h3>
@@ -57,6 +170,7 @@ export default function ProjectsPage() {
             Projects are managed by AI agents in the projects folder.
           </p>
         </div>
+        {newProjectDialog}
       </div>
     )
   }
@@ -67,9 +181,12 @@ export default function ProjectsPage() {
         title="Projects"
         description={`${totalTickets} tickets across ${projects.length} projects`}
         actions={
-          <div className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>
-            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{activeProjects.length}</span>
-            {' active'}
+          <div className="flex items-center gap-3">
+            <div className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>
+              <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{activeProjects.length}</span>
+              {' active'}
+            </div>
+            {newProjectButton}
           </div>
         }
       />
@@ -170,6 +287,8 @@ export default function ProjectsPage() {
           )
         })}
       </div>
+
+      {newProjectDialog}
     </div>
   )
 }
