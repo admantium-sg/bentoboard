@@ -1,11 +1,16 @@
 import 'server-only'
 
 import { loadConfig, type AppConfig } from '../git/config'
+import { parseTokenPayload } from './github-token'
 import { AuthStore, type UserProfile } from './session-store'
 
 export interface GitHubIdentity {
   profile: UserProfile
   token: string
+  /** The refresh token of GitHub, empty when GitHub issued none. */
+  refreshToken: string
+  /** Seconds until the token runs out, zero when GitHub says nothing. */
+  expiresIn: number
 }
 
 export const SESSION_COOKIE = 'bb_session'
@@ -95,18 +100,25 @@ export async function exchangeGitHubCode(input: {
   if (!tokenResponse.ok) throw new Error('GitHub token exchange failed')
 
   const tokenPayload: unknown = await tokenResponse.json()
-  if (!isRecord(tokenPayload) || typeof tokenPayload.access_token !== 'string') {
+  const parsed = parseTokenPayload(tokenPayload)
+  if (parsed === null) {
     throw new Error('GitHub token exchange returned no token')
   }
 
   const profileResponse = await fetchImpl(PROFILE_ENDPOINT, {
     headers: {
       Accept: 'application/json',
-      Authorization: `Bearer ${tokenPayload.access_token}`,
+      Authorization: `Bearer ${parsed.accessToken}`,
     },
   })
   if (!profileResponse.ok) throw new Error('GitHub profile request failed')
 
   const profilePayload: unknown = await profileResponse.json()
-  return { profile: parseProfile(profilePayload), token: tokenPayload.access_token }
+  return {
+    profile: parseProfile(profilePayload),
+    token: parsed.accessToken,
+    // GitHub only sends these when the OAuth app hands out expiring tokens.
+    refreshToken: parsed.refreshToken,
+    expiresIn: parsed.expiresIn,
+  }
 }

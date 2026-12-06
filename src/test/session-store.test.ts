@@ -28,6 +28,8 @@ const connection: ConnectionRecord = {
   defaultBranch: 'main',
   repoPath: '/state/users/alice/repo',
   githubToken: 'glpat-supersecret-1234567890',
+  tokenExpiresAt: null,
+  refreshToken: '',
 }
 
 describe('AuthStore', () => {

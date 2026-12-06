@@ -30,6 +30,18 @@ export interface ConnectionRecord {
   defaultBranch: string
   repoPath: string
   githubToken: string
+  /** ISO date when the GitHub token runs out, empty when it does not expire. */
+  tokenExpiresAt?: string | null
+  /** The refresh token of GitHub, empty when GitHub issued none. */
+  refreshToken?: string
+}
+
+/** What a new token brings with it. */
+export interface TokenUpdate {
+  /** ISO date when the token runs out. `null` clears the known expiry. */
+  expiresAt?: string | null
+  /** The refresh token. `null` or an empty string clears it. */
+  refreshToken?: string | null
 }
 
 interface TokenEnvelope {
@@ -51,13 +63,21 @@ interface StoredConnection extends Omit<ConnectionRecord, 'githubToken'> {
   token?: TokenEnvelope
 }
 
+/** The GitHub token of a login, with the lifetime and the refresh token. */
+interface StoredToken {
+  access: TokenEnvelope
+  refresh?: TokenEnvelope
+  /** ISO date when the access token runs out. */
+  expiresAt?: string
+}
+
 interface StoredAuth {
   users: Record<string, UserProfile>
   sessions: Record<string, StoredSession>
   states: Record<string, StoredState>
   connections: Record<string, StoredConnection>
   /** The GitHub token of a login, kept apart from the connection. */
-  tokens: Record<string, TokenEnvelope>
+  tokens: Record<string, StoredToken>
 }
 
 const STORE_FILE = '.bb-auth.json'
@@ -183,7 +203,7 @@ function parseAuth(raw: string): StoredAuth {
   // repository can be disconnected without losing the sign-in.
   for (const [login, connection] of Object.entries(connections)) {
     if (connection.token === undefined) continue
-    if (tokens[login] === undefined) tokens[login] = connection.token
+    if (tokens[login] === undefined) tokens[login] = { access: connection.token }
     delete connection.token
   }
 
@@ -196,12 +216,36 @@ function parseAuth(raw: string): StoredAuth {
   }
 }
 
-function parseTokens(value: unknown): Record<string, TokenEnvelope> {
+/**
+ * The stored token of a login.
+ * The old layout held the envelope of the access token directly, it moves into
+ * a field of its own.
+ */
+function parseStoredToken(value: unknown): StoredToken | null {
+  if (!isRecord(value)) return null
+
+  if ('access' in value) {
+    const access = parseTokenEnvelope(value.access)
+    if (access === null) return null
+    const stored: StoredToken = { access }
+    const refresh = parseTokenEnvelope(value.refresh)
+    if (refresh !== null) stored.refresh = refresh
+    if (typeof value.expiresAt === 'string' && Number.isFinite(Date.parse(value.expiresAt))) {
+      stored.expiresAt = value.expiresAt
+    }
+    return stored
+  }
+
+  const access = parseTokenEnvelope(value)
+  return access === null ? null : { access }
+}
+
+function parseTokens(value: unknown): Record<string, StoredToken> {
   if (value === undefined) return {}
   if (!isRecord(value)) throw new Error('Invalid auth store')
-  const result: Record<string, TokenEnvelope> = {}
+  const result: Record<string, StoredToken> = {}
   for (const [key, item] of Object.entries(value)) {
-    const parsed = parseTokenEnvelope(item)
+    const parsed = parseStoredToken(item)
     if (parsed !== null) result[key] = parsed
   }
   return result
@@ -382,7 +426,14 @@ export class AuthStore {
       const auth = await this.readAuth()
       const { githubToken, ...details } = connection
       auth.connections[login] = { ...details }
-      auth.tokens[login] = encryptToken(githubToken, key)
+      const stored: StoredToken = { access: encryptToken(githubToken, key) }
+      const expiresAt = connection.tokenExpiresAt
+      if (typeof expiresAt === 'string' && expiresAt !== '') stored.expiresAt = expiresAt
+      const refreshToken = connection.refreshToken
+      if (typeof refreshToken === 'string' && refreshToken !== '') {
+        stored.refresh = encryptToken(refreshToken, key)
+      }
+      auth.tokens[login] = stored
       await this.writeAuth(auth)
     })
   }
@@ -390,12 +441,26 @@ export class AuthStore {
   /**
    * The GitHub token of a login, kept apart from the connection: a repository can be
    * disconnected without losing the sign-in.
+   *
+   * The lifetime and the refresh token of the token are kept with it, so a session
+   * that outlives the token can refresh it instead of failing.
    */
-  setGitHubToken(login: string, token: string): Promise<void> {
+  setGitHubToken(login: string, token: string, update: TokenUpdate = {}): Promise<void> {
     return this.serialize(async () => {
       const key = await this.keyPromise
       const auth = await this.readAuth()
-      auth.tokens[login] = encryptToken(token, key)
+      const stored = auth.tokens[login] ?? { access: encryptToken(token, key) }
+
+      stored.access = encryptToken(token, key)
+      if (update.expiresAt !== undefined) {
+        if (update.expiresAt === null || update.expiresAt === '') delete stored.expiresAt
+        else stored.expiresAt = update.expiresAt
+      }
+      if (update.refreshToken !== undefined) {
+        if (update.refreshToken === null || update.refreshToken === '') delete stored.refresh
+        else stored.refresh = encryptToken(update.refreshToken, key)
+      }
+      auth.tokens[login] = stored
       await this.writeAuth(auth)
     })
   }
@@ -445,7 +510,10 @@ export class AuthStore {
         repoFullName: details.repoFullName,
         defaultBranch: details.defaultBranch,
         repoPath: details.repoPath,
-        githubToken: token === undefined ? '' : decryptToken(token, key),
+        githubToken: token === undefined ? '' : decryptToken(token.access, key),
+        tokenExpiresAt: token?.expiresAt ?? null,
+        refreshToken:
+          token?.refresh === undefined ? '' : decryptToken(token.refresh, key),
       }
     })
   }
