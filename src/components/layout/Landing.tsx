@@ -28,6 +28,7 @@ export function Landing() {
 
         {/* The preview: a plain image, so the start page needs no image optimizer. */}
         <figure className="mb-12">
+          {/* eslint-disable-next-line @next/next/no-img-element -- the app has no image optimizer, and sharp is not a dependency of the standalone build */}
           <img
             src="/app-preview.png"
             alt="BentoBoard: the projects view with the sidebar and a card for every project with the number of its tickets"
