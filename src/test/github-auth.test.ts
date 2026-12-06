@@ -172,17 +172,55 @@ describe('GitHub sign-in', () => {
     await expect(store.consumeState(stateCookie.value)).resolves.toBe(true)
   })
 
-  it('refuses to overwrite a pending GitHub state', async () => {
+  it('offers a restart while a sign-in is pending', async () => {
     const githubState = await store.createState()
 
     const response = await authorizeRoute.GET(
       githubRequest('/api/auth/github', `bb_oauth_state=${githubState}`)
     )
 
-    expect(response.status).toBe(409)
+    // A page, not a raw JSON error: the browser has something to show.
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain('text/html')
+    const html = await response.text()
+    expect(html).toContain('Restart sign-in')
+    expect(html).toContain('/api/auth/github?restart=1')
+    // The sign-in that is in flight is not overwritten.
     expect(response.cookies.get('bb_oauth_state')).toBeUndefined()
     expect(response.headers.get('location')).toBeNull()
     await expect(store.consumeState(githubState)).resolves.toBe(true)
+  })
+
+  it('restarts the sign-in on request and drops the old state', async () => {
+    const githubState = await store.createState()
+
+    const response = await authorizeRoute.GET(
+      githubRequest('/api/auth/github?restart=1', `bb_oauth_state=${githubState}`)
+    )
+
+    expect(response.status).toBe(302)
+    const stateCookie = response.cookies.get('bb_oauth_state')
+    expect(stateCookie).toBeDefined()
+    if (stateCookie === undefined) throw new Error('Missing bb_oauth_state cookie')
+    expect(stateCookie.value).not.toBe(githubState)
+    // The old state is gone: the callback of the abandoned attempt fails.
+    await expect(store.consumeState(githubState)).resolves.toBe(false)
+    await expect(store.consumeState(stateCookie.value)).resolves.toBe(true)
+  })
+
+  it('starts a fresh sign-in when the state cookie is stale', async () => {
+    // A cookie that outlived its sign-in: the state is unknown.
+    const response = await authorizeRoute.GET(
+      githubRequest('/api/auth/github', 'bb_oauth_state=a-state-that-is-not-stored')
+    )
+
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toContain('https://github.com/login/oauth/authorize')
+    const stateCookie = response.cookies.get('bb_oauth_state')
+    expect(stateCookie).toBeDefined()
+    if (stateCookie === undefined) throw new Error('Missing bb_oauth_state cookie')
+    expect(stateCookie.value).not.toBe('a-state-that-is-not-stored')
+    await expect(store.consumeState(stateCookie.value)).resolves.toBe(true)
   })
 
   it('marks the state cookie Secure in production', async () => {
@@ -224,6 +262,33 @@ describe('GitHub callback', () => {
     expect(response.status).toBe(302)
     expect(new URL(response.headers.get('location') ?? '').search).toBe('?auth=error')
     expect(vi.mocked(fetchImpl).mock.calls).toHaveLength(0)
+  })
+
+  it('rejects the callback of an abandoned sign-in', async () => {
+    const fetchImpl = githubFetchMock()
+    vi.stubGlobal('fetch', fetchImpl)
+    const abandoned = await store.createState()
+
+    // The user restarts the sign-in: the old state is dropped.
+    const restart = await authorizeRoute.GET(
+      githubRequest('/api/auth/github?restart=1', `bb_oauth_state=${abandoned}`)
+    )
+    const stateCookie = restart.cookies.get('bb_oauth_state')
+    if (stateCookie === undefined) throw new Error('Missing bb_oauth_state cookie')
+
+    // The callback of the abandoned attempt arrives with the old state.
+    const response = await callbackRoute.GET(
+      githubRequest(
+        `/api/auth/github/callback?code=code-1&state=${abandoned}`,
+        `bb_oauth_state=${abandoned}`
+      )
+    )
+
+    expect(response.status).toBe(302)
+    expect(new URL(response.headers.get('location') ?? '').search).toBe('?auth=error')
+    // No session was created and GitHub was never asked for a token.
+    expect(vi.mocked(fetchImpl).mock.calls).toHaveLength(0)
+    expect(response.cookies.get('bb_session')).toBeUndefined()
   })
 
   it('clears the state cookie after a failed token exchange', async () => {

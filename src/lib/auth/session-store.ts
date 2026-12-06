@@ -73,6 +73,9 @@ interface StoredState {
   expiresAt: string
 }
 
+/** The state of a stored sign-in state. */
+export type OAuthStateStatus = 'unknown' | 'expired' | 'live'
+
 interface StoredConnection extends Omit<ConnectionRecord, 'githubToken'> {
   token?: TokenEnvelope
 }
@@ -406,6 +409,33 @@ export class AuthStore {
       delete auth.states[key]
       await this.writeAuth(auth)
       return Date.parse(state.expiresAt) > this.now().getTime()
+    })
+  }
+
+  /**
+   * The state of a stored sign-in state.
+   *
+   * `live` means a sign-in is in flight: the callback of that sign-in still
+   * belongs to it. `expired` and `unknown` mean that the attempt was abandoned —
+   * the cookie outlived the sign-in, or the state was never stored.
+   */
+  stateStatus(raw: string): Promise<OAuthStateStatus> {
+    return this.serialize(async () => {
+      const auth = await this.readAuth()
+      const state = auth.states[hashToken(raw)]
+      if (state === undefined) return 'unknown'
+      return Date.parse(state.expiresAt) > this.now().getTime() ? 'live' : 'expired'
+    })
+  }
+
+  /** Forget a sign-in state: the attempt behind it is given up. */
+  deleteState(raw: string): Promise<void> {
+    return this.serialize(async () => {
+      const auth = await this.readAuth()
+      const key = hashToken(raw)
+      if (auth.states[key] === undefined) return
+      delete auth.states[key]
+      await this.writeAuth(auth)
     })
   }
 
