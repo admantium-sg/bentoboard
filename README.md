@@ -44,6 +44,8 @@ Every change you make in the app becomes one git commit, and the commit is pushe
 
 When the repository on GitHub moved ahead and the two cannot be merged, the app does not keep a diverged copy: it follows the repository on GitHub and drops the local copy. The status line names the files that conflicted.
 
+The sign-in with GitHub expires after a while. The app keeps the lifetime of the token and refreshes it before a push when GitHub hands out a refresh token. When the token cannot be refreshed any more, the local commit stays and only the push fails; the status line and the settings page name the reason and offer a new sign-in.
+
 The repository is the only source of truth. Every folder list, file list, document and ticket is read from the git objects of `HEAD`. The clone on the server is only the staging area that commits and pushes are made from; there is no local file view.
 
 A change that another tool made on disk but did not commit stays invisible until the sync commits it, and the app refuses to overwrite it in the meantime.
