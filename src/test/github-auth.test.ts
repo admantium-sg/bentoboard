@@ -422,6 +422,18 @@ describe('landing page', () => {
     expect(screen.getByRole('link', { name: /sign in with github/i }).getAttribute('href')).toBe('/api/auth/github')
   })
 
+  it('shows a preview of the app below the sign-in link', () => {
+    render(createElement(Landing))
+
+    const preview = screen.getByAltText(/the projects view with the sidebar/)
+    expect(preview.getAttribute('src')).toBe('/app-preview.png')
+    // The preview sits between the sign-in link and the workspaces.
+    const link = screen.getByRole('link', { name: /sign in with github/i })
+    const workspaces = screen.getByText('Four workspaces')
+    expect(link.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(preview.compareDocumentPosition(workspaces) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('renders the landing page at / in github mode', () => {
     render(Home())
 

@@ -20,11 +20,23 @@ export function Landing() {
         </p>
         <a
           href="/api/auth/github"
-          className="inline-block rounded-xl px-5 py-3 text-[14px] font-medium mb-12"
+          className="inline-block rounded-xl px-5 py-3 text-[14px] font-medium mb-8"
           style={{ background: 'var(--accent)', color: 'var(--bg-base)' }}
         >
           Sign in with GitHub
         </a>
+
+        {/* The preview: a plain image, so the start page needs no image optimizer. */}
+        <figure className="mb-12">
+          <img
+            src="/app-preview.png"
+            alt="BentoBoard: the projects view with the sidebar and a card for every project with the number of its tickets"
+            width={944}
+            height={595}
+            className="w-full h-auto rounded-xl"
+            style={{ border: '1px solid var(--border-subtle)' }}
+          />
+        </figure>
 
         <h2 className="text-[18px] font-semibold mb-4" style={{ color: 'var(--text-primary)' }}>
           Four workspaces
