@@ -289,8 +289,11 @@ describe('navigation spec', () => {
       const { default: ProjectsPage } = await import('../app/(app)/projects/page')
       render(createElement(ProjectsPage))
 
-      const link = await screen.findByRole('link', { name: /BentoBoard/ })
-      expect(link.getAttribute('href')).toBe('/projects/bentoboard')
+      // The name of the project is the link to its board. The edit button of the
+      // card carries the name of the project in its own label, so the query goes
+      // for the text of the name, not for the name of every link.
+      const link = (await screen.findByText('BentoBoard')).closest('a')
+      expect(link?.getAttribute('href')).toBe('/projects/bentoboard')
 
       cleanup()
 
