@@ -157,6 +157,47 @@ describe('workspace loading screen', () => {
   })
 })
 
+describe('the workspace error screen', () => {
+  beforeEach(() => {
+    navigation.pathname = '/inbox'
+    setReducedMotion(false)
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    setReducedMotion(false)
+  })
+
+  function stubFailedWorkspace(error: string): typeof fetch {
+    return vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/github/connect/status')) return jsonResponse({ stage: 'failed' }, 401)
+      if (url.includes('/api/git/status')) return jsonResponse({}, 401)
+      return jsonResponse({ error }, 401)
+    })
+  }
+
+  it('names the expired token and offers a login', async () => {
+    vi.stubGlobal('fetch', stubFailedWorkspace('The session ended — sign in again'))
+
+    renderPendingGuard()
+
+    expect(await screen.findByText('GitLab Token Expired')).toBeTruthy()
+    const login = screen.getByRole('link', { name: 'Login' })
+    expect(login.getAttribute('href')).toBe('/api/auth/github')
+  })
+
+  it('offers no login for a workspace error that a sign-in cannot fix', async () => {
+    vi.stubGlobal('fetch', stubFailedWorkspace('Failed to validate workspace'))
+
+    renderPendingGuard()
+
+    expect(await screen.findByText('GitLab Token Expired')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Login' })).toBeNull()
+  })
+})
+
 describe('connect stage', () => {
   const repositories = [{
     id: 1,
