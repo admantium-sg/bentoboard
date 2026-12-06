@@ -84,42 +84,59 @@ describe('leave-tracker', () => {
   })
 
   it('reports a file that changed after it was marked done', async () => {
-    fs.writeFileSync(path.join(workspace, 'note.md'), '# Note')
+    fs.writeFileSync(path.join(workspace, 'note.md'), '---\nstatus: done\n---\n\n# Note')
     await commitAll()
     await markDone(workspace, 'note.md')
 
     expect((await scanWorkspace(workspace)).find((item) => item.path === 'note.md')?.status).toBe('done')
 
-    fs.writeFileSync(path.join(workspace, 'note.md'), '# Note changed')
+    fs.writeFileSync(path.join(workspace, 'note.md'), '---\nstatus: done\n---\n\n# Note changed')
     await commitAll()
 
     expect((await scanWorkspace(workspace)).find((item) => item.path === 'note.md')?.status).toBe('modified')
+  })
+
+  it('reports a file whose marker is gone as open', async () => {
+    fs.writeFileSync(path.join(workspace, 'note.md'), '---\nstatus: done\n---\n\n# Note')
+    await commitAll()
+    await markDone(workspace, 'note.md')
+
+    // The edit dropped the marker: the file is open again.
+    fs.writeFileSync(path.join(workspace, 'note.md'), '# Note without a marker')
+    await commitAll()
+
+    expect((await scanWorkspace(workspace)).find((item) => item.path === 'note.md')?.status).toBe('open')
   })
 
   it('detects a same-size binary change that decodes to the same text', async () => {
     fs.writeFileSync(path.join(workspace, 'note.md'), Buffer.from([0xff]))
     await commitAll()
     await markDone(workspace, 'note.md')
+    const before = readEntries(workspace).find((entry) => entry.path === 'note.md')?.md5
 
     fs.writeFileSync(path.join(workspace, 'note.md'), Buffer.from([0xfe]))
     await commitAll()
 
-    expect((await scanWorkspace(workspace)).find((item) => item.path === 'note.md')?.status).toBe('modified')
+    const scanned = await scanWorkspace(workspace)
+    // The change is seen: the hash of the file is a different one.
+    expect(scanned.find((item) => item.path === 'note.md')?.md5).not.toBe(before)
+    // A binary file carries no marker, so it is open.
+    expect(scanned.find((item) => item.path === 'note.md')?.status).toBe('open')
   })
 
   it('detects a same-size change', async () => {
-    fs.writeFileSync(path.join(workspace, 'note.md'), 'a')
+    fs.writeFileSync(path.join(workspace, 'note.md'), '---\nstatus: done\n---\n\na')
     await commitAll()
     await markDone(workspace, 'note.md')
 
-    fs.writeFileSync(path.join(workspace, 'note.md'), 'b')
+    fs.writeFileSync(path.join(workspace, 'note.md'), '---\nstatus: done\n---\n\nb')
     await commitAll()
 
     expect((await scanWorkspace(workspace)).find((item) => item.path === 'note.md')?.status).toBe('modified')
   })
 
   it('keeps the stored hash when the file did not change', async () => {
-    fs.writeFileSync(path.join(workspace, 'note.md'), '# Note')
+    fs.writeFileSync(path.join(workspace, 'note.md'), '---\nstatus: done\n---\n\n# Note')
     await commitAll()
     await markDone(workspace, 'note.md')
     const stored = readEntries(workspace).find((entry) => entry.path === 'note.md')
