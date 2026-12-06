@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 
 import { scanWorkspace } from '@/lib/leave-tracker'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
 /**
  * POST /api/leave-tracker/scan
@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ entries })
   } catch (error) {
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in leave-tracker scan POST:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

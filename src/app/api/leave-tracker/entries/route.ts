@@ -3,7 +3,7 @@ import 'server-only'
 
 import { getEntry, markDone, markOpen, keepDone } from '@/lib/leave-tracker'
 import { readJsonObject } from '@/lib/security'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 import { realInside, unsafePathStatus } from '@/lib/path-guard'
 
 /**
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in leave-tracker entries GET:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 404 })
     }
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in leave-tracker entries POST:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

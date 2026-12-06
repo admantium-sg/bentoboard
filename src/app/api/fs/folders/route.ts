@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 
 import { lastCommitTime, listTree, type GitRepo } from '@/lib/git/repo'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
 /**
  * List the top level folders of the repository (excluding specified ones)
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/fs/folders:', error)
     return NextResponse.json(

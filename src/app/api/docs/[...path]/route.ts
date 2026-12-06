@@ -10,7 +10,7 @@ import { headFile, lastCommitTime, readBlob, runGit, workingCopyDiffers, type Gi
 import { readJsonObject, sha256 } from '@/lib/security'
 import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { frontmatterTitle, splitFrontmatter } from '@/lib/frontmatter'
-import { HttpError, workspaceGitForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 
 function docPathFrom(params: unknown): string | null {
   if (typeof params !== 'object' || params === null || !('path' in params)) return null
@@ -69,7 +69,7 @@ export async function GET(
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/docs/[...path] GET:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -168,7 +168,7 @@ export async function POST(
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/docs/[...path] POST:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

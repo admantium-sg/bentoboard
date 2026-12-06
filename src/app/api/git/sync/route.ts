@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 
-import { authStore, SESSION_COOKIE } from '@/lib/auth/github'
+import { authStore } from '@/lib/auth/github'
+import { sessionUser, unauthorizedResponse } from '@/lib/auth/session-request'
 import { loadConfig } from '@/lib/git/config'
 import { syncConnection } from '@/lib/git/sync'
 
@@ -15,16 +16,9 @@ import { syncConnection } from '@/lib/git/sync'
  */
 export async function POST(request: NextRequest) {
   const config = loadConfig()
-  const session = request.cookies.get(SESSION_COOKIE)?.value
-  if (session === undefined) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
   const store = authStore(config)
-  const user = await store.userForToken(session)
-  if (user === null) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const { user, failure } = await sessionUser(request, store)
+  if (user === null) return unauthorizedResponse(failure)
 
   const connection = await store.getConnection(user.login)
   if (connection === null || connection.repoPath === '') {

@@ -9,7 +9,7 @@ import { headHasPath, runGit, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject } from '@/lib/security'
 import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { gitPathFor, realInside, unsafePathStatus } from '@/lib/path-guard'
-import { HttpError, workspaceGitForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 
 /**
  * Create a new file without overwriting an existing one.
@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/fs/create:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

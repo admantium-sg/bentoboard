@@ -1,5 +1,8 @@
+import { NextResponse } from 'next/server'
+
 import { authStore } from './auth/github'
 import { resolveGitHubToken } from './auth/resolve'
+import { signInRequiredHeaders } from './auth/signin'
 import { checkGitHubToken } from './auth/token-check'
 import { loadConfig } from './git/config'
 import type { PublishTarget } from './git/publish'
@@ -18,12 +21,28 @@ export interface WorkspaceLookup {
   } | null>
   /** The session is dropped, when the token behind it is gone. */
   deleteSession?(raw: string): Promise<void>
+  /** The state of a session: it ran out, or a newer sign-in replaced it. */
+  sessionState?(
+    raw: string
+  ): Promise<{ login: string; expired: boolean; superseded: boolean } | null>
+  /** All the local auth data of a login is deleted. */
+  deleteAuthData?(login: string): Promise<void>
 }
 
 export class HttpError extends Error {
   constructor(readonly status: number, message: string) {
     super(message)
   }
+}
+
+/**
+ * The answer of a failed request.
+ *
+ * A 401 asks for a new sign-in: the client sends the browser back to the start page.
+ */
+export function httpErrorResponse(error: HttpError): NextResponse {
+  const headers = error.status === 401 ? signInRequiredHeaders() : undefined
+  return NextResponse.json({ error: error.message }, { status: error.status, headers })
 }
 
 const SESSION_COOKIE = 'bb_session'
@@ -64,9 +83,17 @@ export async function workspaceGitForRequest(request: Request): Promise<Workspac
   const raw = sessionToken(request)
   if (raw === null) throw new HttpError(401, `Missing ${SESSION_COOKIE} cookie`)
 
-  const lookup = currentLookup ?? authStore(config)
+  const lookup: WorkspaceLookup = currentLookup ?? authStore(config)
   const user = await lookup.userForToken(raw)
-  if (user === null) throw new HttpError(401, 'Invalid session')
+  if (user === null) {
+    // The session is over. A session that ran out ends the local auth data of its
+    // login; a session that a newer sign-in replaced only loses the stale cookie.
+    const state = await lookup.sessionState?.(raw)
+    if (state !== undefined && state !== null && state.expired && !state.superseded) {
+      await lookup.deleteAuthData?.(state.login)
+    }
+    throw new HttpError(401, 'The session ended — sign in again')
+  }
 
   const connection = await lookup.getConnection(user.login)
   // A stored connection without a repository path means no project was chosen yet.
@@ -97,6 +124,9 @@ export async function workspaceGitForRequest(request: Request): Promise<Workspac
   })
   if (!check.ok) {
     await lookup.deleteSession?.(raw)
+    // A token that GitHub proved dead ends the local auth data of the login. A
+    // refusal that proves nothing (a 403 of a rate limit) keeps the data.
+    if (check.definitive !== false) await lookup.deleteAuthData?.(user.login)
     throw new HttpError(401, check.message ?? 'The GitHub sign-in expired — sign in again')
   }
 

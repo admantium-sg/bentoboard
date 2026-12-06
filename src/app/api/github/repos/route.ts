@@ -1,21 +1,15 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
-import { authStore, SESSION_COOKIE } from '@/lib/auth/github'
+import { authStore } from '@/lib/auth/github'
+import { sessionUser, unauthorizedResponse } from '@/lib/auth/session-request'
 import { listGitHubRepositories } from '@/lib/github/repos'
 import { loadConfig } from '@/lib/git/config'
 
-function unauthorized() {
-  return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-}
-
 export async function GET(request: NextRequest) {
   const config = loadConfig()
-  const session = request.cookies.get(SESSION_COOKIE)?.value
-  if (session === undefined) return unauthorized()
-
   const store = authStore(config)
-  const user = await store.userForToken(session)
-  if (user === null) return unauthorized()
+  const { user, failure } = await sessionUser(request, store)
+  if (user === null) return unauthorizedResponse(failure)
 
   const connection = await store.getConnection(user.login)
   if (connection === null) {

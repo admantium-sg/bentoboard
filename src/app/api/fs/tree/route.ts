@@ -6,7 +6,7 @@ import path from 'path'
 import { buildTree, type TreeEntryInput } from '@/lib/file-tree'
 import { lastCommitDates, listTreeRecursiveWithDirs, type GitRepo } from '@/lib/git/repo'
 import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
 /**
  * The modification time of a file in the working copy.
@@ -72,7 +72,7 @@ export async function GET(request: NextRequest) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/fs/tree:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

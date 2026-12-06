@@ -6,7 +6,7 @@ import { ticketFiles } from '@/lib/git/ticket-source'
 import { sha256 } from '@/lib/security'
 import { isSafeSegment, unsafePathStatus } from '@/lib/path-guard'
 import { parseTicketMarkdown, ticketIdFromFilename } from '@/lib/parsers/ticketParser'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 import type { KanbanTicket } from '@/lib/types'
 
 /**
@@ -48,7 +48,7 @@ export async function GET(
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/kanban/ticket/[project]/[id]:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

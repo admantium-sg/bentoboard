@@ -4,7 +4,7 @@ import path from 'path'
 
 import { listTree, runGit, type GitRepo, type TreeEntry } from '@/lib/git/repo'
 import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
 interface FileNode {
   name: string
@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/fs/ls:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

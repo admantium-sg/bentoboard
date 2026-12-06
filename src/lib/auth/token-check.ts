@@ -15,6 +15,13 @@ export interface TokenCheck {
   reason?: TokenFailure
   /** What the user is told. */
   message?: string
+  /**
+   * The token is proven dead — the local auth data of the login can be deleted.
+   *
+   * A 401 of GitHub proves it, a 403 does not: that one can be a rate limit or a
+   * restriction of the organisation. `undefined` means proven.
+   */
+  definitive?: boolean
 }
 
 export interface TokenCheckOptions {
@@ -39,6 +46,9 @@ export const TOKEN_MESSAGES: Record<TokenFailure, string> = {
   revoked: 'The GitHub sign-in was revoked — sign in again',
 }
 
+/** The message of a refusal that proves nothing. */
+export const TOKEN_REFUSED_MESSAGE = 'The GitHub sign-in was refused — sign in again'
+
 interface CachedCheck {
   checkedAt: number
   result: TokenCheck
@@ -49,7 +59,12 @@ const cache = new Map<string, CachedCheck>()
 /** The check of the token, replaceable for the tests. */
 export type TokenChecker = (token: string, options: TokenCheckOptions) => Promise<TokenCheck>
 
-async function githubCheck(
+/**
+ * The check of a token against GitHub.
+ *
+ * Exported for the tests: a 401 proves that the token is dead, a 403 proves nothing.
+ */
+export async function githubTokenCheck(
   token: string,
   options: TokenCheckOptions
 ): Promise<TokenCheck> {
@@ -61,8 +76,13 @@ async function githubCheck(
         Authorization: `Bearer ${token}`,
       },
     })
-    if (response.status === 401 || response.status === 403) {
-      return { ok: false, reason: 'revoked', message: TOKEN_MESSAGES.revoked }
+    if (response.status === 401) {
+      return { ok: false, reason: 'revoked', message: TOKEN_MESSAGES.revoked, definitive: true }
+    }
+    if (response.status === 403) {
+      // A 403 proves nothing: it can be a rate limit or a restriction. The request is
+      // rejected, the local data stays.
+      return { ok: false, reason: 'revoked', message: TOKEN_REFUSED_MESSAGE, definitive: false }
     }
     if (!response.ok) return { ok: true }
     return { ok: true }
@@ -72,7 +92,7 @@ async function githubCheck(
   }
 }
 
-let checker: TokenChecker = githubCheck
+let checker: TokenChecker = githubTokenCheck
 
 /** A different check, used by the tests. */
 export function setTokenChecker(next: TokenChecker): void {
@@ -95,7 +115,7 @@ export async function checkGitHubToken(
   options: TokenCheckOptions = {}
 ): Promise<TokenCheck> {
   if (token === '') {
-    return { ok: false, reason: 'missing', message: TOKEN_MESSAGES.missing }
+    return { ok: false, reason: 'missing', message: TOKEN_MESSAGES.missing, definitive: true }
   }
 
   const now = options.now ?? Date.now()
@@ -103,7 +123,7 @@ export async function checkGitHubToken(
   if (expiresAt !== null && expiresAt !== '') {
     const end = Date.parse(expiresAt)
     if (Number.isFinite(end) && end <= now) {
-      return { ok: false, reason: 'expired', message: TOKEN_MESSAGES.expired }
+      return { ok: false, reason: 'expired', message: TOKEN_MESSAGES.expired, definitive: true }
     }
   }
 

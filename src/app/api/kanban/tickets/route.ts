@@ -12,7 +12,7 @@ import { ticketDirectoryExists, ticketFiles } from '@/lib/git/ticket-source'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { UnsafePathError, gitPathFor, isSafeSegment, safeChild, unsafePathStatus } from '@/lib/path-guard'
 import { parseTicketMarkdown, ticketIdFromFilename } from '@/lib/parsers/ticketParser'
-import { HttpError, workspaceForRequest, workspaceGitForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceForRequest, workspaceGitForRequest } from '@/lib/workspace-request'
 import type { KanbanPhase, KanbanTicket } from '@/lib/types'
 
 const TICKET_TEMPLATE = `# {TITLE}
@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/kanban/tickets:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -178,7 +178,7 @@ export async function POST(request: NextRequest) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in POST /api/kanban/tickets:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
