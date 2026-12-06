@@ -271,7 +271,7 @@ export default function ProjectsPage() {
                   <Link
                     href={`/projects/${project.slug}`}
                     onClick={() => setSelectedProject(project.slug)}
-                    className="flex items-center gap-3 min-w-0"
+                    className="flex items-center gap-3 min-w-0 flex-1"
                   >
                     <div className="relative">
                       <div
@@ -288,23 +288,39 @@ export default function ProjectsPage() {
                         <Layers size={12} className="text-white" strokeWidth={2.5} />
                       </div>
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <h3 className="text-[16px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
                         {project.name}
                       </h3>
-                      <p className="text-[12px] font-mono truncate" style={{ color: 'var(--text-muted)' }}>
+                      <p
+                        className="text-[12px] font-mono truncate"
+                        style={{ color: 'var(--text-muted)' }}
+                        title={project.slug}
+                      >
                         {project.slug}
                       </p>
                     </div>
                   </Link>
-                  {typeLabel !== null && (
-                    <span
-                      className="px-2 py-0.5 rounded-md text-[11px] font-medium flex-shrink-0"
-                      style={typeChipStyle(typeLabel)}
+                  {/* The right column: the type chip, and below it the edit button */}
+                  <div className="flex flex-col items-end justify-between gap-1 flex-shrink-0 self-stretch">
+                    {typeLabel !== null && (
+                      <span
+                        className="px-2 py-0.5 rounded-md text-[11px] font-medium flex-shrink-0"
+                        style={typeChipStyle(typeLabel)}
+                      >
+                        {typeLabel}
+                      </span>
+                    )}
+                    <Link
+                      href={`/docs/projects/${encodeURIComponent(project.slug)}/project.md`}
+                      className="inline-flex items-center justify-center rounded-lg p-1 transition-colors hover:text-[var(--text-primary)] hover:bg-[var(--nav-item-hover)] flex-shrink-0"
+                      style={{ color: 'var(--text-muted)' }}
+                      title={`Edit the metadata of ${project.name}`}
+                      aria-label={`Edit the metadata of ${project.name}`}
                     >
-                      {typeLabel}
-                    </span>
-                  )}
+                      <Pencil size={13} />
+                    </Link>
+                  </div>
                 </div>
 
                 {/* The repository of a dev project, above the ticket count */}
@@ -345,14 +361,16 @@ export default function ProjectsPage() {
                 </Link>
 
                 {/* Footer */}
-                <div className="flex items-center justify-between mt-3 pt-3" style={{ borderTop: '1px solid var(--divider)' }}>
-                  <div className="flex flex-wrap gap-2">
+                <div className="flex items-center justify-between mt-3 pt-3 gap-2" style={{ borderTop: '1px solid var(--divider)' }}>
+                  {/* The pills are a word cloud: they wrap, every row fills the width,
+                      and the text of a pill never breaks. */}
+                  <div className="flex flex-wrap gap-2 flex-1 min-w-0">
                     {project.ticketCounts && Object.entries(project.ticketCounts).map(([phase, count]) => {
                       const isHigh = count > 10
                       return (
                         <span
                           key={phase}
-                          className="px-2 py-0.5 rounded-md text-[11px] font-medium"
+                          className="px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap flex-grow"
                           style={{
                             background: isHigh ? 'var(--accent-muted)' : 'transparent',
                             color: isHigh ? 'var(--accent-text)' : 'var(--text-muted)',
@@ -364,15 +382,6 @@ export default function ProjectsPage() {
                     })}
                   </div>
                   <div className="flex items-center gap-3 flex-shrink-0">
-                    <Link
-                      href={`/docs/projects/${encodeURIComponent(project.slug)}/project.md`}
-                      className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl transition-colors hover:text-[var(--text-primary)] hover:bg-[var(--nav-item-hover)]"
-                      style={{ color: 'var(--text-muted)' }}
-                      title={`Edit the metadata of ${project.name}`}
-                    >
-                      <Pencil size={13} />
-                      Edit project
-                    </Link>
                     <Link
                       href={`/projects/${project.slug}`}
                       onClick={() => setSelectedProject(project.slug)}

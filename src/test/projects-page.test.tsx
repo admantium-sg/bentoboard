@@ -192,9 +192,64 @@ describe('the type of a project', () => {
     const { default: ProjectsPage } = await import('../app/(app)/projects/page')
     render(createElement(ProjectsPage))
 
-    const edit = await screen.findByText('Edit project')
-    const link = edit.closest('a')
-    expect(link?.getAttribute('href')).toBe('/docs/projects/bentoboard/project.md')
+    const edit = await screen.findByLabelText('Edit the metadata of Bentoboard')
+    expect(edit.getAttribute('href')).toBe('/docs/projects/bentoboard/project.md')
+  })
+})
+
+describe('the card of a project', () => {
+  beforeEach(() => {
+    useBentoStore.setState({ projects: [] })
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it('holds the edit button in the header, not in the footer', async () => {
+    stubFetch([project('bentoboard', { type: 'dev', ticketCounts: { backlog: 16, done: 40 } })])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    const edit = await screen.findByLabelText('Edit the metadata of Bentoboard')
+    const pill = await screen.findByText('16 backlog')
+    const pillRow = pill.parentElement as HTMLElement
+
+    // The header is the row that holds the name of the project.
+    const header = edit.parentElement?.parentElement as HTMLElement
+    expect(within(header).getByText('Bentoboard')).toBeTruthy()
+    // The footer is the row of the pills: the button is not in it.
+    expect(pillRow.contains(edit)).toBe(false)
+    expect(header.contains(pill)).toBe(false)
+    // The button comes before the pills.
+    expect(edit.compareDocumentPosition(pillRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('truncates a long slug next to the edit button', async () => {
+    stubFetch([project('bentoboard', { type: 'dev' })])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    const slug = await screen.findByText('bentoboard')
+    expect(slug.className).toContain('truncate')
+    // The full slug stays in the title, the truncated one shows the ellipsis.
+    expect(slug.getAttribute('title')).toBe('bentoboard')
+  })
+
+  it('keeps the text of a phase pill on one line', async () => {
+    stubFetch([project('bentoboard', { type: 'dev', ticketCounts: { backlog: 16, done: 40 } })])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    const pill = await screen.findByText('16 backlog')
+    // A squeezed pill breaks its own text into two lines without this.
+    expect(pill.className).toContain('whitespace-nowrap')
+    // The pills share the free space of their row.
+    expect(pill.className).toContain('flex-grow')
   })
 })
 
