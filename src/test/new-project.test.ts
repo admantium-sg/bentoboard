@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -172,5 +172,92 @@ describe('creating a project', () => {
     const response = await projectsRoute.POST(postRequest({ slug: 'a/b' }))
 
     expect(response.status).toBe(400)
+  })
+
+  it('writes the project file with the type and the repository', async () => {
+    const { repo, repoDir } = await cloneFixture()
+    activeRepoDir = repoDir
+
+    const response = await projectsRoute.POST(postRequest({
+      slug: 'dev-board',
+      type: 'dev',
+      repo: 'github.com/admantium-sg/dev-board',
+    }))
+
+    expect(response.status).toBe(200)
+
+    const file = path.join(repoDir, 'projects', 'dev-board', 'project.md')
+    expect(existsSync(file)).toBe(true)
+    const content = await readFile(file, 'utf-8')
+    expect(content).toContain('name: dev-board')
+    expect(content).toContain('type: dev')
+    expect(content).toContain('repo: github.com/admantium-sg/dev-board')
+
+    // the file is committed with the folders
+    const listed = await runGit(repo, ['ls-tree', '-r', '--name-only', 'HEAD'])
+    expect(listed).toContain('projects/dev-board/project.md')
+  })
+
+  it('writes no repository for a project without one', async () => {
+    const { repoDir } = await cloneFixture()
+    activeRepoDir = repoDir
+
+    await projectsRoute.POST(postRequest({ slug: 'org-board', type: 'org' }))
+
+    const content = await readFile(path.join(repoDir, 'projects', 'org-board', 'project.md'), 'utf-8')
+    expect(content).toContain('type: org')
+    expect(content).not.toContain('repo:')
+  })
+
+  it('refuses a repository for a project that is not a dev project', async () => {
+    const { repoDir } = await cloneFixture()
+    activeRepoDir = repoDir
+
+    const response = await projectsRoute.POST(postRequest({
+      slug: 'org-board',
+      type: 'org',
+      repo: 'github.com/admantium-sg/org-board',
+    }))
+
+    expect(response.status).toBe(400)
+  })
+
+  it('lists the type and the repository of a project', async () => {
+    const { repoDir } = await cloneFixture()
+    activeRepoDir = repoDir
+
+    await projectsRoute.POST(postRequest({
+      slug: 'dev-board',
+      type: 'dev',
+      repo: 'github.com/admantium-sg/dev-board',
+    }))
+
+    const response = await projectsRoute.GET(getRequest())
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    const project = body.projects.find((entry: { slug: string }) => entry.slug === 'dev-board')
+    expect(project.type).toBe('dev')
+    expect(project.repo).toBe('github.com/admantium-sg/dev-board')
+  })
+
+  it('lists a project without a project file without a type', async () => {
+    const { repoDir } = await cloneFixture()
+    activeRepoDir = repoDir
+
+    // a board that was created before the project file existed
+    await mkdir(path.join(repoDir, 'projects', 'legacy-board', 'backlog'), { recursive: true })
+    await writeFile(path.join(repoDir, 'projects', 'legacy-board', 'backlog', '.gitkeep'), '')
+    await git(['add', '--', 'projects/legacy-board'], repoDir)
+    await git(
+      ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'chore: seed'],
+      repoDir
+    )
+
+    const response = await projectsRoute.GET(getRequest())
+    const body = await response.json()
+    const project = body.projects.find((entry: { slug: string }) => entry.slug === 'legacy-board')
+    expect(project).toBeTruthy()
+    expect(project.type).toBe(null)
+    expect(project.repo).toBe(null)
   })
 })
