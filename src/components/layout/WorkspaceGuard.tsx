@@ -147,6 +147,8 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
   }, [publicPage])
 
   if (error !== null) {
+    // A sign-in that ended is the one error a new sign-in can fix.
+    const signInEnded = error.includes('sign in again')
     return (
       <div className="flex items-center justify-center h-screen bg-[var(--bg-base)]">
         <div className="max-w-md mx-auto p-6 text-center">
@@ -173,7 +175,7 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
             className="text-[20px] font-semibold mb-3"
             style={{ color: 'var(--text-primary)' }}
           >
-            Workspace Not Available
+            GitLab Token Expired
           </h1>
           <p
             className="text-[14px] mb-6 whitespace-pre-line"
@@ -181,6 +183,15 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
           >
             {error}
           </p>
+          {signInEnded && (
+            <a
+              href="/api/auth/github"
+              className="inline-block rounded-xl px-5 py-3 text-[14px] font-medium mb-6"
+              style={{ background: 'var(--accent)', color: 'var(--bg-base)' }}
+            >
+              Login
+            </a>
+          )}
           <div
             className="rounded-xl p-4 text-left"
             style={{ background: 'var(--glass-bg-flat)', border: '1px solid var(--border-subtle)' }}
