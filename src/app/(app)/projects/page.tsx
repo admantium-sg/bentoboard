@@ -6,10 +6,24 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import Link from 'next/link'
-import { ArrowRight, FolderOpen, Layers, Plus } from 'lucide-react'
+import { ArrowRight, FolderOpen, Layers, Pencil, Plus } from 'lucide-react'
+import { projectTypeLabel } from '@/lib/project-meta'
 
 /** The boards of the workspace. */
-type ProjectInfo = { slug: string; name: string; acronym: string; color: string; ticketCounts: Record<string, number>; totalTickets: number }
+type ProjectInfo = { slug: string; name: string; acronym: string; color: string; type: string | null; repo: string | null; ticketCounts: Record<string, number>; totalTickets: number }
+
+/** The types a project can carry. Any other value renders too, trimmed to three characters. */
+const PROJECT_TYPES = [
+  { value: 'dev', label: 'dev — a project with a code repository' },
+  { value: 'org', label: 'org — a group of boards, no code' },
+  { value: 'arc', label: 'arc — archived' },
+]
+
+/** The colours of a type chip. */
+function typeChipStyle(type: string): { background: string; color: string } {
+  if (type === 'dev') return { background: 'var(--accent-muted)', color: 'var(--accent-text)' }
+  return { background: 'var(--glass-bg-flat)', color: 'var(--text-muted)' }
+}
 
 async function loadProjects(): Promise<ProjectInfo[]> {
   const res = await fetch('/api/kanban/projects')
@@ -23,6 +37,8 @@ export default function ProjectsPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [isProjectDialogOpen, setIsProjectDialogOpen] = useState(false)
   const [newProjectName, setNewProjectName] = useState('')
+  const [newProjectType, setNewProjectType] = useState('dev')
+  const [newProjectRepo, setNewProjectRepo] = useState('')
   const [isCreating, setIsCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
 
@@ -57,7 +73,11 @@ export default function ProjectsPage() {
       const res = await fetch('/api/kanban/projects', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ slug: projectSlug }),
+        body: JSON.stringify({
+          slug: projectSlug,
+          type: newProjectType,
+          repo: newProjectType === 'dev' ? newProjectRepo.trim() : null,
+        }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -66,6 +86,7 @@ export default function ProjectsPage() {
       }
       setIsProjectDialogOpen(false)
       setNewProjectName('')
+      setNewProjectRepo('')
       // the new board is in the list right away
       const list = await loadProjects()
       useBentoStore.getState().setProjects(list)
@@ -99,10 +120,11 @@ export default function ProjectsPage() {
     >
       <div className="space-y-4">
         <div>
-          <label className="block text-[13px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+          <label htmlFor="project-name" className="block text-[13px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
             Project Name
           </label>
           <input
+            id="project-name"
             type="text"
             value={newProjectName}
             onChange={(e) => setNewProjectName(e.target.value)}
@@ -114,6 +136,39 @@ export default function ProjectsPage() {
             {projectSlug ? `The board is created in projects/${projectSlug}` : 'Letters, numbers, dots, dashes and underscores.'}
           </p>
         </div>
+        <div>
+          <label htmlFor="project-type" className="block text-[13px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+            Type
+          </label>
+          <select
+            id="project-type"
+            value={newProjectType}
+            onChange={(e) => setNewProjectType(e.target.value)}
+            className="input-glass w-full px-3 py-2 text-[14px]"
+          >
+            {PROJECT_TYPES.map((type) => (
+              <option key={type.value} value={type.value}>{type.label}</option>
+            ))}
+          </select>
+        </div>
+        {newProjectType === 'dev' && (
+          <div>
+            <label htmlFor="project-repo" className="block text-[13px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+              Repository
+            </label>
+            <input
+              id="project-repo"
+              type="text"
+              value={newProjectRepo}
+              onChange={(e) => setNewProjectRepo(e.target.value)}
+              placeholder="github.com/owner/name"
+              className="input-glass w-full px-3 py-2 text-[14px] font-mono"
+            />
+            <p className="mt-1.5 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              The code repository of the project, without the protocol.
+            </p>
+          </div>
+        )}
         {createError !== null && (
           <p role="alert" className="text-[13px]" style={{ color: 'var(--text-danger, #f87171)' }}>
             {createError}
@@ -198,22 +253,26 @@ export default function ProjectsPage() {
           const blocked = (project.ticketCounts?.['blocked'] || 0)
           const done = (project.ticketCounts?.['done'] || 0)
 
+          // The type is a label; a value longer than three characters is trimmed.
+          const typeLabel = projectTypeLabel(project.type)
+          const isArchived = typeLabel === 'arc'
+
           return (
-            <Link
-              key={project.slug}
-              href={`/projects/${project.slug}`}
-              onClick={() => setSelectedProject(project.slug)}
-              className="group"
-            >
+            <div key={project.slug} className="group">
               <div
                 className={`
                   glass-card p-5 transition-all duration-200
                   ${selectedProject === project.slug ? 'border-2 border-[var(--accent)]' : 'border border-[var(--border)]'}
+                  ${isArchived ? 'opacity-70' : ''}
                 `}
               >
                 {/* Header */}
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-3">
+                <div className="flex items-center justify-between mb-3 gap-2">
+                  <Link
+                    href={`/projects/${project.slug}`}
+                    onClick={() => setSelectedProject(project.slug)}
+                    className="flex items-center gap-3 min-w-0"
+                  >
                     <div className="relative">
                       <div
                         className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
@@ -237,11 +296,35 @@ export default function ProjectsPage() {
                         {project.slug}
                       </p>
                     </div>
-                  </div>
+                  </Link>
+                  {typeLabel !== null && (
+                    <span
+                      className="px-2 py-0.5 rounded-md text-[11px] font-medium flex-shrink-0"
+                      style={typeChipStyle(typeLabel)}
+                    >
+                      {typeLabel}
+                    </span>
+                  )}
                 </div>
 
+                {/* The repository of a dev project, above the ticket count */}
+                {project.repo && (
+                  <p
+                    className="text-[11px] font-mono truncate mb-2"
+                    style={{ color: 'var(--text-muted)' }}
+                    title={project.repo}
+                  >
+                    {project.repo}
+                  </p>
+                )}
+
                 {/* Stats */}
-                <div className="flex items-center gap-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                <Link
+                  href={`/projects/${project.slug}`}
+                  onClick={() => setSelectedProject(project.slug)}
+                  className="flex items-center gap-4 text-[12px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
                   <span>{ticketCount} tickets</span>
                   <span>•</span>
                   {inProgress > 0 && (
@@ -259,7 +342,7 @@ export default function ProjectsPage() {
                       {done} done
                     </span>
                   )}
-                </div>
+                </Link>
 
                 {/* Footer */}
                 <div className="flex items-center justify-between mt-3 pt-3" style={{ borderTop: '1px solid var(--divider)' }}>
@@ -280,10 +363,27 @@ export default function ProjectsPage() {
                       )
                     })}
                   </div>
-                  <ArrowRight size={16} className="flex-shrink-0 group-hover:translate-x-1 transition-transform" style={{ color: 'var(--text-muted)' }} />
+                  <div className="flex items-center gap-3 flex-shrink-0">
+                    <Link
+                      href={`/docs/projects/${encodeURIComponent(project.slug)}/project.md`}
+                      className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl transition-colors hover:text-[var(--text-primary)] hover:bg-[var(--nav-item-hover)]"
+                      style={{ color: 'var(--text-muted)' }}
+                      title={`Edit the metadata of ${project.name}`}
+                    >
+                      <Pencil size={13} />
+                      Edit project
+                    </Link>
+                    <Link
+                      href={`/projects/${project.slug}`}
+                      onClick={() => setSelectedProject(project.slug)}
+                      aria-label="Open the board"
+                    >
+                      <ArrowRight size={16} className="flex-shrink-0 group-hover:translate-x-1 transition-transform" style={{ color: 'var(--text-muted)' }} />
+                    </Link>
+                  </div>
                 </div>
               </div>
-            </Link>
+            </div>
           )
         })}
       </div>

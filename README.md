@@ -36,6 +36,27 @@ The board draws one lane per status folder, and dragging a card to another lane 
 
 When you connect a repository, BentoBoard mirrors it as it is. A repository that already has a board stays untouched. A repository with content but without a board gets a project called `default` with the eight status folders, an empty repository also gets the workspace folders `projects/`, `research/`, `inbox/` and `skills/`.
 
+A project can carry a `project.md` at its root, next to the status folders:
+
+```text
+projects/bentoboard/
+├── project.md
+├── backlog/
+└── …
+```
+
+```markdown
+---
+name: bentoboard
+type: dev
+repo: github.com/admantium-sg/bentoboard
+---
+
+Goals and notes, free text.
+```
+
+The frontmatter holds `name`, `type` and `repo` — `name` is the slug, `type` a short label (`dev`, `org`, `arc`, any value renders, trimmed to three characters) and `repo` the code repository of a `dev` project, without the protocol. The overview shows the type as a chip on the card, the repository of a `dev` project above the ticket count, and an **Edit project** button opens the file in the markdown editor. A project without the file renders without a type.
+
 A ticket is one markdown file inside a status folder. Its name gives the ticket id, the acronym and the number, so `DASH-019-dark-mode.md` is ticket `DASH-019` of acronym `DASH`. The body holds the title and the sections `Description`, `Tasks`, `Acceptance Criteria`, `Questions & Assumption Check`, `Metadata`, `Phase History` and `Attempts`. There is no frontmatter: everything a ticket knows lives in its name and its body.
 
 The app reads those folders when it loads. It shows only the top level at first, so the board opens quickly even when the repository is large. A loading screen shows which stage is ready. Deeper folders and file contents load when you open them.
@@ -57,6 +78,7 @@ A change that another tool made on disk but did not commit stays invisible until
 - Multi-select in the file list: a click on the background of a row selects it, the trash can of any row deletes the whole selection.
 - Views for projects, inbox, research, skills, workspace folders, status and settings.
 - A new board is created in the projects overview: the **New Project** button scaffolds `projects/<slug>/` with one folder per phase.
+- A project carries its type and its code repository in `projects/<slug>/project.md`; the overview shows them on the card.
 - Markdown rendering with react-markdown and remark-gfm.
 - A single newline in a markdown file ends the line: the files of the workspace are written one line per logical line, so a block of labels stays a block of lines.
 - YAML frontmatter is shown as a list of fields above the document, not as prose.

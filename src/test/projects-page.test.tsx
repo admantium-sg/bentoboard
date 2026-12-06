@@ -16,29 +16,34 @@ interface Project {
   name: string
   acronym: string
   color: string
+  type: string | null
+  repo: string | null
   ticketCounts: Record<string, number>
   totalTickets: number
 }
 
-function project(slug: string): Project {
+function project(slug: string, extra: Partial<Project> = {}): Project {
   return {
     slug,
     name: slug.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' '),
     acronym: slug.slice(0, 3).toUpperCase(),
     color: '#3B82F6',
+    type: null,
+    repo: null,
     ticketCounts: {},
     totalTickets: 0,
+    ...extra,
   }
 }
 
 /** The list of the boards grows with every created project. */
-function stubFetch(): ReturnType<typeof vi.fn> {
-  const boards: Project[] = []
+function stubFetch(boards: Project[] = []): ReturnType<typeof vi.fn> {
   const request = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
-      const body = JSON.parse(String(init.body)) as { slug: string }
-      boards.push(project(body.slug))
-      return new Response(JSON.stringify({ success: true, project: project(body.slug) }), {
+      const body = JSON.parse(String(init.body)) as { slug: string; type?: string; repo?: string }
+      const created = project(body.slug, { type: body.type ?? null, repo: body.repo ?? null })
+      boards.push(created)
+      return new Response(JSON.stringify({ success: true, project: created }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       })
@@ -129,5 +134,119 @@ describe('the projects page', () => {
     expect(await screen.findByText('The project already exists')).toBeTruthy()
     // the dialog stays open
     expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+})
+
+describe('the type of a project', () => {
+  beforeEach(() => {
+    useBentoStore.setState({ projects: [] })
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the type as a chip on the card', async () => {
+    stubFetch([project('bentoboard', { type: 'dev' })])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    expect(await screen.findByText('dev')).toBeTruthy()
+  })
+
+  it('trims a type to three characters', async () => {
+    stubFetch([project('bentoboard', { type: 'organization' })])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    expect(await screen.findByText('org')).toBeTruthy()
+    expect(screen.queryByText('organization')).toBe(null)
+  })
+
+  it('shows no chip without a type', async () => {
+    stubFetch([project('plain')])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    expect(await screen.findByText('plain')).toBeTruthy()
+    expect(screen.queryByText('dev')).toBe(null)
+  })
+
+  it('shows the repository of a dev project', async () => {
+    stubFetch([project('bentoboard', { type: 'dev', repo: 'github.com/admantium-sg/bentoboard' })])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    const repo = await screen.findByText('github.com/admantium-sg/bentoboard')
+    expect(repo.getAttribute('title')).toBe('github.com/admantium-sg/bentoboard')
+  })
+
+  it('has an Edit project button that opens the project file', async () => {
+    stubFetch([project('bentoboard', { type: 'dev' })])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    const edit = await screen.findByText('Edit project')
+    const link = edit.closest('a')
+    expect(link?.getAttribute('href')).toBe('/docs/projects/bentoboard/project.md')
+  })
+})
+
+describe('the New Project dialog', () => {
+  beforeEach(() => {
+    useBentoStore.setState({ projects: [] })
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it('asks for the type and the repository', async () => {
+    const request = stubFetch()
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    fireEvent.click(await screen.findByText('New Project'))
+
+    const dialog = screen.getByRole('dialog')
+    const type = within(dialog).getByLabelText('Type') as HTMLSelectElement
+    expect(type.value).toBe('dev')
+    // the repository belongs to a dev project
+    expect(within(dialog).getByPlaceholderText('github.com/owner/name')).toBeTruthy()
+
+    fireEvent.change(within(dialog).getByPlaceholderText('e.g. bentoboard'), { target: { value: 'My Board' } })
+    fireEvent.change(within(dialog).getByPlaceholderText('github.com/owner/name'), { target: { value: 'github.com/admantium-sg/my-board' } })
+    fireEvent.click(within(dialog).getByText('Create Project'))
+
+    await waitFor(() => {
+      const post = request.mock.calls.find((call) => (call[1] as RequestInit | undefined)?.method === 'POST')
+      expect(post).toBeTruthy()
+      const body = JSON.parse(String((post![1] as RequestInit).body))
+      expect(body.slug).toBe('my-board')
+      expect(body.type).toBe('dev')
+      expect(body.repo).toBe('github.com/admantium-sg/my-board')
+    })
+  })
+
+  it('hides the repository for a project that is not a dev project', async () => {
+    stubFetch()
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    fireEvent.click(await screen.findByText('New Project'))
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Type'), { target: { value: 'org' } })
+
+    expect(within(dialog).queryByPlaceholderText('github.com/owner/name')).toBe(null)
   })
 })

@@ -10,8 +10,8 @@ export function ticketKey(ticket: Pick<KanbanTicket, 'project' | 'id'>): string 
 
 interface FilesystemStore {
   // Projects
-  projects: Array<{ slug: string; name: string; acronym: string; color: string; ticketCounts: Record<string, number>; totalTickets: number }>
-  setProjects: (projects: Array<{ slug: string; name: string; acronym: string; color: string; ticketCounts: Record<string, number>; totalTickets: number }>) => void
+  projects: Array<{ slug: string; name: string; acronym: string; color: string; type?: string | null; repo?: string | null; ticketCounts: Record<string, number>; totalTickets: number }>
+  setProjects: (projects: Array<{ slug: string; name: string; acronym: string; color: string; type?: string | null; repo?: string | null; ticketCounts: Record<string, number>; totalTickets: number }>) => void
 
   // Tickets (indexed by project/id for O(1) lookup)
   tickets: Record<string, KanbanTicket>

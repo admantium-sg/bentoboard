@@ -8,8 +8,9 @@ import { PHASES } from '@/lib/phases'
 import { isSafeSegment, gitPathFor, safeChild, unsafePathStatus } from '@/lib/path-guard'
 import { commitAndPublish } from '@/lib/git/publish'
 import { runSerialized } from '@/lib/git/queue'
-import { headHasPath, runGit } from '@/lib/git/repo'
+import { headFile, headHasPath, readBlob, runGit } from '@/lib/git/repo'
 import { phaseTicketCounts, subdirectoryNames } from '@/lib/git/ticket-source'
+import { emptyProjectMeta, parseProjectMeta, projectFileContent, projectFilePath, type ProjectMeta } from '@/lib/project-meta'
 import { readJsonObject } from '@/lib/security'
 import { HttpError, workspaceForRequest, workspaceGitForRequest } from '@/lib/workspace-request'
 
@@ -18,8 +19,32 @@ interface ProjectInfo {
   name: string
   acronym: string
   color: string
+  type: string | null
+  repo: string | null
   ticketCounts: Record<string, number>
   totalTickets: number
+}
+
+/** The type of a project: a short label, at most three characters are shown. */
+const TYPE_PATTERN = /^[a-z]{1,16}$/
+
+/** The repository of a project: a URL without the protocol. */
+const REPO_PATTERN = /^[a-z0-9.-]+\.[a-z]{2,}(\/[A-Za-z0-9._-]+)*$/
+
+/**
+ * The metadata of a project, read from its `project.md` in HEAD.
+ * A project without the file has no type and no repository.
+ */
+async function readProjectMeta(workspaceRoot: string, slug: string): Promise<ProjectMeta> {
+  const repo = { dir: workspaceRoot, env: process.env }
+  const file = await headFile(repo, projectFilePath(slug))
+  if (file === null) return emptyProjectMeta(slug)
+  try {
+    const content = await readBlob(repo, file.oid)
+    return parseProjectMeta(content, slug)
+  } catch {
+    return emptyProjectMeta(slug)
+  }
 }
 
 /**
@@ -55,11 +80,16 @@ export async function GET(request: NextRequest) {
         // Generate color from project name
         const color = stringToColor(slug)
 
+        // The type and the repository live in the `project.md` of the project.
+        const meta = await readProjectMeta(workspaceRoot, slug)
+
         return {
           slug,
           name,
           acronym,
           color,
+          type: meta.type,
+          repo: meta.repo,
           ticketCounts,
           totalTickets,
         }
@@ -82,9 +112,9 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * Create a project with one folder per phase.
+ * Create a project with one folder per phase and its `project.md`.
  * POST /api/kanban/projects
- * Body: { slug }
+ * Body: { slug, type?, repo? }
  */
 export async function POST(request: NextRequest) {
   try {
@@ -96,6 +126,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'A valid project name is required' }, { status: 400 })
     }
     const name = slug.trim()
+
+    // The type is a short label, the repository belongs to a `dev` project.
+    const rawType = body.type
+    const type = typeof rawType === 'string' && rawType.trim() !== '' ? rawType.trim().toLowerCase() : null
+    if (type !== null && !TYPE_PATTERN.test(type)) {
+      return NextResponse.json({ error: 'The type must be a short label of letters' }, { status: 400 })
+    }
+    const rawRepo = body.repo
+    const repoUrl = typeof rawRepo === 'string' && rawRepo.trim() !== '' ? rawRepo.trim().replace(/^https?:\/\//, '') : null
+    if (repoUrl !== null && !REPO_PATTERN.test(repoUrl)) {
+      return NextResponse.json({ error: 'The repository must be a URL without the protocol' }, { status: 400 })
+    }
+    if (repoUrl !== null && type !== 'dev') {
+      return NextResponse.json({ error: 'Only a dev project has a repository' }, { status: 400 })
+    }
 
     const workspace = await workspaceGitForRequest(request)
     const workspaceRoot = workspace.repo.dir
@@ -118,6 +163,9 @@ export async function POST(request: NextRequest) {
           created.push(`${BOARD_ROOT}/${name}/${phase}/.gitkeep`)
         }
 
+        // The metadata of the project: the type and the repository.
+        fs.writeFileSync(path.join(base, 'project.md'), projectFileContent({ name, type, repo: repoUrl }), 'utf-8')
+
         const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
         const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
         if (changed.length > 0) {
@@ -126,7 +174,7 @@ export async function POST(request: NextRequest) {
 
         return NextResponse.json({
           success: true,
-          project: { slug: name, name: displayName(name), acronym: acronymOf(name), color: stringToColor(name) },
+          project: { slug: name, name: displayName(name), acronym: acronymOf(name), color: stringToColor(name), type, repo: repoUrl },
         })
       } catch (error) {
         // A half-built project is removed again; the repository keeps what was committed.
