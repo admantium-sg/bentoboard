@@ -33,6 +33,8 @@ interface SyncStatus {
   lastPushAt: string | null
   lastResult: 'ok' | 'failed' | 'conflict' | 'reset'
   conflict?: string
+  /** Why the last push failed. */
+  error?: string
 }
 
 interface LastCommit {
@@ -239,6 +241,10 @@ export default function SettingsPage() {
     'rounded-xl px-3 py-1.5 text-[13px] font-medium transition-opacity hover:opacity-80 disabled:opacity-50'
   const actionStyle = { background: 'var(--glass-bg-flat)', border: '1px solid var(--border-subtle)' }
 
+  // The reason of the last push, named for the user.
+  const reason = status === null ? null : status.error ?? status.conflict ?? null
+  const signInExpired = reason !== null && reason.includes('sign in again')
+
   return (
     <div className="animate-fade-in max-w-2xl">
       <PageHeader title="Settings" description="Configure BentoBoard" />
@@ -337,6 +343,21 @@ export default function SettingsPage() {
                 {status !== null && ` · ${status.lastResult}`}
                 {status !== null && status.ahead > 0 && ` · ${status.ahead} ahead`}
               </p>
+              {status !== null && status.lastResult !== 'ok' && reason !== null && (
+                <p className="text-[12px] mt-1" style={{ color: 'var(--text-danger, #f87171)' }}>
+                  {reason}
+                </p>
+              )}
+              {signInExpired && (
+                <button
+                  type="button"
+                  onClick={() => { router.push('/connect') }}
+                  className={`${actionClass} mt-2`}
+                  style={actionStyle}
+                >
+                  Sign in again
+                </button>
+              )}
             </div>
 
             <div>

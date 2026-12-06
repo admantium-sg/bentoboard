@@ -8,6 +8,8 @@ export interface SyncStatus {
   lastResult: 'ok' | 'failed' | 'conflict' | 'reset'
   /** What happened, in words. */
   conflict?: string
+  /** Why the last push failed, in words. */
+  error?: string
 }
 
 const statuses = new Map<string, SyncStatus>()
@@ -58,6 +60,7 @@ export function reportPublish(
       lastPushAt: new Date().toISOString(),
       lastResult: 'ok',
       conflict: undefined,
+      error: undefined,
     })
   }
 
@@ -67,6 +70,7 @@ export function reportPublish(
       ...base,
       lastResult: 'reset',
       conflict: `The clone follows the remote, ${files.length} ${files.length === 1 ? 'file' : 'files'} conflicted: ${files.join(', ')}`,
+      error: undefined,
     })
   }
 
@@ -75,6 +79,6 @@ export function reportPublish(
   return setSyncStatus(login, {
     ...base,
     lastResult: 'failed',
-    conflict: report.error ?? 'The push failed',
+    error: report.error ?? 'The push failed',
   })
 }

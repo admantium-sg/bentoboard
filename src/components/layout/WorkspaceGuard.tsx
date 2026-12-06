@@ -38,6 +38,7 @@ function isSyncStatus(value: unknown): value is SyncStatus {
   if (!('lastResult' in value)) return false
   if (value.lastResult !== 'ok' && value.lastResult !== 'failed' && value.lastResult !== 'conflict') return false
   if ('conflict' in value && typeof value.conflict !== 'string') return false
+  if ('error' in value && typeof value.error !== 'string') return false
   return true
 }
 
