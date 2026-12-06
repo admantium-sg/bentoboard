@@ -10,6 +10,7 @@ import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
 
+import { isDoneContent } from './done-marker'
 import { headFile, lastCommitTime, listTreeRecursive, readBlobBytes, type GitRepo } from './git/repo'
 
 const DB_FILE = '.leave-db.jsonl'
@@ -120,65 +121,64 @@ async function fileState(workspaceRoot: string, filePath: string): Promise<FileS
   }
 }
 
-/** Mark a file as done */
-export async function markDone(workspaceRoot: string, filePath: string): Promise<LeaveEntry> {
-  const state = await fileState(workspaceRoot, filePath)
-  if (state === null) throw new Error(`File not found in the repository: ${filePath}`)
-  const now = new Date().toISOString()
+/**
+ * The hash of a content.
+ *
+ * The same hash as the one of the file in the repository, so the database and the
+ * file can be compared.
+ */
+export function contentMd5(content: string | Buffer): string {
+  return computeMd5(Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8'))
+}
 
+/**
+ * Write the state of a file into the local database.
+ *
+ * The database is local bookkeeping: it holds the hash that tells a modified file
+ * from an untouched one. The state itself lives in the file — the marker in the
+ * frontmatter — so the database never decides whether a file is done.
+ */
+export function recordStatus(
+  workspaceRoot: string,
+  filePath: string,
+  status: LeaveStatus,
+  md5: string
+): LeaveEntry {
+  const now = new Date().toISOString()
   const entry: LeaveEntry = {
     path: filePath,
-    status: 'done',
-    md5: state.md5,
+    status,
+    md5,
     created_at: now,
-    done_at: now,
-    md5_at_done: state.md5,
-    size: state.size,
-    mtime: state.mtime,
+    ...(status === 'done' ? { done_at: now, md5_at_done: md5 } : {}),
   }
 
   upsertEntry(workspaceRoot, entry)
   return entry
+}
+
+/** Mark a file as done */
+export async function markDone(workspaceRoot: string, filePath: string): Promise<LeaveEntry> {
+  const state = await fileState(workspaceRoot, filePath)
+  if (state === null) throw new Error(`File not found in the repository: ${filePath}`)
+
+  return recordStatus(workspaceRoot, filePath, 'done', state.md5)
 }
 
 /** Reopen a file (mark as open) */
 export async function markOpen(workspaceRoot: string, filePath: string): Promise<LeaveEntry> {
   const state = await fileState(workspaceRoot, filePath)
   if (state === null) throw new Error(`File not found in the repository: ${filePath}`)
-  const now = new Date().toISOString()
 
-  const entry: LeaveEntry = {
-    path: filePath,
-    status: 'open',
-    md5: state.md5,
-    created_at: now,
-    size: state.size,
-    mtime: state.mtime,
-  }
-
-  upsertEntry(workspaceRoot, entry)
-  return entry
+  return recordStatus(workspaceRoot, filePath, 'open', state.md5)
 }
 
 /** Keep done (update md5_at_done to current md5) */
 export async function keepDone(workspaceRoot: string, filePath: string): Promise<LeaveEntry> {
   const state = await fileState(workspaceRoot, filePath)
   if (state === null) throw new Error(`File not found in the repository: ${filePath}`)
-  const now = new Date().toISOString()
 
-  const entry: LeaveEntry = {
-    path: filePath,
-    status: 'done',
-    md5: state.md5,
-    created_at: now,
-    done_at: now,
-    md5_at_done: state.md5,
-    size: state.size,
-    mtime: state.mtime,
-  }
-
-  upsertEntry(workspaceRoot, entry)
-  return entry
+  return recordStatus(workspaceRoot, filePath, 'done', state.md5)
 }
 
 /** Scan the repository and return all tracked files with current state */
@@ -198,13 +198,16 @@ export async function scanWorkspace(workspaceRoot: string): Promise<LeaveEntry[]
     const content = await readBlobBytes(repo, file.oid)
     const currentMd5 = computeMd5(content)
     const now = new Date().toISOString()
+    // The marker in the file decides whether the file is done. The database only
+    // holds the hash that tells a modified file from an untouched one.
+    const markerDone = isDoneContent(content.toString('utf8'))
 
     if (existing) {
-      const matchesDone = existing.md5_at_done !== undefined && currentMd5 === existing.md5_at_done
-      const modified = !matchesDone && existing.status === 'done'
+      const changed = existing.md5_at_done !== undefined && currentMd5 !== existing.md5_at_done
+      const status: LeaveStatus = markerDone ? (changed ? 'modified' : 'done') : 'open'
       const entry: LeaveEntry = {
         ...existing,
-        status: matchesDone ? 'done' : modified ? 'modified' : existing.status,
+        status,
         md5: currentMd5,
         size: file.size,
         mtime: fileMtime,
@@ -213,7 +216,7 @@ export async function scanWorkspace(workspaceRoot: string): Promise<LeaveEntry[]
     } else {
       const entry: LeaveEntry = {
         path: file.path,
-        status: 'open',
+        status: markerDone ? 'done' : 'open',
         md5: currentMd5,
         created_at: now,
         size: file.size,

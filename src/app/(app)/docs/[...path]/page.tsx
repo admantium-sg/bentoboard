@@ -13,7 +13,7 @@ import { pathHref } from '@/lib/path-href'
 import { encodePathSegments, pathFromRoute } from '@/lib/path-decode'
 import { deletePaths } from '@/lib/utils'
 import { lastExplorerPath } from '@/lib/explorer-path'
-import type { LeaveEntry } from '@/lib/leave-tracker'
+import { isDoneContent, markDoneContent } from '@/lib/done-marker'
 
 export default function DocEditorPage() {
   const pathname = usePathname()
@@ -31,7 +31,7 @@ export default function DocEditorPage() {
   const upsertDoc = useBentoStore((s) => s.upsertDoc)
   const { error, showError, dismissError } = useErrorPopup()
   const [expectedHash, setExpectedHash] = useState<string | null>(null)
-  const [leaveStatus, setLeaveStatus] = useState<LeaveEntry['status'] | null>(null)
+  const [isDone, setIsDone] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
 
@@ -51,6 +51,8 @@ export default function DocEditorPage() {
         setContent(loaded)
         setOriginalContent(loaded)
         setExpectedHash(data.hash ?? null)
+        // The marker of a done file lives in its frontmatter.
+        setIsDone(isDoneContent(loaded))
         setTitle(data.title || docPath.split('/').pop() || 'Untitled')
       } catch (fetchError) {
         if (!controller.signal.aborted) {
@@ -66,29 +68,6 @@ export default function DocEditorPage() {
     return () => controller.abort()
   }, [path, encodedPath, showError])
 
-  useEffect(() => {
-    if (!path) return
-    const docPath = path
-    const controller = new AbortController()
-
-    async function fetchLeaveStatus() {
-      try {
-        const res = await fetch(`/api/leave-tracker/entries?path=${encodeURIComponent(docPath)}`, { signal: controller.signal })
-        if (!res.ok) return
-        const data = await res.json()
-        if (!controller.signal.aborted) {
-          setLeaveStatus(data.entry?.status ?? null)
-        }
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          console.error('Failed to fetch leave status:', err)
-        }
-      }
-    }
-    fetchLeaveStatus()
-    return () => controller.abort()
-  }, [path])
-
   async function handleMarkDone() {
     if (!path) return
     try {
@@ -103,7 +82,11 @@ export default function DocEditorPage() {
         const reason = data && typeof data.error === 'string' ? data.error : null
         throw new Error(reason ?? `Failed to mark done (${res.status})`)
       }
-      setLeaveStatus('done')
+      // The marker is in the file now: the content of the editor follows it.
+      const marked = markDoneContent(content)
+      setContent(marked)
+      setOriginalContent(marked)
+      setIsDone(true)
     } catch (err) {
       // A failed request must be visible: without this the button looks dead.
       showError(err instanceof Error ? err.message : 'Failed to mark done')
@@ -219,7 +202,7 @@ export default function DocEditorPage() {
           >
             Delete
           </Button>
-          {leaveStatus === 'done' ? (
+          {isDone ? (
             <span className="text-[13px] px-3 py-1.5 rounded-lg flex items-center gap-1.5" style={{ background: 'var(--glass-bg-flat)', color: 'var(--success)' }}>
               <Check size={13} /> Done
             </span>

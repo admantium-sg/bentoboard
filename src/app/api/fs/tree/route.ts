@@ -4,6 +4,7 @@ import fs from 'fs'
 import path from 'path'
 
 import { buildTree, type TreeEntryInput } from '@/lib/file-tree'
+import { isDoneContent } from '@/lib/done-marker'
 import { lastCommitDates, listTreeRecursiveWithDirs, type GitRepo } from '@/lib/git/repo'
 import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
@@ -19,6 +20,21 @@ function fileModifiedAt(workspaceRoot: string, gitPath: string): string | undefi
     return fs.statSync(path.join(workspaceRoot, gitPath)).mtime.toISOString()
   } catch {
     return undefined
+  }
+}
+
+/**
+ * Is the file done?
+ *
+ * The marker lives in the frontmatter of the file. Only a markdown file can carry
+ * one, so the other files are never read.
+ */
+function fileIsDone(workspaceRoot: string, gitPath: string): boolean {
+  if (!gitPath.toLowerCase().endsWith('.md')) return false
+  try {
+    return isDoneContent(fs.readFileSync(path.join(workspaceRoot, gitPath), 'utf-8'))
+  } catch {
+    return false
   }
 }
 
@@ -55,11 +71,13 @@ export async function GET(request: NextRequest) {
       }
       if (entry.type !== 'blob') continue
       const modifiedAt = dates.get(entry.path) ?? fileModifiedAt(workspaceRoot, entry.path)
+      const done = fileIsDone(workspaceRoot, entry.path)
       items.push({
         path: entryPath,
         type: 'file',
         size: entry.size,
         ...(modifiedAt === undefined ? {} : { modifiedAt }),
+        ...(done ? { done } : {}),
       })
     }
 

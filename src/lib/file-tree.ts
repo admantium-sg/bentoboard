@@ -12,6 +12,8 @@ export interface TreeNode {
   size?: number
   /** The last change of a file, as an ISO date. Only files carry it. */
   modifiedAt?: string
+  /** The file is done: its frontmatter says `status: done`. Only files carry it. */
+  done?: boolean
   children?: TreeNode[]
 }
 
@@ -20,6 +22,7 @@ export interface TreeEntryInput {
   type: 'file' | 'directory'
   size?: number
   modifiedAt?: string
+  done?: boolean
 }
 
 /** Names that never show up in the explorer. */
@@ -97,6 +100,7 @@ export function buildTree(entries: TreeEntryInput[]): TreeNode[] {
       type: 'file',
       ...(entry.size === undefined ? {} : { size: entry.size }),
       ...(entry.modifiedAt === undefined ? {} : { modifiedAt: entry.modifiedAt }),
+      ...(entry.done === undefined ? {} : { done: entry.done }),
     })
   }
 
@@ -132,6 +136,8 @@ export interface FlatFile {
   size?: number
   /** The last change of the file, as an ISO date. */
   modifiedAt?: string
+  /** The file is done: its frontmatter says `status: done`. */
+  done?: boolean
 }
 
 /**
@@ -149,6 +155,7 @@ export function flattenFiles(nodes: TreeNode[]): FlatFile[] {
           path: node.path,
           ...(node.size === undefined ? {} : { size: node.size }),
           ...(node.modifiedAt === undefined ? {} : { modifiedAt: node.modifiedAt }),
+          ...(node.done === undefined ? {} : { done: node.done }),
         })
         continue
       }

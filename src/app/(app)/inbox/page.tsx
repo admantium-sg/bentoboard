@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { FileText, Plus } from 'lucide-react'
+import { FileText, Check, Plus } from 'lucide-react'
 
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
@@ -119,7 +119,13 @@ export default function InboxPage() {
                 key={file.path}
                 className="flex items-center gap-2 py-2 px-3 hover:bg-[var(--nav-item-hover)] rounded-lg transition-colors"
               >
-                <FileText size={15} strokeWidth={1.6} className="flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
+                {file.done === true ? (
+                  <span title="Done" aria-label="Done" className="flex-shrink-0 flex items-center">
+                    <Check size={15} strokeWidth={2} style={{ color: 'var(--success)' }} />
+                  </span>
+                ) : (
+                  <FileText size={15} strokeWidth={1.6} className="flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
+                )}
                 {isDocument(file.name) ? (
                   <Link
                     href={pathHref('/docs', `${ROOT}/${file.path}`)}
