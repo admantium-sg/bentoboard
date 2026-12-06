@@ -72,6 +72,17 @@ function MenuLink({
   )
 }
 
+/**
+ * The reason of a failed push, short enough for the status line.
+ * The full text stays in the tooltip of the line.
+ */
+function statusReason(status: SyncStatus): string | undefined {
+  if (status.lastResult === 'ok') return undefined
+  const reason = status.error ?? status.conflict
+  if (reason === undefined || reason === '') return undefined
+  return reason.length > 48 ? `${reason.slice(0, 45)}…` : reason
+}
+
 function isSyncStatus(value: unknown): value is SyncStatus {
   if (typeof value !== 'object' || value === null) return false
   if (!('repoPath' in value) || typeof value.repoPath !== 'string') return false
@@ -79,6 +90,7 @@ function isSyncStatus(value: unknown): value is SyncStatus {
   if (!('ahead' in value) || typeof value.ahead !== 'number') return false
   if (!('lastPushAt' in value) || !('lastResult' in value)) return false
   if ('conflict' in value && typeof value.conflict !== 'string') return false
+  if ('error' in value && typeof value.error !== 'string') return false
 
   return typeof value.lastPushAt === 'string' || value.lastPushAt === null
 }
@@ -114,6 +126,9 @@ export function Sidebar() {
   const isMountain = theme === 'mountain'
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`)
+
+  // The reason of a failed push, named next to the state of the branch.
+  const reason = syncStatus === null ? undefined : statusReason(syncStatus)
 
   return (
     <aside
@@ -235,9 +250,10 @@ export function Sidebar() {
           <div
             className="px-3 py-2 text-[11px] font-mono truncate"
             style={{ color: syncStatus.lastResult === 'ok' ? 'var(--text-muted)' : '#f87171' }}
-            title={syncStatus.conflict ?? syncStatus.lastPushAt ?? undefined}
+            title={syncStatus.error ?? syncStatus.conflict ?? syncStatus.lastPushAt ?? undefined}
           >
             git: {syncStatus.branch} · {syncStatus.lastResult}
+            {reason !== undefined && ` · ${reason}`}
           </div>
         )}
 

@@ -281,6 +281,57 @@ export async function fetchBranch(repo: GitRepo, branch: string): Promise<void> 
   await runGit(repo, ['fetch', 'origin', branch])
 }
 
+export interface BranchPreparation {
+  ok: boolean
+  /** What went wrong, when something did. */
+  error?: string
+}
+
+/**
+ * Make sure a commit lands on the default branch and on top of the remote.
+ *
+ * A clone that sits on another branch or on a detached HEAD would publish the wrong
+ * thing. A branch that fell behind is fast-forwarded, so the commit sits on the
+ * remote. A branch that cannot be fast-forwarded is left alone: the publish
+ * integrates the remote on its own.
+ */
+export async function prepareDefaultBranch(
+  repo: GitRepo,
+  branch: string
+): Promise<BranchPreparation> {
+  if (branch === '') return { ok: true }
+
+  try {
+    const current = (await runGit(repo, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim()
+    if (current !== branch) await runGit(repo, ['checkout', branch])
+  } catch (error) {
+    return { ok: false, error: gitError(error) }
+  }
+
+  const fastForward = async (): Promise<string | null> => {
+    try {
+      await runGit(repo, ['merge', '--ff-only', `origin/${branch}`])
+      return null
+    } catch (error) {
+      return gitError(error)
+    }
+  }
+
+  const failure = await fastForward()
+  if (failure === null) return { ok: true }
+
+  // A shallow clone cannot fast-forward: the history it needs is not on the disk yet.
+  const shallow = await runGit(repo, ['rev-parse', '--is-shallow-repository']).catch(() => '')
+  if (shallow.trim() === 'true') {
+    await runGit(repo, ['fetch', '--unshallow']).catch(() => '')
+    const retry = await fastForward()
+    if (retry === null) return { ok: true }
+    return { ok: false, error: retry }
+  }
+
+  return { ok: false, error: failure }
+}
+
 export interface RebaseResult {
   ok: boolean
   /** The files the rebase stopped on. */

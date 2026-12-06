@@ -1,4 +1,5 @@
 import { authStore } from './auth/github'
+import { resolveGitHubToken } from './auth/resolve'
 import { loadConfig } from './git/config'
 import type { PublishTarget } from './git/publish'
 import { makeGitEnv } from './git/repo'
@@ -10,6 +11,10 @@ export interface WorkspaceLookup {
     repoPath: string
     defaultBranch?: string
     githubToken?: string
+    /** ISO date when the GitHub token runs out, empty when it does not expire. */
+    tokenExpiresAt?: string | null
+    /** The refresh token of GitHub, empty when there is none. */
+    refreshToken?: string
   } | null>
 }
 
@@ -72,14 +77,26 @@ export async function workspaceGitForRequest(request: Request): Promise<Workspac
   const branch = connection.defaultBranch ?? ''
   const stateDir = stateDirForRepo(connection.repoPath)
 
+  // A token that ran out while the session was open is refreshed before the write
+  // reaches the remote. A token that cannot be refreshed is used as it is: the write
+  // stays local and the push names the reason.
+  const resolution = await resolveGitHubToken(user.login, {
+    token,
+    expiresAt: connection.tokenExpiresAt ?? null,
+    refreshToken: connection.refreshToken ?? '',
+  })
+  const resolved = resolution.token
+
   return {
     repo: {
       dir: connection.repoPath,
-      env: token === '' ? process.env : makeGitEnv(token, 'oauth2', stateDir),
+      env: resolved === '' ? process.env : makeGitEnv(resolved, 'oauth2', stateDir),
     },
     branch,
-    token,
+    token: resolved,
     login: user.login,
     stateDir,
+    tokenExpiresAt: connection.tokenExpiresAt ?? null,
+    refreshToken: connection.refreshToken ?? '',
   }
 }

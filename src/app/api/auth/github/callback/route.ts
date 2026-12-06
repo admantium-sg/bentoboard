@@ -8,6 +8,7 @@ import {
   SESSION_MAX_AGE,
   STATE_COOKIE,
 } from '@/lib/auth/github'
+import { expiresAtFrom } from '@/lib/auth/github-token'
 import { loadConfig } from '@/lib/git/config'
 
 function authError(request: NextRequest, origin: string) {
@@ -29,14 +30,19 @@ export async function GET(request: NextRequest) {
   if (!(await store.consumeState(state))) return authError(request, config.appOrigin)
 
   try {
-    const { profile, token } = await exchangeGitHubCode({
+    const { profile, token, refreshToken, expiresIn } = await exchangeGitHubCode({
       code,
       clientId: config.githubClientId,
       clientSecret: config.githubClientSecret,
       redirectUri: new URL('/api/auth/github/callback', config.appOrigin).toString(),
     })
     await store.upsertUser(profile)
-    await store.setGitHubToken(profile.login, token)
+    // The lifetime of the token is kept with it: a session that outlives the token
+    // refreshes it instead of failing every push.
+    await store.setGitHubToken(profile.login, token, {
+      expiresAt: expiresAtFrom(expiresIn, Date.now()),
+      refreshToken: refreshToken !== '' ? refreshToken : null,
+    })
     const session = await store.createSession(profile.login)
 
     const response = NextResponse.redirect(new URL('/connect', config.appOrigin), { status: 302 })
