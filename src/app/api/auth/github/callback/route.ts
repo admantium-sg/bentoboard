@@ -9,6 +9,7 @@ import {
   STATE_COOKIE,
 } from '@/lib/auth/github'
 import { expiresAtFrom } from '@/lib/auth/github-token'
+import { newSignInId } from '@/lib/auth/session-store'
 import { loadConfig } from '@/lib/git/config'
 
 function authError(request: NextRequest, origin: string) {
@@ -38,15 +39,18 @@ export async function GET(request: NextRequest) {
     })
     await store.upsertUser(profile)
     // The lifetime of the token is kept with it: a session that outlives the token
-    // refreshes it instead of failing every push.
+    // refreshes it instead of failing every push. The id of the sign-in binds the
+    // session to it: a later sign-in ends this session.
+    const signInId = newSignInId()
     await store.setGitHubToken(profile.login, token, {
       expiresAt: expiresAtFrom(expiresIn, Date.now()),
       refreshToken: refreshToken !== '' ? refreshToken : null,
+      id: signInId,
     })
-    const session = await store.createSession(profile.login)
+    const session = await store.createSession(profile.login, signInId)
 
     const response = NextResponse.redirect(new URL('/connect', config.appOrigin), { status: 302 })
-    response.cookies.set(SESSION_COOKIE, session, authCookie(SESSION_MAX_AGE))
+    response.cookies.set(SESSION_COOKIE, session, authCookie(SESSION_MAX_AGE, 'strict'))
     response.cookies.set(STATE_COOKIE, '', authCookie(0))
     return response
   } catch {

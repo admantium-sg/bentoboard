@@ -84,7 +84,7 @@ beforeEach(() => {
   vi.mocked(loadConfig).mockReturnValue(config)
   setWorkspaceLookup({
     userForToken: vi.fn(async () => ({ login: 'alice' })),
-    getConnection: vi.fn(async () => ({ repoPath: repoDir })),
+    getConnection: vi.fn(async () => ({ repoPath: repoDir, githubToken: 'gh-token' })),
   })
 })
 

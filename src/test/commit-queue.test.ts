@@ -137,7 +137,7 @@ beforeEach(() => {
   } satisfies GitHubConfig)
   setWorkspaceLookup({
     userForToken: vi.fn(async () => ({ login: 'alice' })),
-    getConnection: vi.fn(async () => ({ repoPath: activeRepoDir })),
+    getConnection: vi.fn(async () => ({ repoPath: activeRepoDir, githubToken: 'gh-token' })),
   })
 })
 

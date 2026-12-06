@@ -99,6 +99,16 @@ All three variables are required. `BENTOBOARD_APP_ORIGIN` is the URL you open in
 
 Optional variables are `BENTOBOARD_STATE_DIR` (default `$BENTOBOARD_ROOT_DIR/.bentoboard`, so `BENTOBOARD_ROOT_DIR` is required when it is unset), `BENTOBOARD_PUSH_INTERVAL_MS` (default `60000`, one minute — the loop that fetches the changes of the other writers), `BENTOBOARD_GIT_AUTHOR_NAME` and `BENTOBOARD_GIT_AUTHOR_EMAIL`. There is no local workspace mode and no Basic authentication. The standalone build does not include bundled study content.
 
+### Sessions and the GitHub token
+
+The sign-in is a GitHub OAuth sign-in. The session lives in the cookie `bb_session`: it is `httpOnly`, `secure` in production, `sameSite=strict` and it is valid for 8 hours. The cookie of the OAuth state (`bb_oauth_state`) stays `sameSite=lax`, because it comes back from GitHub with a navigation.
+
+The session is bound to the sign-in. Every sign-in gets an id; the id is kept with the token, and every session of the login keeps the id of the sign-in it belongs to. A new sign-in ends the sessions of the earlier sign-in, so a stolen cookie of the earlier sign-in does not work any more. A refresh of the token (see below) keeps the id and therefore keeps the session.
+
+The GitHub token is checked before it is used. A token with a known lifetime that ran out is expired without a call to GitHub; an otherwise valid token is confirmed against `https://api.github.com/user`, the result is cached for five minutes. A token that GitHub refuses is revoked. In both cases the request is answered with `401` and the session is dropped — the user has to sign in again.
+
+A token that runs out is refreshed with the refresh token of the OAuth app (see `src/lib/auth/github-token.ts`). A refresh happens before a remote operation if the lifetime is known, and once more after a push fails with an authentication error. If there is no refresh token, or the refresh fails, the status line and the settings show `The GitHub sign-in expired — sign in again`.
+
 ### Development
 
 Start the development server:

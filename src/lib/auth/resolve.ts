@@ -20,6 +20,8 @@ export interface TokenResolution {
   refreshed: boolean
   /** The sign-in is gone and cannot be refreshed: the user has to sign in again. */
   expired: boolean
+  /** ISO date when the token in use runs out, empty when it does not expire. */
+  expiresAt: string | null
 }
 
 export interface TokenOptions {
@@ -55,6 +57,21 @@ export async function refreshToken(
   input: TokenInput,
   options: TokenOptions = {}
 ): Promise<string | null> {
+  const fresh = await refreshWithExpiry(login, input, options)
+  return fresh === null ? null : fresh.token
+}
+
+/**
+ * The refresh of the GitHub token of a login, with the lifetime of the new token.
+ *
+ * Returns null when the token cannot be refreshed: there is no refresh token, or
+ * GitHub refuses the old one.
+ */
+export async function refreshWithExpiry(
+  login: string,
+  input: TokenInput,
+  options: TokenOptions = {}
+): Promise<{ token: string; expiresAt: string | null } | null> {
   if (input.refreshToken === undefined || input.refreshToken === '') return null
 
   const { clientId, clientSecret } = credentials(options)
@@ -79,7 +96,7 @@ export async function refreshToken(
     console.error(`The refreshed GitHub token of ${login} could not be stored:`, error)
   }
 
-  return payload.accessToken
+  return { token: payload.accessToken, expiresAt }
 }
 
 /**
@@ -95,12 +112,17 @@ export async function resolveGitHubToken(
 ): Promise<TokenResolution> {
   const now = options.now ?? Date.now()
   if (!isTokenExpired(input.expiresAt, now)) {
-    return { token: input.token, refreshed: false, expired: false }
+    return {
+      token: input.token,
+      refreshed: false,
+      expired: false,
+      expiresAt: input.expiresAt ?? null,
+    }
   }
 
-  const fresh = await refreshToken(login, input, options)
+  const fresh = await refreshWithExpiry(login, input, options)
   if (fresh === null) {
-    return { token: input.token, refreshed: false, expired: true }
+    return { token: input.token, refreshed: false, expired: true, expiresAt: input.expiresAt ?? null }
   }
-  return { token: fresh, refreshed: true, expired: false }
+  return { token: fresh.token, refreshed: true, expired: false, expiresAt: fresh.expiresAt }
 }

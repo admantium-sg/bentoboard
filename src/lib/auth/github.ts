@@ -15,7 +15,8 @@ export interface GitHubIdentity {
 
 export const SESSION_COOKIE = 'bb_session'
 export const STATE_COOKIE = 'bb_oauth_state'
-export const SESSION_MAX_AGE = 7 * 24 * 60 * 60
+/** The session lives one work day. */
+export const SESSION_MAX_AGE = 8 * 60 * 60
 export const STATE_MAX_AGE = 10 * 60
 
 const AUTHORIZE_ENDPOINT = 'https://github.com/login/oauth/authorize'
@@ -33,11 +34,18 @@ export function authStore(config: AppConfig = loadConfig()): AuthStore {
   return sharedStore
 }
 
-export function authCookie(maxAge: number) {
+/**
+ * The cookie of a sign-in.
+ *
+ * The session cookie is `strict`: it is only sent to the app itself. The state
+ * cookie of the OAuth dance has to be `lax`, it comes back from GitHub with a
+ * navigation.
+ */
+export function authCookie(maxAge: number, sameSite: 'lax' | 'strict' = 'lax') {
   return {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax' as const,
+    sameSite,
     path: '/',
     maxAge,
   }

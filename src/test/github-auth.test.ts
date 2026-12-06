@@ -273,9 +273,9 @@ describe('GitHub callback', () => {
     expect(sessionCookie).toBeDefined()
     if (sessionCookie === undefined) throw new Error('Missing bb_session cookie')
     expect(sessionCookie.httpOnly).toBe(true)
-    expect(sessionCookie.sameSite).toBe('lax')
+    expect(sessionCookie.sameSite).toBe('strict')
     expect(sessionCookie.path).toBe('/')
-    expect(sessionCookie.maxAge).toBe(7 * 24 * 60 * 60)
+    expect(sessionCookie.maxAge).toBe(8 * 60 * 60)
     await expect(store.userForToken(sessionCookie.value)).resolves.toEqual(expectedProfile)
     expect(JSON.stringify(expectedProfile)).not.toContain('ghp_one_time_token')
   })
@@ -313,9 +313,13 @@ describe('session routes', () => {
     expect(response.cookies.get('bb_oauth_state')?.maxAge).toBe(0)
   })
 
-  it('deletes the session and clears the cookie on logout', async () => {
+  it('deletes every session of the login and clears the cookie on logout', async () => {
     await store.upsertUser(expectedProfile)
+    // A session that is not bound to a sign-in — the sessions of an earlier version
+    // of the app. They are not rotated, and the logout has to end them too.
+    await store.setGitHubToken(expectedProfile.login, 'gh-token', { id: null })
     const token = await store.createSession(expectedProfile.login)
+    const other = await store.createSession(expectedProfile.login)
 
     const response = await logoutRoute.POST(githubRequest('/api/logout', `bb_session=${token}`))
     const sessionCookie = response.cookies.get('bb_session')
@@ -323,6 +327,8 @@ describe('session routes', () => {
     expect(response.status).toBe(302)
     expect(sessionCookie?.maxAge).toBe(0)
     await expect(store.userForToken(token)).resolves.toBeNull()
+    // The logout works everywhere: the other session of the login is gone too.
+    await expect(store.userForToken(other)).resolves.toBeNull()
   })
 })
 
