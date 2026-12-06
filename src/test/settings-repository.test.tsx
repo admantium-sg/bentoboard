@@ -49,7 +49,7 @@ describe('the settings page', () => {
     return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       const method = (init as RequestInit | undefined)?.method ?? 'GET'
-      if (method === 'DELETE' && url.includes('/api/github/connection')) {
+      if (method === 'POST' && url.includes('/api/logout')) {
         return jsonResponse({ success: true })
       }
       for (const [pattern, response] of Object.entries(overrides)) {
@@ -90,16 +90,16 @@ describe('the settings page', () => {
     })
   })
 
-  it('asks before the logout and then disconnects', async () => {
+  it('asks before the logout and then signs out', async () => {
     const fetchMock = stubFetch()
     await renderSettings(fetchMock)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Logout' }))
 
     // The dialog asks first, nothing is deleted yet.
-    expect(await screen.findByText('Disconnect the repository')).toBeTruthy()
+    expect(await screen.findByText('Log out')).toBeTruthy()
     expect(fetchMock.mock.calls.filter(([url, init]) =>
-      String(url).includes('/api/github/connection') && (init as RequestInit | undefined)?.method === 'DELETE'
+      String(url).includes('/api/logout') && (init as RequestInit | undefined)?.method === 'POST'
     )).toHaveLength(0)
 
     const confirm = screen.getAllByRole('button', { name: 'Logout' })[1]
@@ -107,10 +107,10 @@ describe('the settings page', () => {
 
     await waitFor(() => {
       const call = fetchMock.mock.calls.find(([url, init]) =>
-        String(url).includes('/api/github/connection') && (init as RequestInit | undefined)?.method === 'DELETE')
+        String(url).includes('/api/logout') && (init as RequestInit | undefined)?.method === 'POST')
       expect(call).toBeTruthy()
     })
-    await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/connect'))
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/'))
   })
 
   it('shows the empty state without a repository', async () => {

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 
 import { listTree, readBlob, type GitRepo } from '@/lib/git/repo'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
 interface AgentStatus {
   agent: string
@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/status:', error)
     return NextResponse.json(

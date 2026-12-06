@@ -1,11 +1,13 @@
 import { Sidebar } from '@/components/layout/Sidebar'
 import { MobileNav } from '@/components/layout/MobileNav'
 import { DataProvider } from '@/components/layout/DataProvider'
+import { AuthRedirect } from '@/components/layout/AuthRedirect'
 import SidebarPaddingSync from '@/components/layout/SidebarPaddingSync'
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <DataProvider>
+      <AuthRedirect />
       <div className="flex h-full min-h-screen">
         {/* Desktop sidebar */}
         <div className="hidden md:block">

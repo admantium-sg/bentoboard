@@ -8,7 +8,7 @@ import { runSerialized } from '@/lib/git/queue'
 import { headHasPath, runGit, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject } from '@/lib/security'
 import { gitPathFor, realInside, resolveInside, unsafePathStatus } from '@/lib/path-guard'
-import { HttpError, workspaceGitForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 
 /**
  * Delete a file or directory.
@@ -86,7 +86,7 @@ export async function DELETE(request: NextRequest) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/fs/delete:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

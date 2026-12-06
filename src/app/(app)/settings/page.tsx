@@ -222,14 +222,20 @@ export default function SettingsPage() {
     setLoggingOut(true)
     setError(null)
     try {
-      const response = await fetch('/api/github/connection', { method: 'DELETE' })
+      // The one way out: the server deletes the sessions, the token, the connection and
+      // the checkout, the browser goes back to the start page.
+      const response = await fetch('/api/logout', {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+      })
       if (!response.ok) {
         const body: unknown = await response.json().catch(() => ({}))
         setError(isRecord(body) && typeof body.error === 'string' ? body.error : 'The logout failed')
         return
       }
       setShowLogout(false)
-      router.push('/connect')
+      router.push('/')
+      router.refresh()
     } catch {
       setError('The logout failed')
     } finally {
@@ -443,8 +449,8 @@ export default function SettingsPage() {
       <Dialog
         isOpen={showLogout}
         onClose={() => setShowLogout(false)}
-        title="Disconnect the repository"
-        description={`The app forgets ${repository || 'the repository'} and deletes its checkout on the server. The GitHub sign-in stays, another repository can be picked right away.`}
+        title="Log out"
+        description={`The app forgets ${repository || 'the repository'}, deletes its checkout on the server and drops the GitHub sign-in. A new sign-in is needed afterwards.`}
       >
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="ghost" size="sm" onClick={() => setShowLogout(false)} disabled={loggingOut}>

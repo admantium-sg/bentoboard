@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 
 import { runGit, type GitRepo } from '@/lib/git/repo'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
 const SEPARATOR = '\x1f'
 
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ commit })
   } catch (error) {
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/git/last-commit:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

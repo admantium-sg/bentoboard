@@ -12,7 +12,7 @@ import { headFile, headHasPath, readBlob, runGit } from '@/lib/git/repo'
 import { phaseTicketCounts, subdirectoryNames } from '@/lib/git/ticket-source'
 import { emptyProjectMeta, parseProjectMeta, projectFileContent, projectFilePath, type ProjectMeta } from '@/lib/project-meta'
 import { readJsonObject } from '@/lib/security'
-import { HttpError, workspaceForRequest, workspaceGitForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceForRequest, workspaceGitForRequest } from '@/lib/workspace-request'
 
 interface ProjectInfo {
   slug: string
@@ -102,7 +102,7 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
@@ -187,7 +187,7 @@ export async function POST(request: NextRequest) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in POST /api/kanban/projects:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

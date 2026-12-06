@@ -11,7 +11,7 @@ import { isPhase } from '@/lib/phases'
 import { readJsonObject } from '@/lib/security'
 import { isSafeSegment, safeChild, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { findTicketFile } from '@/lib/git/ticket-source'
-import { HttpError, workspaceGitForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 import type { KanbanPhase } from '@/lib/types'
 
 function escapeCell(value: string): string {
@@ -147,7 +147,7 @@ export async function POST(
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/kanban/ticket/[project]/[id]/phase:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

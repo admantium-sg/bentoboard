@@ -3,7 +3,7 @@ import 'server-only'
 import path from 'path'
 
 import { listTree, runGit, type GitRepo, type TreeEntry } from '@/lib/git/repo'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
 interface Doc {
   path: string
@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ docs, workspace: workspaceRoot, count: docs.length })
   } catch (error) {
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/docs/list:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

@@ -1,13 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
-import { authStore, SESSION_COOKIE } from '@/lib/auth/github'
+import { authStore } from '@/lib/auth/github'
+import { sessionUser, unauthorizedResponse } from '@/lib/auth/session-request'
 import { loadConfig } from '@/lib/git/config'
 import { getConnectStatus, isConnecting, startConnect } from '@/lib/git/connect'
 import { listGitHubRepositories } from '@/lib/github/repos'
-
-function unauthorized() {
-  return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -15,12 +12,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export async function POST(request: NextRequest) {
   const config = loadConfig()
-  const session = request.cookies.get(SESSION_COOKIE)?.value
-  if (session === undefined) return unauthorized()
-
   const store = authStore(config)
-  const user = await store.userForToken(session)
-  if (user === null) return unauthorized()
+  const { user, failure } = await sessionUser(request, store)
+  if (user === null) return unauthorizedResponse(failure)
 
   const payload: unknown = await request.json().catch(() => null)
   if (!isRecord(payload) || typeof payload.repoId !== 'number' || !Number.isInteger(payload.repoId)) {

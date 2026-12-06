@@ -5,7 +5,7 @@ import { PHASES, isPhase } from '@/lib/phases'
 import { ticketDirectoryExists, ticketFiles, type TicketFile } from '@/lib/git/ticket-source'
 import { isSafeSegment, unsafePathStatus } from '@/lib/path-guard'
 import { parseTicketMarkdown } from '@/lib/parsers/ticketParser'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
 interface Stats {
   total: number
@@ -95,7 +95,7 @@ export async function GET(request: NextRequest) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/kanban/stats:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

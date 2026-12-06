@@ -59,6 +59,16 @@ interface StoredSession {
   tokenId?: string
 }
 
+/** The state of a session, for the cleanup of the local auth data. */
+export interface SessionState {
+  /** The login the session belongs to. */
+  login: string
+  /** The session ran out. */
+  expired: boolean
+  /** A newer sign-in replaced the one the session belongs to. */
+  superseded: boolean
+}
+
 interface StoredState {
   expiresAt: string
 }
@@ -457,6 +467,30 @@ export class AuthStore {
     })
   }
 
+  /**
+   * The state of a session.
+   *
+   * A session that ran out belongs to a login whose local auth data is cleaned up.
+   * A session that a newer sign-in replaced does not: the credentials of the active
+   * sign-in stay untouched, only the stale cookie is worthless.
+   */
+  sessionState(raw: string): Promise<SessionState | null> {
+    return this.serialize(async () => {
+      const auth = await this.readAuth()
+      const session = auth.sessions[hashToken(raw)]
+      if (session === undefined) return null
+
+      const expired = Date.parse(session.expiresAt) <= this.now().getTime()
+      let superseded = false
+      if (session.tokenId !== undefined) {
+        const current = auth.tokens[session.login]?.id
+        if (current !== undefined && current !== session.tokenId) superseded = true
+      }
+
+      return { login: session.login, expired, superseded }
+    })
+  }
+
   deleteSession(raw: string): Promise<void> {
     return this.serialize(async () => {
       const auth = await this.readAuth()
@@ -478,6 +512,34 @@ export class AuthStore {
         delete auth.sessions[key]
         changed = true
       }
+      if (!changed) return
+      await this.writeAuth(auth)
+    })
+  }
+
+  /**
+   * All the local auth data of a login is gone: the sessions, the token and the
+   * connection record. The clone is workspace data and stays.
+   */
+  deleteAuthData(login: string): Promise<void> {
+    return this.serialize(async () => {
+      const auth = await this.readAuth()
+      let changed = false
+
+      for (const [key, session] of Object.entries(auth.sessions)) {
+        if (session.login !== login) continue
+        delete auth.sessions[key]
+        changed = true
+      }
+      if (auth.tokens[login] !== undefined) {
+        delete auth.tokens[login]
+        changed = true
+      }
+      if (auth.connections[login] !== undefined) {
+        delete auth.connections[login]
+        changed = true
+      }
+
       if (!changed) return
       await this.writeAuth(auth)
     })

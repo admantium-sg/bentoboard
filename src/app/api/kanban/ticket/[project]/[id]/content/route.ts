@@ -11,7 +11,7 @@ import { runGit, workingCopyDiffers, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { isSafeSegment, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { findTicketFile } from '@/lib/git/ticket-source'
-import { HttpError, workspaceForRequest, workspaceGitForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceForRequest, workspaceGitForRequest } from '@/lib/workspace-request'
 
 function normalizeId(rawId: string): string | null {
   const id = rawId.toUpperCase()
@@ -40,7 +40,7 @@ export async function GET(
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/kanban/ticket/[project]/[id]/content GET:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -131,7 +131,7 @@ export async function POST(
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     console.error('Error in /api/kanban/ticket/[project]/[id]/content:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

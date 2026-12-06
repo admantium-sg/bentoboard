@@ -6,7 +6,7 @@ import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { headFile, lastCommitTime, readBlob, type GitRepo } from '@/lib/git/repo'
 import { sha256 } from '@/lib/security'
 import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
-import { HttpError, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
 /**
  * Read file content and hash for conflict detection.
@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     if (error instanceof HttpError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return httpErrorResponse(error)
     }
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
