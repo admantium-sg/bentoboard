@@ -1,9 +1,9 @@
 import { authStore } from './auth/github'
 import { resolveGitHubToken } from './auth/resolve'
+import { checkGitHubToken } from './auth/token-check'
 import { loadConfig } from './git/config'
 import type { PublishTarget } from './git/publish'
 import { makeGitEnv } from './git/repo'
-import { stateDirForRepo } from './git/state'
 
 export interface WorkspaceLookup {
   userForToken(raw: string): Promise<{ login: string } | null>
@@ -16,6 +16,8 @@ export interface WorkspaceLookup {
     /** The refresh token of GitHub, empty when there is none. */
     refreshToken?: string
   } | null>
+  /** The session is dropped, when the token behind it is gone. */
+  deleteSession?(raw: string): Promise<void>
 }
 
 export class HttpError extends Error {
@@ -75,7 +77,8 @@ export async function workspaceGitForRequest(request: Request): Promise<Workspac
 
   const token = connection.githubToken ?? ''
   const branch = connection.defaultBranch ?? ''
-  const stateDir = stateDirForRepo(connection.repoPath)
+  // The state of the app: the clone lives in it, the askpass script of git goes there.
+  const stateDir = config.stateDir
 
   // A token that ran out while the session was open is refreshed before the write
   // reaches the remote. A token that cannot be refreshed is used as it is: the write
@@ -87,10 +90,20 @@ export async function workspaceGitForRequest(request: Request): Promise<Workspac
   })
   const resolved = resolution.token
 
+  // The session and the token are two halves of the access: a request without a
+  // usable token gets nothing. The session is dropped, the user signs in again.
+  const check = await checkGitHubToken(resolved, {
+    expiresAt: resolution.expiresAt,
+  })
+  if (!check.ok) {
+    await lookup.deleteSession?.(raw)
+    throw new HttpError(401, check.message ?? 'The GitHub sign-in expired — sign in again')
+  }
+
   return {
     repo: {
       dir: connection.repoPath,
-      env: resolved === '' ? process.env : makeGitEnv(resolved, 'oauth2', stateDir),
+      env: makeGitEnv(resolved, 'oauth2', stateDir),
     },
     branch,
     token: resolved,

@@ -42,6 +42,8 @@ export interface TokenUpdate {
   expiresAt?: string | null
   /** The refresh token. `null` or an empty string clears it. */
   refreshToken?: string | null
+  /** The id of the sign-in this token belongs to. `null` keeps the current one. */
+  id?: string | null
 }
 
 interface TokenEnvelope {
@@ -53,6 +55,8 @@ interface TokenEnvelope {
 interface StoredSession {
   login: string
   expiresAt: string
+  /** The id of the sign-in the session belongs to. */
+  tokenId?: string
 }
 
 interface StoredState {
@@ -69,6 +73,8 @@ interface StoredToken {
   refresh?: TokenEnvelope
   /** ISO date when the access token runs out. */
   expiresAt?: string
+  /** The id of the sign-in this token belongs to: a new sign-in gets a new one. */
+  id?: string
 }
 
 interface StoredAuth {
@@ -82,7 +88,7 @@ interface StoredAuth {
 
 const STORE_FILE = '.bb-auth.json'
 const KEY_FILE = 'secret.key'
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const SESSION_TTL_MS = 8 * 60 * 60 * 1000
 const STATE_TTL_MS = 10 * 60 * 1000
 const IV_BYTES = 12
 const KEY_BYTES = 32
@@ -116,7 +122,7 @@ function parseProfile(value: unknown): UserProfile | null {
 
 function parseSession(value: unknown): StoredSession | null {
   if (!isRecord(value)) return null
-  const { login, expiresAt } = value
+  const { login, expiresAt, tokenId } = value
   if (
     typeof login !== 'string' ||
     typeof expiresAt !== 'string' ||
@@ -124,7 +130,9 @@ function parseSession(value: unknown): StoredSession | null {
   ) {
     return null
   }
-  return { login, expiresAt }
+  const session: StoredSession = { login, expiresAt }
+  if (typeof tokenId === 'string' && tokenId !== '') session.tokenId = tokenId
+  return session
 }
 
 function parseStateEntry(value: unknown): StoredState | null {
@@ -233,6 +241,7 @@ function parseStoredToken(value: unknown): StoredToken | null {
     if (typeof value.expiresAt === 'string' && Number.isFinite(Date.parse(value.expiresAt))) {
       stored.expiresAt = value.expiresAt
     }
+    if (typeof value.id === 'string' && value.id !== '') stored.id = value.id
     return stored
   }
 
@@ -257,6 +266,11 @@ function hashToken(raw: string): string {
 
 function randomToken(): string {
   return randomBytes(KEY_BYTES).toString('base64url')
+}
+
+/** The id of a sign-in: a new sign-in gets a new one, a refresh keeps it. */
+export function newSignInId(): string {
+  return randomBytes(16).toString('hex')
 }
 
 async function loadKey(stateDir: string): Promise<Buffer> {
@@ -385,26 +399,60 @@ export class AuthStore {
     })
   }
 
-  createSession(login: string): Promise<string> {
+  /**
+   * A new session for a login.
+   *
+   * The session belongs to the sign-in that created it: the id of the sign-in is
+   * kept with the session. A new sign-in rotates the sessions of the login, the
+   * earlier ones are gone.
+   */
+  createSession(login: string, tokenId?: string): Promise<string> {
     return this.serialize(async () => {
       const raw = randomToken()
       const auth = await this.readAuth()
-      auth.sessions[hashToken(raw)] = {
+      const id = tokenId ?? auth.tokens[login]?.id
+      if (id !== undefined && id !== '') {
+        // A new sign-in replaces the sessions of the login: a stolen cookie of the
+        // earlier sign-in does not work any more.
+        for (const [key, session] of Object.entries(auth.sessions)) {
+          if (session.login === login) delete auth.sessions[key]
+        }
+      }
+      const session: StoredSession = {
         login,
         expiresAt: new Date(this.now().getTime() + SESSION_TTL_MS).toISOString(),
       }
+      if (id !== undefined && id !== '') session.tokenId = id
+      auth.sessions[hashToken(raw)] = session
       await this.writeAuth(auth)
       return raw
     })
   }
 
+  /**
+   * The user of a session.
+   *
+   * A session that belongs to an earlier sign-in is not valid any more: the sign-in
+   * was replaced, the session is dropped.
+   */
   userForToken(raw: string): Promise<UserProfile | null> {
     return this.serialize(async () => {
       const auth = await this.readAuth()
-      const session = auth.sessions[hashToken(raw)]
+      const key = hashToken(raw)
+      const session = auth.sessions[key]
       if (session === undefined || Date.parse(session.expiresAt) <= this.now().getTime()) {
         return null
       }
+
+      if (session.tokenId !== undefined) {
+        const current = auth.tokens[session.login]?.id
+        if (current !== undefined && current !== session.tokenId) {
+          delete auth.sessions[key]
+          await this.writeAuth(auth)
+          return null
+        }
+      }
+
       return auth.users[session.login] ?? null
     })
   }
@@ -420,6 +468,21 @@ export class AuthStore {
     })
   }
 
+  /** Every session of a login is gone: the logout works everywhere. */
+  deleteSessionsOfLogin(login: string): Promise<void> {
+    return this.serialize(async () => {
+      const auth = await this.readAuth()
+      let changed = false
+      for (const [key, session] of Object.entries(auth.sessions)) {
+        if (session.login !== login) continue
+        delete auth.sessions[key]
+        changed = true
+      }
+      if (!changed) return
+      await this.writeAuth(auth)
+    })
+  }
+
   saveConnection(login: string, connection: ConnectionRecord): Promise<void> {
     return this.serialize(async () => {
       const key = await this.keyPromise
@@ -427,6 +490,9 @@ export class AuthStore {
       const { githubToken, ...details } = connection
       auth.connections[login] = { ...details }
       const stored: StoredToken = { access: encryptToken(githubToken, key) }
+      // The id of the sign-in belongs to the token, a new repository does not change it.
+      const id = auth.tokens[login]?.id
+      if (id !== undefined) stored.id = id
       const expiresAt = connection.tokenExpiresAt
       if (typeof expiresAt === 'string' && expiresAt !== '') stored.expiresAt = expiresAt
       const refreshToken = connection.refreshToken
@@ -452,6 +518,10 @@ export class AuthStore {
       const stored = auth.tokens[login] ?? { access: encryptToken(token, key) }
 
       stored.access = encryptToken(token, key)
+      if (update.id !== undefined) {
+        if (update.id === null || update.id === '') delete stored.id
+        else stored.id = update.id
+      }
       if (update.expiresAt !== undefined) {
         if (update.expiresAt === null || update.expiresAt === '') delete stored.expiresAt
         else stored.expiresAt = update.expiresAt

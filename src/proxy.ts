@@ -3,7 +3,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { loadConfig } from './lib/git/config'
 
 const STATIC_ASSET = /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|mjs|map|woff2?|ttf)$/i
-const PUBLIC_PATHS = new Set(['/', '/api/me', '/api/logout'])
+// `/connect` is public: the session cookie is `strict`, so it is not sent on the
+// redirect that follows the sign-in with GitHub. The page itself asks the API,
+// and the API answers with the session.
+const PUBLIC_PATHS = new Set(['/', '/connect', '/api/me', '/api/logout'])
 
 function crossSiteWrite(request: NextRequest, allowedOrigin: string): boolean {
   if (['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase())) return false
