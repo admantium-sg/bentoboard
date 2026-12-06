@@ -1,5 +1,16 @@
+import { isAuthError, SIGN_IN_EXPIRED } from '../auth/github-token'
+import { refreshToken as refreshStoredToken } from '../auth/resolve'
 import { runSerialized } from './queue'
-import { commitPaths, fetchBranch, isNonFastForward, pushBranch, rebaseOnto, type GitRepo } from './repo'
+import {
+  commitPaths,
+  fetchBranch,
+  isNonFastForward,
+  makeGitEnv,
+  prepareDefaultBranch,
+  pushBranch,
+  rebaseOnto,
+  type GitRepo,
+} from './repo'
 import { resetToRemote } from './reset'
 import { reportPublish } from './status'
 
@@ -25,6 +36,10 @@ export interface PublishTarget {
   login: string
   /** The state directory of the app. */
   stateDir: string
+  /** ISO date when the GitHub token runs out, empty when it does not expire. */
+  tokenExpiresAt?: string | null
+  /** The refresh token of GitHub, empty when there is none. */
+  refreshToken?: string
 }
 
 function message(error: unknown): string {
@@ -74,8 +89,24 @@ export interface PublishContext {
   branch: string
   /** The login of the owner, for the status line. */
   login: string
+  /** The state directory of the app, it holds the credentials of the remote. */
+  stateDir: string
   /** Recreates the clone from the remote. */
   reset: () => Promise<{ ok: boolean; warning?: string; error?: string }>
+  /**
+   * A fresh GitHub token when the old one expired.
+   * Null means the user has to sign in again.
+   */
+  refreshToken?: () => Promise<string | null>
+}
+
+/**
+ * The reason a push failed, in words the user reads.
+ * An authentication error means the sign-in is gone.
+ */
+function failureReason(result: PublishResult): string {
+  if (isAuthError(result.error)) return SIGN_IN_EXPIRED
+  return result.error ?? 'The push failed'
 }
 
 /**
@@ -90,7 +121,24 @@ export function publishInBackground(repo: GitRepo, context: PublishContext): voi
       return
     }
 
-    const result = await publishBranch(repo, context.branch)
+    let result = await publishBranch(repo, context.branch)
+
+    // The token expired while the session was open: refresh it and push once more.
+    if (result.outcome === 'failed' && isAuthError(result.error) && context.refreshToken !== undefined) {
+      const fresh = await context.refreshToken()
+      if (fresh === null) {
+        result = { outcome: 'failed', files: [], error: SIGN_IN_EXPIRED }
+      } else {
+        const refreshed: GitRepo = {
+          dir: repo.dir,
+          env: makeGitEnv(fresh, 'oauth2', context.stateDir),
+        }
+        result = await publishBranch(refreshed, context.branch)
+        if (result.outcome === 'failed' && isAuthError(result.error)) {
+          result = { outcome: 'failed', files: [], error: SIGN_IN_EXPIRED }
+        }
+      }
+    }
 
     if (result.outcome === 'conflict') {
       console.warn(
@@ -113,7 +161,13 @@ export function publishInBackground(repo: GitRepo, context: PublishContext): voi
       console.error(`git: the push of ${context.repoPath} failed: ${result.error ?? 'unknown error'}`)
     }
 
-    reportPublish(context.login, result, context)
+    reportPublish(
+      context.login,
+      result.outcome === 'failed'
+        ? { outcome: 'failed', files: [], error: failureReason(result) }
+        : result,
+      context,
+    )
   })
 }
 
@@ -128,6 +182,16 @@ export async function commitAndPublish(
   paths: string[],
   message: string
 ): Promise<void> {
+  // The commit belongs on the default branch and on top of the remote.
+  if (target.branch !== '') {
+    const prepared = await prepareDefaultBranch(target.repo, target.branch)
+    if (!prepared.ok) {
+      console.warn(
+        `git: ${target.repo.dir} was not fast-forwarded onto ${target.branch}: ${prepared.error ?? 'unknown error'}`,
+      )
+    }
+  }
+
   const sha = await commitPaths(target.repo, paths, message)
   if (sha === null) return
 
@@ -135,6 +199,7 @@ export async function commitAndPublish(
     repoPath: target.repo.dir,
     branch: target.branch,
     login: target.login,
+    stateDir: target.stateDir,
     reset: () => resetToRemote({
       repoPath: target.repo.dir,
       branch: target.branch,
@@ -144,5 +209,11 @@ export async function commitAndPublish(
       // The local work is what caused the conflict, it is dropped with the clone.
       carryOver: false,
     }),
+    refreshToken: () =>
+      refreshStoredToken(target.login, {
+        token: target.token,
+        expiresAt: target.tokenExpiresAt ?? null,
+        refreshToken: target.refreshToken ?? '',
+      }),
   })
 }
