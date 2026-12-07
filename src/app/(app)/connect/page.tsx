@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 
 import type { GitHubRepository } from '@/lib/github/repos'
+import { reloadToStartPage } from '@/lib/reload'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -19,15 +20,26 @@ function reducedMotionSnapshot(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+/** The wording of a server stage. `queued` has none — the spinner says enough. */
+const STAGE_LABELS: Record<string, string> = {
+  cloning: 'Cloning the repository',
+  listing: 'Reading the repository',
+  preparing: 'Preparing the workspace',
+  publishing: 'Publishing the first commit',
+  done: 'Connected',
+}
+
 export default function ConnectPage() {
   const [repositories, setRepositories] = useState<GitHubRepository[]>([])
   const [loading, setLoading] = useState(true)
   const [needsGitHub, setNeedsGitHub] = useState(false)
   const [signedOut, setSignedOut] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [stage, setStage] = useState<string | null>(null)
   const [warning, setWarning] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [countdown, setCountdown] = useState<number | null>(null)
   const pollRef = useRef<number | null>(null)
   const reducedMotion = useSyncExternalStore(subscribeToReducedMotion, reducedMotionSnapshot, () => false)
 
@@ -38,6 +50,9 @@ export default function ConnectPage() {
   const stageSpinnerClass = reducedMotion || !stageWaiting
     ? 'border-[var(--accent)]'
     : spinnerClass
+  const stageLabel = stage !== null ? STAGE_LABELS[stage] : undefined
+  // A connection runs until it fails; the other rows step back while it does.
+  const connecting = stage !== null && stage !== 'failed'
 
   useEffect(() => {
     let active = true
@@ -54,7 +69,7 @@ export default function ConnectPage() {
         return
       }
       if (!response.ok) {
-        setError('Could not load repositories')
+        setLoadError('Could not load repositories')
         return
       }
       const body: unknown = await response.json()
@@ -68,10 +83,25 @@ export default function ConnectPage() {
     if (pollRef.current !== null) window.clearInterval(pollRef.current)
   }, [])
 
+  // The countdown runs after the connection succeeded.
+  useEffect(() => {
+    if (countdown === null) return
+    if (countdown <= 0) {
+      reloadToStartPage()
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setCountdown((current) => (current === null ? null : current - 1))
+    }, 1000)
+    return () => window.clearTimeout(timer)
+  }, [countdown])
+
   async function connect(repoId: number) {
     if (pollRef.current !== null) window.clearInterval(pollRef.current)
     setSelectedId(repoId)
     setError(null)
+    setWarning(null)
+    setCountdown(null)
     setStage('queued')
 
     const response = await fetch('/api/github/connect', {
@@ -80,6 +110,7 @@ export default function ConnectPage() {
       body: JSON.stringify({ repoId }),
     })
     if (!response.ok) {
+      setStage('failed')
       setError('Could not start the connection')
       return
     }
@@ -88,6 +119,7 @@ export default function ConnectPage() {
       const statusResponse = await fetch('/api/github/connect/status')
       if (!statusResponse.ok) {
         if (pollRef.current !== null) window.clearInterval(pollRef.current)
+        setStage('failed')
         setError('Could not read the connection status')
         return
       }
@@ -99,6 +131,7 @@ export default function ConnectPage() {
       setWarning(isRecord(status) && typeof status.warning === 'string' ? status.warning : null)
       if (current === 'done' || current === 'failed') {
         if (pollRef.current !== null) window.clearInterval(pollRef.current)
+        if (current === 'done') setCountdown(3)
         if (current === 'failed') {
           const message = isRecord(status) && typeof status.error === 'string' && status.error !== ''
             ? status.error
@@ -110,14 +143,18 @@ export default function ConnectPage() {
   }
 
   return (
-    <main className="max-w-5xl">
+    <main className="max-w-3xl">
       <h1 className="text-[24px] font-semibold mb-2">Connect a repository</h1>
-      <p className="text-[14px] mb-8 opacity-70">
-        Pick the GitHub repository that will hold your four workspaces.
-      </p>
 
-      <div className="grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
-        <section aria-label="Repositories">
+      <section aria-label="Repositories">
+        <p className="text-[14px] mb-4 opacity-70">
+          One repository holds all your workspaces. Choose it below — BentoBoard clones it and adds
+          <code className="mx-1">projects/</code>,
+          <code className="mx-1">research/</code>,
+          <code className="mx-1">inbox/</code> and
+          <code className="mx-1">skills/</code>.
+        </p>
+
       {loading && (
         <p role="status" className="flex items-center gap-2 text-[14px]">
           <span aria-hidden="true" className={`w-5 h-5 border-2 rounded-full ${spinnerClass}`} />
@@ -137,76 +174,75 @@ export default function ConnectPage() {
         </a>
       )}
 
-      {!loading && !needsGitHub && repositories.map((repository) => (
-        <button
-          key={repository.id}
-          type="button"
-          onClick={() => { void connect(repository.id) }}
-          aria-pressed={selectedId === repository.id}
-          className={`block w-full text-left rounded-xl px-4 py-3 mb-2 transition-opacity hover:opacity-80 ${
-            selectedId === repository.id ? 'ring-2 ring-[var(--accent)]' : ''
-          }`}
-          style={{ background: 'var(--glass-bg-flat)', border: '1px solid var(--border-subtle)' }}
-        >
-          <span className="block text-[15px] font-medium">{repository.name}</span>
-          <span className="block text-[13px] opacity-70">{repository.fullName}</span>
-        </button>
-      ))}
-
-        </section>
-
-        <aside
-          aria-label="Connection status"
-          className="rounded-xl p-4 h-fit"
-          style={{ background: 'var(--glass-bg-flat)', border: '1px solid var(--border-subtle)' }}
-        >
-          {stage === null && error === null && (
-            <p className="text-[13px] opacity-70">Select a repository to connect.</p>
-          )}
-          {stage !== null && (
-        <div role="status" aria-label={`Stage: ${stage}`} className="flex flex-col gap-2 text-[14px]">
-          <span aria-hidden="true" className={`w-5 h-5 border-2 rounded-full ${stageSpinnerClass}`} />
-          <span>{`Stage: ${stage}`}</span>
-          {error !== null && (
-            <span role="alert" className="text-[13px] break-words" style={{ color: 'var(--error)' }}>
-              {error}
-            </span>
-          )}
-          {warning !== null && (
-            <span role="status" className="text-[13px] break-words" style={{ color: 'var(--text-muted)' }}>
-              {warning}
-            </span>
-          )}
-          {error !== null && selectedId !== null && (
-            <button
-              type="button"
-              onClick={() => { void connect(selectedId) }}
-              className="rounded-xl px-3 py-1.5 text-[13px]"
-              style={{ background: 'var(--accent)', color: 'var(--bg-base)' }}
-            >
-              Retry
-            </button>
-          )}
-        </div>
+      {loadError !== null && (
+        <p role="alert" className="text-[14px]" style={{ color: 'var(--error)' }}>
+          {loadError}
+        </p>
       )}
 
-          {stage === null && error !== null && (
-        <div role="alert">
-          <p className="text-[14px]">{error}</p>
-          {selectedId !== null && (
+      {!loading && !needsGitHub && repositories.map((repository) => {
+        const selected = selectedId === repository.id
+        const dimmed = connecting && !selected
+        return (
+          <div
+            key={repository.id}
+            className={`mb-2 rounded-xl transition-colors ${
+              selected ? 'ring-2 ring-[var(--accent)]' : ''
+            } ${dimmed ? 'opacity-40' : ''}`}
+            style={{ background: 'var(--glass-bg-flat)', border: '1px solid var(--border-subtle)' }}
+          >
             <button
               type="button"
-              onClick={() => { void connect(selectedId) }}
-              className="rounded-xl px-4 py-2 text-[14px]"
-              style={{ background: 'var(--accent)', color: 'var(--bg-base)' }}
+              onClick={() => { void connect(repository.id) }}
+              aria-pressed={selected}
+              disabled={dimmed}
+              className="block w-full text-left rounded-xl px-4 py-3 transition-colors hover:bg-[var(--glass-bg-hover)] disabled:cursor-not-allowed"
             >
-              Retry
+              <span className="block text-[15px] font-medium">{repository.name}</span>
+              <span className="block text-[13px] opacity-70">{repository.fullName}</span>
             </button>
-          )}
-        </div>
-          )}
-        </aside>
-      </div>
+
+            {selected && stage !== null && (
+              <div className="px-4 pb-3 flex flex-col gap-2 text-[14px]">
+                {stage !== 'failed' && (
+                  <div role="status" aria-label={stageLabel ?? 'Connecting'} className="flex items-center gap-2">
+                    <span aria-hidden="true" className={`w-5 h-5 border-2 rounded-full ${stageSpinnerClass}`} />
+                    {stageLabel !== undefined && <span>{stageLabel}</span>}
+                  </div>
+                )}
+                {countdown !== null && (
+                  <div role="status" aria-label="Reloading app" className="flex items-center gap-2">
+                    <span>Reloading app</span>
+                    {countdown > 0 && <span aria-label={`Reloading in ${countdown} seconds`}>{countdown}</span>}
+                  </div>
+                )}
+                {error !== null && (
+                  <span role="alert" className="text-[13px] break-words" style={{ color: 'var(--error)' }}>
+                    {error}
+                  </span>
+                )}
+                {warning !== null && (
+                  <span role="status" className="text-[13px] break-words" style={{ color: 'var(--text-muted)' }}>
+                    {warning}
+                  </span>
+                )}
+                {error !== null && (
+                  <button
+                    type="button"
+                    onClick={() => { void connect(repository.id) }}
+                    className="self-start rounded-xl px-3 py-1.5 text-[13px]"
+                    style={{ background: 'var(--accent)', color: 'var(--bg-base)' }}
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )
+      })}
+
+      </section>
     </main>
   )
 }

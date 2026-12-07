@@ -12,6 +12,7 @@ vi.mock('../lib/git/connect', () => ({
   getConnectStatus: vi.fn(() => ({ stage: 'cloning' })),
   isConnecting: vi.fn(() => false),
 }))
+vi.mock('../lib/reload', () => ({ reloadToStartPage: vi.fn() }))
 
 import { startConnect, getConnectStatus, isConnecting } from '../lib/git/connect'
 import { authStore } from '../lib/auth/github'
@@ -302,7 +303,9 @@ describe('connect page', () => {
     const button = screen.getByRole('button', { name: /Site/ })
     fireEvent.click(button)
     expect(button.getAttribute('aria-pressed')).toBe('true')
-    await waitFor(() => expect(screen.getByText('Stage: done')).toBeTruthy(), { timeout: 3000 })
-    expect(screen.getByRole('complementary', { name: 'Connection status' }).textContent).toContain('Stage: done')
+    await waitFor(() => expect(screen.getByText('Connected')).toBeTruthy(), { timeout: 3000 })
+    const row = screen.getByText('Connected').closest('div.rounded-xl')
+    expect(row?.textContent).toContain('alice/site')
+    expect(screen.queryByRole('complementary', { name: 'Connection status' })).toBeNull()
   })
 })
