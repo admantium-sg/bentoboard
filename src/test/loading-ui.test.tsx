@@ -6,6 +6,8 @@ import ConnectPage from '../app/(app)/connect/page'
 import { MobileNav } from '../components/layout/MobileNav'
 import { WorkspaceGuard } from '../components/layout/WorkspaceGuard'
 
+vi.mock('../lib/reload', () => ({ reloadToStartPage: vi.fn() }))
+
 const navigation = vi.hoisted(() => ({ pathname: '/' }))
 
 vi.mock('next/navigation', () => ({
@@ -15,6 +17,18 @@ vi.mock('next/navigation', () => ({
 
 const STEPS = ['connected', 'listed', 'folders ready', 'ready']
 const WORKSPACE_FOLDERS = ['projects', 'research', 'inbox']
+
+const STAGE_LABELS: Record<string, string> = {
+  cloning: 'Cloning the repository',
+  listing: 'Reading the repository',
+  preparing: 'Preparing the workspace',
+  publishing: 'Publishing the first commit',
+  done: 'Connected',
+}
+
+function labelFor(stage: string): string {
+  return STAGE_LABELS[stage] ?? stage
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -225,7 +239,7 @@ describe('connect stage', () => {
     render(createElement(ConnectPage))
     const button = await screen.findByRole('button', { name: /Site/i })
     button.click()
-    return screen.findByRole('status', { name: new RegExp(`stage: ${stage}`, 'i') })
+    return screen.findByRole('status', { name: new RegExp(labelFor(stage), 'i') })
   }
 
   beforeEach(() => setReducedMotion(false))
@@ -241,7 +255,7 @@ describe('connect stage', () => {
 
     const stage = await startConnect()
 
-    expect(stage.textContent).toContain('cloning')
+    expect(stage.textContent).toContain('Cloning the repository')
     const spinner = stage.querySelector('[aria-hidden="true"]')
     expect(spinner).not.toBeNull()
     expect(spinner?.className).toContain('animate-spin')
