@@ -31,6 +31,7 @@ function treeResponse(): Response {
       },
       { name: 'research', path: 'research', type: 'directory', children: [] },
       { name: 'README.md', path: 'README.md', type: 'file', size: 42 },
+      { name: 'done.md', path: 'done.md', type: 'file', size: 24, done: true },
       { name: 'config.xml', path: 'config.xml', type: 'file', size: 64 },
     ],
   }), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -87,7 +88,25 @@ describe('file list', () => {
     render(createElement(FileListPage))
 
     expect(await screen.findByText('3 folders')).toBeTruthy()
-    expect(screen.getByText('3 files')).toBeTruthy()
+    expect(screen.getByText('4 files')).toBeTruthy()
+  })
+
+  it('shows a checkmark and a lighter row for a done file', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => treeResponse()))
+
+    const { default: FileListPage } = await import('../app/(app)/file-list/page')
+    render(createElement(FileListPage))
+
+    const check = await screen.findByLabelText('Done')
+    // the checkmark stands next to the file icon, on the left of the row
+    const row = check.closest('div')
+    expect(row?.textContent).toContain('done.md')
+    expect(row?.getAttribute('style')).toContain('var(--done-bg)')
+
+    // an open file keeps its row as it was
+    const open = (await screen.findByText('README.md')).closest('div')
+    expect(open?.getAttribute('style') ?? '').not.toContain('var(--done-bg)')
+    expect(screen.getAllByLabelText('Done').length).toBe(1)
   })
 
   it('offers the delete action on every file, also without a viewer', async () => {

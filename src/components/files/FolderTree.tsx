@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Check, FileText, Folder, FolderOpen, Trash2 } from 'lucide-react'
 
 import { DeleteDialog } from '@/components/files/DeleteDialog'
 import { countTree, filterTree, type TreeNode } from '@/lib/file-tree'
@@ -155,10 +155,21 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
             className="flex items-center gap-2 py-1.5 pr-3 hover:bg-[var(--nav-item-hover)] rounded-lg transition-colors group cursor-default"
             style={{
               paddingLeft: `${depth * 16 + 8}px`,
-              background: isSelected(node.path) ? 'var(--nav-item-active)' : undefined,
+              // A done file stands on a lighter background; a selected row keeps
+              // its own background.
+              background: isSelected(node.path)
+                ? 'var(--nav-item-active)'
+                : node.done === true
+                  ? 'var(--done-bg)'
+                  : undefined,
             }}
           >
             <FileText size={15} strokeWidth={1.6} className="flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
+            {node.done === true && (
+              <span title="Done" aria-label="Done" className="flex-shrink-0 flex items-center">
+                <Check size={14} strokeWidth={2} style={{ color: 'var(--success)' }} />
+              </span>
+            )}
             {isDocument(node.path) ? (
               <Link
                 href={pathHref('/docs', repoPath(node.path))}
