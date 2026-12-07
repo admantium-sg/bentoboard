@@ -44,7 +44,16 @@ describe('startup configuration', () => {
     const readme = await readFile(path.join(root, 'README.md'), 'utf8')
 
     expect(readme).not.toContain('BENTOBOARD_MODE')
-    expect(readme).not.toContain('BENTOBOARD_WORKSPACE_FOLDER')
     expect(readme).not.toContain('HTTP Basic')
+  })
+
+  it('names the legacy variables only as the removed ones', async () => {
+    const readme = await readFile(path.join(root, 'README.md'), 'utf8')
+
+    // The legacy variables may be named in the migration hint, but they are
+    // never offered as a setting.
+    expect(readme).not.toMatch(/^\s*BENTOBOARD_WORKSPACE_FOLDER=/m)
+    expect(readme).not.toMatch(/^\s*NEXT_PUBLIC_BENTOBOARD_WORKSPACE_FOLDER=/m)
+    expect(readme).toContain('BENTOBOARD_WORKSPACE_FOLDER')
   })
 })

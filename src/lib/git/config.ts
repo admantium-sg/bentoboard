@@ -23,6 +23,29 @@ function optional(env: NodeJS.ProcessEnv, name: string): string | undefined {
   return value === undefined || value.trim() === '' ? undefined : value
 }
 
+/**
+ * The variables of the removed local mode and what replaced them.
+ * A deployment that still carries them fails with the hint instead of a
+ * missing variable that never names the removal.
+ */
+const LEGACY_VARIABLES: { name: string; replacement: string }[] = [
+  { name: 'BENTOBOARD_WORKSPACE_FOLDER', replacement: 'BENTOBOARD_ROOT_DIR' },
+  { name: 'NEXT_PUBLIC_BENTOBOARD_WORKSPACE_FOLDER', replacement: 'BENTOBOARD_ROOT_DIR' },
+]
+
+function rejectLegacyVariables(env: NodeJS.ProcessEnv): void {
+  const found = LEGACY_VARIABLES.filter(({ name }) => optional(env, name) !== undefined)
+  if (found.length === 0) return
+  const details = found
+    .map(({ name, replacement }) => `  ${name} → set ${replacement} instead (${replacement} is the workspace root)`)
+    .join('\n')
+  throw new Error(
+    'The local workspace mode was removed. These environment variables are no longer read:\n' +
+      `${details}\n` +
+      'Remove them and set BENTOBOARD_ROOT_DIR to the folder that holds the workspace.',
+  )
+}
+
 function pushIntervalMs(env: NodeJS.ProcessEnv): number {
   const raw = optional(env, 'BENTOBOARD_PUSH_INTERVAL_MS') ?? '60000'
   const value = Number(raw)
@@ -33,6 +56,7 @@ function pushIntervalMs(env: NodeJS.ProcessEnv): number {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  rejectLegacyVariables(env)
   return {
     appOrigin: required(env, 'BENTOBOARD_APP_ORIGIN'),
     githubClientId: required(env, 'BENTOBOARD_GITHUB_CLIENT_ID'),
