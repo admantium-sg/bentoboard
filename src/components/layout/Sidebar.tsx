@@ -232,7 +232,7 @@ export function Sidebar() {
           onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
           title={sidebarCollapsed ? 'Expand' : 'Collapse'}
           className={cn(
-            'w-full flex items-center rounded-xl py-2.5 font-medium transition-all duration-150',
+            'w-full flex items-center rounded-xl py-2.5 font-medium transition-all duration-150 text-left',
             sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3'
           )}
           style={{ color: 'var(--text-muted)' }}
@@ -261,7 +261,7 @@ export function Sidebar() {
         <button
           onClick={cycle}
           className={cn(
-            'w-full flex items-center rounded-xl py-2.5 font-medium transition-all duration-150',
+            'w-full flex items-center rounded-xl py-2.5 font-medium transition-all duration-150 text-left',
             sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3'
           )}
           style={{ color: 'var(--nav-item-text)' }}

@@ -111,6 +111,34 @@ describe('desktop sidebar', () => {
     }
   })
 
+  it('left-aligns the collapse and the theme label with the menu labels', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => gitStatusResponse()))
+
+    const { Sidebar } = await import('../components/layout/Sidebar')
+    render(createElement(Sidebar))
+
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Research' })).toBeTruthy())
+
+    const collapse = screen.getByTitle('Collapse')
+    const theme = screen.getByTitle(/^Switch to /)
+
+    // A button is centred by the browser default, so both rows carry text-left.
+    expect(collapse.className).toContain('text-left')
+    expect(theme.className).toContain('text-left')
+  })
+
+  it('keeps the collapsed rail without labels', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => gitStatusResponse()))
+    useBentoStore.setState({ sidebarCollapsed: true })
+
+    const { Sidebar } = await import('../components/layout/Sidebar')
+    render(createElement(Sidebar))
+
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Inbox' })).toBeTruthy())
+
+    expect(screen.getByTitle('Expand').textContent?.trim()).toBe('')
+  })
+
   it('puts the settings at the bottom of the bar', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => gitStatusResponse()))
 
