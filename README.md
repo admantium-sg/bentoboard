@@ -14,7 +14,7 @@ The sidebar has a fixed menu. **Inbox** opens the flat list of the files of `inb
 
 The settings hold the theme and the repository: the connected repository with its branch and the state of the last push, the last commit with its author and its time, and three actions — **Sync** fetches the remote and rebases the local changes, **Change Repo** picks another repository, **Logout** disconnects the repository and deletes its checkout on the server. The logout asks first and keeps the GitHub sign-in, so another repository can be picked right away.
 
-Every row of a folder tree — the file list, the skills and the research — lights up on hover and carries a trash can. It deletes the file or the folder after a warning, also a file that has no viewer, such as an `.xml`. The deletion is a commit in the repository.
+Every row of a folder tree — the file list, the skills and the research — lights up on hover and carries a trash can. It deletes the file or the folder after a warning, also a file that has no viewer, such as an `.xml`. The deletion is a commit in the repository. File rows show the last change next to the size; the sort button on the count line switches the files of every folder between newest first and name order.
 
 The menu is written down in `src/lib/navigation-spec.ts` and held in place by the spec gate in `src/test/navigation-spec.test.tsx` (`npm run test:spec`, also a job of the CI).
 

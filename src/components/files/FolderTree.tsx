@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ChevronDown, ChevronRight, Check, FileText, Folder, FolderOpen, Trash2 } from 'lucide-react'
+import { ArrowDownWideNarrow, ChevronDown, ChevronRight, Check, FileText, Folder, FolderOpen, Trash2 } from 'lucide-react'
 
 import { DeleteDialog } from '@/components/files/DeleteDialog'
-import { countTree, filterTree, type TreeNode } from '@/lib/file-tree'
+import { formatTimestamp } from '@/lib/format-date'
+import { countTree, filterTree, sortTreeByTimestamp, type TreeNode } from '@/lib/file-tree'
 import { pathHref } from '@/lib/path-href'
 import { deletePaths, cn } from '@/lib/utils'
 
@@ -65,6 +66,7 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
   const [targetToDelete, setTargetToDelete] = useState<DeleteTarget | null>(null)
   const [selectionToDelete, setSelectionToDelete] = useState<DeleteSelection | null>(null)
   const [selected, setSelected] = useState<string[]>([])
+  const [sortByTimestamp, setSortByTimestamp] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -81,6 +83,7 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
   }, [])
 
   const visible = useMemo(() => filterTree(nodes, filter), [nodes, filter])
+  const ordered = useMemo(() => sortByTimestamp ? sortTreeByTimestamp(visible) : visible, [visible, sortByTimestamp])
   const counts = useMemo(() => countTree(visible), [visible])
 
   const toggle = (path: string, isOpen: boolean) => {
@@ -182,6 +185,9 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
               label
             )}
             <span className="text-[11px] font-mono ml-auto flex-shrink-0" style={{ color: 'var(--text-muted)' }}>
+              {formatTimestamp(node.modifiedAt)}
+            </span>
+            <span className="text-[11px] font-mono flex-shrink-0" style={{ color: 'var(--text-muted)' }}>
               {formatSize(node.size)}
             </span>
             <button
@@ -263,7 +269,7 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
   return (
     <div className="glass-card p-2">
       <div
-        className="flex items-center gap-3 px-3 py-2 text-[11px] font-mono"
+        className="group flex items-center gap-3 px-3 py-2 text-[11px] font-mono"
         style={{ color: 'var(--text-muted)' }}
       >
         <span>{counts.folders} folders</span>
@@ -274,6 +280,16 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
             {`${selected.length} selected`}
           </span>
         )}
+        <button
+          type="button"
+          onClick={() => setSortByTimestamp((previous) => !previous)}
+          aria-pressed={sortByTimestamp}
+          className="ml-auto p-1 rounded-lg transition-opacity opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-[var(--nav-item-hover)]"
+          title={sortByTimestamp ? 'Sort files by name' : 'Sort files by modification time'}
+          aria-label={sortByTimestamp ? 'Sort files by name' : 'Sort files by modification time'}
+        >
+          <ArrowDownWideNarrow size={14} style={{ color: sortByTimestamp ? 'var(--accent-text)' : 'var(--text-muted)' }} />
+        </button>
       </div>
       {deleteError !== null && (
         <p role="alert" className="px-3 py-2 text-[12px]" style={{ color: 'var(--text-danger, #f87171)' }}>
@@ -281,7 +297,7 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
         </p>
       )}
       <div className="border-t" style={{ borderColor: 'var(--divider)' }}>
-        {renderRows(visible, 0)}
+        {renderRows(ordered, 0)}
       </div>
       <DeleteDialog
         isOpen={isDeleteDialogOpen}
