@@ -1,6 +1,25 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildTree, countTree, filterTree, flattenFiles } from '../lib/file-tree'
+import { buildTree, countTree, filterTree, flattenFiles, sortTreeByTimestamp } from '../lib/file-tree'
+
+describe('sortTreeByTimestamp', () => {
+  it('orders the files of every folder by time, newest first, and keeps folders in place', () => {
+    const tree = buildTree([
+      { path: 'old.md', type: 'file', modifiedAt: '2026-01-01T00:00:00Z' },
+      { path: 'new.md', type: 'file', modifiedAt: '2026-12-01T00:00:00Z' },
+      { path: 'never.md', type: 'file' },
+      { path: 'folder', type: 'directory' },
+      { path: 'folder/old.md', type: 'file', modifiedAt: '2026-01-01T00:00:00Z' },
+      { path: 'folder/new.md', type: 'file', modifiedAt: '2026-12-01T00:00:00Z' },
+    ])
+
+    const sorted = sortTreeByTimestamp(tree)
+    expect(sorted.map((node) => node.name)).toEqual(['folder', 'new.md', 'old.md', 'never.md'])
+    expect(sorted[0].children?.map((node) => node.name)).toEqual(['new.md', 'old.md'])
+    // the input stays untouched, so toggling back renders the name order again
+    expect(tree[1].name).toBe('never.md')
+  })
+})
 
 describe('buildTree', () => {
   it('nests folders and files, folders first', () => {

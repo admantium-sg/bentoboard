@@ -30,9 +30,9 @@ function treeResponse(): Response {
         ],
       },
       { name: 'research', path: 'research', type: 'directory', children: [] },
-      { name: 'README.md', path: 'README.md', type: 'file', size: 42 },
-      { name: 'done.md', path: 'done.md', type: 'file', size: 24, done: true },
+      { name: 'README.md', path: 'README.md', type: 'file', size: 42, modifiedAt: '2026-12-02T18:13:00Z' },
       { name: 'config.xml', path: 'config.xml', type: 'file', size: 64 },
+      { name: 'done.md', path: 'done.md', type: 'file', size: 24, done: true, modifiedAt: '2026-12-01T18:13:00Z' },
     ],
   }), { status: 200, headers: { 'content-type': 'application/json' } })
 }
@@ -107,6 +107,42 @@ describe('file list', () => {
     const open = (await screen.findByText('README.md')).closest('div')
     expect(open?.getAttribute('style') ?? '').not.toContain('var(--done-bg)')
     expect(screen.getAllByLabelText('Done').length).toBe(1)
+  })
+
+  it('shows the last change of every file and a placeholder when it is missing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => treeResponse()))
+
+    const { default: FileListPage } = await import('../app/(app)/file-list/page')
+    render(createElement(FileListPage))
+
+    const readme = await screen.findByText('README.md')
+    const row = readme.closest('div')
+    expect(row?.textContent).toContain('2026-12-02 19:13')
+    // a file without a timestamp shows the placeholder, not an empty cell
+    const config = (await screen.findByText('config.xml')).closest('div')
+    expect(config?.textContent).toContain('—')
+  })
+
+  it('sorts the files by modification time and back to the name order', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => treeResponse()))
+
+    const { default: FileListPage } = await import('../app/(app)/file-list/page')
+    const { container } = render(createElement(FileListPage))
+
+    const fileOrder = () => Array.from(container.querySelectorAll('.cursor-default'))
+      .map((row) => row.textContent ?? '')
+      .flatMap((text) => ['README.md', 'config.xml', 'done.md'].filter((name) => text.includes(name)))
+
+    await screen.findByText('README.md')
+    expect(fileOrder()).toEqual(['README.md', 'config.xml', 'done.md'])
+
+    const toggle = await screen.findByRole('button', { name: 'Sort files by modification time' })
+    fireEvent.click(toggle)
+
+    expect(fileOrder()).toEqual(['README.md', 'done.md', 'config.xml'])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sort files by name' }))
+    expect(fileOrder()).toEqual(['README.md', 'config.xml', 'done.md'])
   })
 
   it('offers the delete action on every file, also without a viewer', async () => {

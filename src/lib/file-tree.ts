@@ -54,6 +54,30 @@ function toNodes(dir: MutableDir): TreeNode[] {
 }
 
 /**
+ * Sort the files of every folder by their last change, newest first.
+ * Folders keep their position; files without a timestamp come last.
+ */
+export function sortTreeByTimestamp(nodes: TreeNode[]): TreeNode[] {
+  const sorted = nodes.map((node) => node.children === undefined
+    ? node
+    : { ...node, children: sortTreeByTimestamp(node.children) })
+
+  const folders = sorted.filter((child) => child.type === 'directory')
+  const files = sorted
+      .filter((child) => child.type === 'file')
+      .sort((a, b) => {
+        const aTime = a.modifiedAt ?? ''
+        const bTime = b.modifiedAt ?? ''
+        if (aTime === '' || bTime === '') {
+          return aTime === bTime ? a.name.localeCompare(b.name) : aTime === '' ? 1 : -1
+        }
+        return bTime.localeCompare(aTime) || a.name.localeCompare(b.name)
+      })
+
+  return [...folders, ...files]
+}
+
+/**
  * Build a nested tree from flat paths.
  * Folders come first, then files, each group sorted by name. A folder that
  * holds no file of its own is kept, so folders that only carry a `.gitkeep`
