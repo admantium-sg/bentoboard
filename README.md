@@ -123,6 +123,8 @@ All three variables are required. `BENTOBOARD_APP_ORIGIN` is the URL you open in
 
 Optional variables are `BENTOBOARD_STATE_DIR` (default `$BENTOBOARD_ROOT_DIR/.bentoboard`, so `BENTOBOARD_ROOT_DIR` is required when it is unset), `BENTOBOARD_PUSH_INTERVAL_MS` (default `60000`, one minute — the loop that fetches the changes of the other writers), `BENTOBOARD_GIT_AUTHOR_NAME` and `BENTOBOARD_GIT_AUTHOR_EMAIL`. There is no local workspace mode and no Basic authentication. The standalone build does not include bundled study content.
 
+The variables of the removed local mode — `BENTOBOARD_WORKSPACE_FOLDER` and `NEXT_PUBLIC_BENTOBOARD_WORKSPACE_FOLDER` — are no longer read. A configuration that still carries them fails at startup with a hint that names the replacement: set `BENTOBOARD_ROOT_DIR` to the folder that holds the workspace and remove the old variables.
+
 ### Sessions and the GitHub token
 
 The sign-in is a GitHub OAuth sign-in. The session lives in the cookie `bb_session`: it is `httpOnly`, `secure` in production, `sameSite=strict` and it is valid for 8 hours. The cookie of the OAuth state (`bb_oauth_state`) stays `sameSite=lax`, because it comes back from GitHub with a navigation.

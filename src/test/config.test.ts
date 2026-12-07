@@ -67,4 +67,39 @@ describe('loadConfig', () => {
       'BENTOBOARD_PUSH_INTERVAL_MS'
     )
   })
+
+  it('names the replacement when the legacy workspace folder is still set', () => {
+    const env = { ...githubEnv(), BENTOBOARD_WORKSPACE_FOLDER: '/home/test/workspace' }
+
+    expect(() => loadConfig(env)).toThrow('BENTOBOARD_WORKSPACE_FOLDER')
+    expect(() => loadConfig(env)).toThrow('BENTOBOARD_ROOT_DIR')
+  })
+
+  it('names the replacement when the legacy public workspace folder is still set', () => {
+    const env = { ...githubEnv(), NEXT_PUBLIC_BENTOBOARD_WORKSPACE_FOLDER: '/home/test/workspace' }
+
+    expect(() => loadConfig(env)).toThrow('NEXT_PUBLIC_BENTOBOARD_WORKSPACE_FOLDER')
+    expect(() => loadConfig(env)).toThrow('BENTOBOARD_ROOT_DIR')
+  })
+
+  it('reports the legacy variables before a missing required variable', () => {
+    const env = githubEnv()
+    delete env.BENTOBOARD_GITHUB_CLIENT_ID
+    env.BENTOBOARD_WORKSPACE_FOLDER = '/home/test/workspace'
+
+    expect(() => loadConfig(env)).toThrow('BENTOBOARD_WORKSPACE_FOLDER')
+  })
+
+  it('keeps the plain missing variable error when no legacy variable is set', () => {
+    const env = githubEnv()
+    delete env.BENTOBOARD_GITHUB_CLIENT_ID
+
+    expect(() => loadConfig(env)).toThrow('Missing required environment variable: BENTOBOARD_GITHUB_CLIENT_ID')
+  })
+
+  it('ignores a legacy variable that is blank', () => {
+    const env = { ...githubEnv(), BENTOBOARD_WORKSPACE_FOLDER: '  ' }
+
+    expect(() => loadConfig(env)).not.toThrow()
+  })
 })
