@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
-import { bumpOf, computeBump, nextVersion, rewriteChangelog } from '../../scripts/release-version.mts'
+import { bumpOf, computeBump, nextVersion, parseCommits, rewriteChangelog } from '../../scripts/release-version.mts'
+
+describe('the commits of the history', () => {
+  it('reads the subject and the body of a git log', () => {
+    const raw = 'abc123\x1ffeat(board): the ticket list\x1f\x1e' + 'def456\x1ffix(board): the empty state\x1fBREAKING CHANGE: it changed\x1e'
+    expect(parseCommits(raw)).toEqual([
+      { subject: 'feat(board): the ticket list', body: '' },
+      { subject: 'fix(board): the empty state', body: 'BREAKING CHANGE: it changed' },
+    ])
+  })
+})
 
 describe('the bump of a commit', () => {
   it('bumps minor for a feature', () => {

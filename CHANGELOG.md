@@ -5,6 +5,7 @@ All notable changes to BentoBoard are documented in this file. The format follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 The version in `package.json` is the source of truth; a release is tagged `vX.Y.Z` on `main`.
+The release workflow derives the version from the commits since the last release.
 
 ## [Unreleased]
 

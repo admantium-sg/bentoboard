@@ -141,12 +141,19 @@ export function rewriteChangelog(text: string, version: string, date: string): s
 export function readCommits(from: string | null): Commit[] {
   const range = from ? `${from}..HEAD` : 'HEAD'
   const raw = git(['log', '--format=%H%x1f%s%x1f%b%x1e', range])
+  return parseCommits(raw)
+}
+
+/**
+ * The commits of a git log, in the format of `--format=%H%x1f%s%x1f%b%x1e`.
+ */
+export function parseCommits(raw: string): Commit[] {
   return raw
     .split('\x1e')
     .map((entry) => entry.trim())
     .filter((entry) => entry !== '')
     .map((entry) => {
-      const [subject = '', body = ''] = entry.split('\x1f')
+      const [, subject = '', body = ''] = entry.split('\x1f')
       return { subject, body }
     })
 }
