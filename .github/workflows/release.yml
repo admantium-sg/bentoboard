@@ -53,6 +53,13 @@ jobs:
           echo "The notes of the release:"
           cat release-notes.md
 
+      - name: Set the git identity
+        run: |
+          # The runner has no identity — the tag needs one. It is the workspace identity,
+          # never the gh login.
+          git config user.name "devcon"
+          git config user.email "devcon@admantium.com"
+
       - name: Create the tag
         id: tag
         run: |

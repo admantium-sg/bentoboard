@@ -38,6 +38,8 @@ describe('the release workflow', () => {
   })
 
   it('tags the merge commit and pushes the tag', () => {
+    expect(source).toContain('git config user.name "devcon"')
+    expect(source).toContain('git config user.email "devcon@admantium.com"')
     expect(source).toContain('git tag -a "v$VERSION"')
     expect(source).toContain('git push origin "v$VERSION"')
   })
