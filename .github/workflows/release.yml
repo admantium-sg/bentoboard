@@ -1,0 +1,94 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+# The workflow tags the merge commit and creates the release.
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read the version
+        id: version
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "The version of package.json is $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Check that the merge bumped the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          LAST="$(gh api "repos/${{ github.repository }}/releases/latest" --jq '.tag_name' 2>/dev/null || echo '')"
+          if [ "$LAST" = "v$VERSION" ]; then
+            echo "::error::The last release is $LAST and package.json still says $VERSION — the merge into main did not bump the version."
+            exit 1
+          fi
+          echo "The last release is ${LAST:-none}, this merge releases v$VERSION"
+
+      - name: Read the notes from the merged pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          NOTES="$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/pulls" --jq 'map(.body) | map(select(. != null)) | .[0] // ""' 2>/dev/null || true)"
+          if [ -z "$NOTES" ]; then
+            NOTES="$(git log -1 --pretty=%b "${{ github.sha }}")"
+          fi
+          if [ -z "$(printf '%s' "$NOTES" | tr -d '[:space:]')" ]; then
+            NOTES="Release v$VERSION"
+          fi
+          printf '%s\n' "$NOTES" > release-notes.md
+          echo "The notes of the release:"
+          cat release-notes.md
+
+      - name: Create the tag
+        id: tag
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          git fetch --tags --force --quiet
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            COMMIT="$(git rev-list -n 1 "v$VERSION")"
+            if [ "$COMMIT" != "${{ github.sha }}" ]; then
+              echo "::error::The tag v$VERSION points at $COMMIT, not at this merge."
+              exit 1
+            fi
+            echo "The tag v$VERSION exists already on this merge"
+            echo "created=false" >> "$GITHUB_OUTPUT"
+          else
+            git tag -a "v$VERSION" -m "Release v$VERSION" "${{ github.sha }}"
+            git push origin "v$VERSION"
+            echo "created=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the zip of the source
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          git archive --format=zip --prefix="bentoboard-v$VERSION/" -o "bentoboard-v$VERSION-source.zip" "${{ github.sha }}"
+          echo "The asset bentoboard-v$VERSION-source.zip holds $(git ls-tree -r --name-only "${{ github.sha }}" | wc -l) files"
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "The release v$VERSION exists already — nothing to do."
+            exit 0
+          fi
+          gh release create "v$VERSION" \
+            --title "v$VERSION" \
+            --notes-file release-notes.md \
+            --target "${{ github.sha }}" \
+            "bentoboard-v$VERSION-source.zip"
