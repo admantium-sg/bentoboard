@@ -31,6 +31,10 @@ The version in `package.json` is the source of truth; a release is tagged `vX.Y.
 - A GitHub release for every merge into `main`: the tag `vX.Y.Z`, the source code as a zip and the
   explanation of the merged pull request as the notes of the release.
 
+### Fixed
+
+- The release workflow sets the git identity before the tag — the runner has none.
+
 ## [0.1.0] - 2026-12-08
 
 ### Added
