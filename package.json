@@ -1,6 +1,6 @@
 {
   "name": "bentoboard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3333",
@@ -15,9 +15,9 @@
     "test:run": "vitest run",
     "test:spec": "vitest run src/test/navigation-spec.test.tsx",
     "test:coverage": "vitest run --coverage",
-    "release:patch": "npm version patch",
-    "release:minor": "npm version minor",
-    "release:major": "npm version major"
+    "release:patch": "npm version patch --no-git-tag-version",
+    "release:minor": "npm version minor --no-git-tag-version",
+    "release:major": "npm version major --no-git-tag-version"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
