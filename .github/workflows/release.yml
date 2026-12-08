@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
 
-# The workflow tags the merge commit and creates the release.
+# The workflow writes the version, tags the commit and creates the release.
 permissions:
   contents: write
   pull-requests: read
@@ -18,33 +18,64 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Read the version
-        id: version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set the git identity
         run: |
-          VERSION="$(node -p "require('./package.json').version")"
-          echo "The version of package.json is $VERSION"
+          # The runner has no identity — the commit and the tag need one. It is the workspace
+          # identity, never the gh login.
+          git config user.name "devcon"
+          git config user.email "devcon@admantium.com"
+
+      - name: Plan the release
+        id: plan
+        run: |
+          node --experimental-strip-types scripts/release-version.mts --plan > release-plan.json
+          cat release-plan.json
+          BASE="$(node -p "require('./release-plan.json').base")"
+          BUMP="$(node -p "require('./release-plan.json').bump || 'none'")"
+          VERSION="$(node -p "require('./release-plan.json').version || ''")"
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Check that the merge bumped the version
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: No releasable change
+        if: steps.plan.outputs.version == ''
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          LAST="$(gh api "repos/${{ github.repository }}/releases/latest" --jq '.tag_name' 2>/dev/null || echo '')"
-          if [ "$LAST" = "v$VERSION" ]; then
-            echo "::error::The last release is $LAST and package.json still says $VERSION — the merge into main did not bump the version."
-            exit 1
-          fi
-          echo "The last release is ${LAST:-none}, this merge releases v$VERSION"
+          echo "The commits since the last release ask for no bump — no version, no release."
+
+      - name: Write the version
+        if: steps.plan.outputs.version != ''
+        run: |
+          VERSION="${{ steps.plan.outputs.version }}"
+          npm version "$VERSION" --no-git-tag-version
+          node --experimental-strip-types scripts/release-version.mts --changelog "$VERSION" "$(date -u +%Y-%m-%d)"
+          git diff --stat
+
+      - name: Commit the version
+        if: steps.plan.outputs.version != ''
+        id: version
+        run: |
+          VERSION="${{ steps.plan.outputs.version }}"
+          MERGE_SHA="$(git rev-parse HEAD)"
+          git add package.json package-lock.json CHANGELOG.md
+          git commit -m "chore(release): the version $VERSION"
+          git push origin HEAD:main
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "merge=$MERGE_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Read the notes from the merged pull request
+        if: steps.plan.outputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          NOTES="$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/pulls" --jq 'map(.body) | map(select(. != null)) | .[0] // ""' 2>/dev/null || true)"
+          VERSION="${{ steps.plan.outputs.version }}"
+          MERGE_SHA="${{ steps.version.outputs.merge }}"
+          NOTES="$(gh api "repos/${{ github.repository }}/commits/$MERGE_SHA/pulls" --jq 'map(.body) | map(select(. != null)) | .[0] // ""' 2>/dev/null || true)"
           if [ -z "$NOTES" ]; then
-            NOTES="$(git log -1 --pretty=%b "${{ github.sha }}")"
+            NOTES="$(git log -1 --pretty=%b "$MERGE_SHA")"
           fi
           if [ -z "$(printf '%s' "$NOTES" | tr -d '[:space:]')" ]; then
             NOTES="Release v$VERSION"
@@ -53,43 +84,39 @@ jobs:
           echo "The notes of the release:"
           cat release-notes.md
 
-      - name: Set the git identity
-        run: |
-          # The runner has no identity — the tag needs one. It is the workspace identity,
-          # never the gh login.
-          git config user.name "devcon"
-          git config user.email "devcon@admantium.com"
-
       - name: Create the tag
+        if: steps.plan.outputs.version != ''
         id: tag
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
+          VERSION="${{ steps.plan.outputs.version }}"
           git fetch --tags --force --quiet
           if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
             COMMIT="$(git rev-list -n 1 "v$VERSION")"
-            if [ "$COMMIT" != "${{ github.sha }}" ]; then
-              echo "::error::The tag v$VERSION points at $COMMIT, not at this merge."
+            if [ "$COMMIT" != "${{ steps.version.outputs.sha }}" ]; then
+              echo "::error::The tag v$VERSION points at $COMMIT, not at the version commit."
               exit 1
             fi
-            echo "The tag v$VERSION exists already on this merge"
+            echo "The tag v$VERSION exists already on the version commit"
             echo "created=false" >> "$GITHUB_OUTPUT"
           else
-            git tag -a "v$VERSION" -m "Release v$VERSION" "${{ github.sha }}"
+            git tag -a "v$VERSION" -m "Release v$VERSION" "${{ steps.version.outputs.sha }}"
             git push origin "v$VERSION"
             echo "created=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build the zip of the source
+        if: steps.plan.outputs.version != ''
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          git archive --format=zip --prefix="bentoboard-v$VERSION/" -o "bentoboard-v$VERSION-source.zip" "${{ github.sha }}"
-          echo "The asset bentoboard-v$VERSION-source.zip holds $(git ls-tree -r --name-only "${{ github.sha }}" | wc -l) files"
+          VERSION="${{ steps.plan.outputs.version }}"
+          git archive --format=zip --prefix="bentoboard-v$VERSION/" -o "bentoboard-v$VERSION-source.zip" "${{ steps.version.outputs.sha }}"
+          echo "The asset bentoboard-v$VERSION-source.zip holds $(git ls-tree -r --name-only "${{ steps.version.outputs.sha }}" | wc -l) files"
 
       - name: Create the release
+        if: steps.plan.outputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
+          VERSION="${{ steps.plan.outputs.version }}"
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             echo "The release v$VERSION exists already — nothing to do."
             exit 0
@@ -97,5 +124,5 @@ jobs:
           gh release create "v$VERSION" \
             --title "v$VERSION" \
             --notes-file release-notes.md \
-            --target "${{ github.sha }}" \
+            --target "${{ steps.version.outputs.sha }}" \
             "bentoboard-v$VERSION-source.zip"
