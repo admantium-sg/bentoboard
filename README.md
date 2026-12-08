@@ -169,39 +169,29 @@ npm start
 | `npm run test` | Run tests in watch mode |
 | `npm run test:run` | Run tests once |
 | `npm run test:coverage` | Run tests once and check coverage thresholds |
-| `npm run release:patch` | Bump the patch version, commit it and tag it |
-| `npm run release:minor` | Bump the minor version, commit it and tag it |
-| `npm run release:major` | Bump the major version, commit it and tag it |
 
 ## Versioning
 
-BentoBoard uses [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). The version in
-`package.json` is the single source of truth for `MAJOR.MINOR.PATCH`; the UI never keeps a second
-number. A release is tagged `vX.Y.Z` on `main`, and the tag is checked against `package.json` by
-the CI.
+BentoBoard uses [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) with
+[Conventional Commits](https://www.conventionalcommits.org/) as the driver. Nobody bumps a
+version by hand — the release workflow reads the commits since the last release and derives the
+version from them:
 
-The commits follow [Conventional Commits](https://www.conventionalcommits.org/), and they decide
-the bump:
-
-| Commit | Release | While `0.y.z` (initial development) |
-|--------|---------|-------------------------------------|
+| Commit | Bump | While `0.y.z` (initial development) |
+|--------|------|-------------------------------------|
 | `feat:` | MINOR | MINOR |
 | `fix:` | PATCH | PATCH |
 | any type with `!` (e.g. `feat!:`) or a `BREAKING CHANGE:` footer | MAJOR | MINOR |
-| `docs:`, `chore:`, `refactor:`, `test:`, `style:`, `perf:` | none until batched | none until batched |
+| `docs:`, `chore:`, `refactor:`, `test:`, `style:`, `perf:`, `build:`, `ci:` | none | none |
 
-Before `1.0.0` anything may change, so a breaking change bumps MINOR instead of MAJOR. A change is
-only breaking when the commit says so (`!` or `BREAKING CHANGE:`), never inferred.
+The strongest bump of all commits wins: MAJOR over MINOR over PATCH. Before `1.0.0` a breaking
+change bumps MINOR, not MAJOR — the rule of SemVer §4. A change is only breaking when the commit
+says so (`!` or `BREAKING CHANGE:`), never inferred.
 
-The release step:
+The rules live in `scripts/release-version.mts`, and the tests hold them.
 
-1. Move the notes of the `[Unreleased]` section of `CHANGELOG.md` under the new version.
-2. Run `npm run release:patch`, `npm run release:minor` or `npm run release:major` — it writes the
-   version into `package.json` and the lock file, without a tag.
-3. Open the pull request. The merge into `main` creates the tag and the release — see
-   [Releases](#releases).
-
-The release commit is authored with the workspace identity, never with the `gh` login.
+A merge with only commits that ask for no bump produces no version and no release — the notes
+stay under `[Unreleased]` in the changelog until a commit with a bump arrives.
 
 The build reads the version and the short hash of the commit at build time (`next.config.ts`),
 and the app shows them as `v{major.minor.patch} • {short hash}` in the footer of the start page and
@@ -209,15 +199,17 @@ in **Settings → Appearance**. A build without a git repository shows `dev` ins
 
 ## Releases
 
-Every merge into `main` is a release. The workflow `.github/workflows/release.yml` runs on the push
-to `main` and does the work — nobody has to remember a release step:
+Every merge into `main` with a releasable change becomes a release. The workflow
+`.github/workflows/release.yml` runs on the push to `main` and does the work — nobody has to
+remember a release step:
 
-- The **version** comes from `package.json` on `main`. The pull request carries the bump, the
-  `[Unreleased]` notes of `CHANGELOG.md` move under it. A merge that does not bump the version
-  fails the workflow with a clear message — a version is never released twice.
-- The **tag** `vX.Y.Z` is annotated and points at the merge commit.
-- The **asset** is a zip of the source code of the merge commit, built with `git archive` and named
-  `bentoboard-vX.Y.Z-source.zip`. It holds the tracked source only — no `node_modules`, no
+- The **version** comes from the commits since the last release (see [Versioning](#versioning)).
+  The workflow writes it into `package.json` and the lock file, moves the notes of the
+  `[Unreleased]` section of `CHANGELOG.md` under it and commits it as
+  `chore(release): the version X.Y.Z` on `main`.
+- The **tag** `vX.Y.Z` is annotated and points at that version commit.
+- The **asset** is a zip of the source code of the version commit, built with `git archive` and
+  named `bentoboard-vX.Y.Z-source.zip`. It holds the tracked source only — no `node_modules`, no
   `.next`, no secrets.
 - The **notes** of the release are the body of the merged pull request. A pull request without a
   body falls back to the body of the merge commit.

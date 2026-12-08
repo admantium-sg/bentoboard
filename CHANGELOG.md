@@ -5,6 +5,7 @@ All notable changes to BentoBoard are documented in this file. The format follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 The version in `package.json` is the source of truth; a release is tagged `vX.Y.Z` on `main`.
+The release workflow derives the version from the commits since the last release.
 
 ## [Unreleased]
 
@@ -14,7 +15,9 @@ The version in `package.json` is the source of truth; a release is tagged `vX.Y.
 
 ### Changed
 
-- Nothing yet.
+- The release computes the version from the commits — the pull request does not carry a version any
+  more. A `feat:` commit produces a minor release, a `fix:` commit a patch release, a merge
+  without a releasable commit produces no release.
 
 ### Fixed
 
@@ -22,7 +25,7 @@ The version in `package.json` is the source of truth; a release is tagged `vX.Y.
 
 ### Removed
 
-- Nothing yet.
+- The scripts `npm run release:patch|minor|major` — the release workflow owns the version.
 
 ## [0.2.0] - 2026-12-08
 
