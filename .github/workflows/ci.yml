@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main, 'feature/**']
+    tags: ['v*']
   pull_request:
     branches: [main]
 
@@ -98,3 +99,19 @@ jobs:
 
       - name: Verify build output
         run: test -d .next && test -d .next/static
+
+  release-tag:
+    name: Release tag
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag against package.json
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "The tag $GITHUB_REF_NAME does not match the version $VERSION in package.json"
+            exit 1
+          fi
+          echo "The tag $GITHUB_REF_NAME matches package.json"

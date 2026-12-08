@@ -1,3 +1,5 @@
+import { readVersion } from '@/lib/version'
+
 const WORKSPACES = [
   { name: 'projects', description: 'Boards and tickets for active work.' },
   { name: 'research', description: 'Notes and findings from investigations.' },
@@ -58,6 +60,13 @@ export function Landing() {
             </li>
           ))}
         </ul>
+
+        {/* The version of the build: v{major.minor.patch} • {short hash}. */}
+        <footer className="mt-12 pt-4" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+          <p className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
+            {readVersion().label}
+          </p>
+        </footer>
       </div>
     </main>
   )

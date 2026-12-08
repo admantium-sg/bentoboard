@@ -169,6 +169,42 @@ npm start
 | `npm run test` | Run tests in watch mode |
 | `npm run test:run` | Run tests once |
 | `npm run test:coverage` | Run tests once and check coverage thresholds |
+| `npm run release:patch` | Bump the patch version, commit it and tag it |
+| `npm run release:minor` | Bump the minor version, commit it and tag it |
+| `npm run release:major` | Bump the major version, commit it and tag it |
+
+## Versioning
+
+BentoBoard uses [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). The version in
+`package.json` is the single source of truth for `MAJOR.MINOR.PATCH`; the UI never keeps a second
+number. A release is tagged `vX.Y.Z` on `main`, and the tag is checked against `package.json` by
+the CI.
+
+The commits follow [Conventional Commits](https://www.conventionalcommits.org/), and they decide
+the bump:
+
+| Commit | Release | While `0.y.z` (initial development) |
+|--------|---------|-------------------------------------|
+| `feat:` | MINOR | MINOR |
+| `fix:` | PATCH | PATCH |
+| any type with `!` (e.g. `feat!:`) or a `BREAKING CHANGE:` footer | MAJOR | MINOR |
+| `docs:`, `chore:`, `refactor:`, `test:`, `style:`, `perf:` | none until batched | none until batched |
+
+Before `1.0.0` anything may change, so a breaking change bumps MINOR instead of MAJOR. A change is
+only breaking when the commit says so (`!` or `BREAKING CHANGE:`), never inferred.
+
+The release step:
+
+1. Move the notes of the `[Unreleased]` section of `CHANGELOG.md` under the new version.
+2. Run `npm run release:patch`, `npm run release:minor` or `npm run release:major` — it writes
+   `package.json`, commits and tags `vX.Y.Z`.
+3. Push the commit and the tag.
+
+The release commit is authored with the workspace identity, never with the `gh` login.
+
+The build reads the version and the short hash of the commit at build time (`next.config.ts`),
+and the app shows them as `v{major.minor.patch} • {short hash}` in the footer of the start page and
+in **Settings → Appearance**. A build without a git repository shows `dev` instead of the hash.
 
 ## Project Structure
 
