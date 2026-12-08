@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes to BentoBoard are documented in this file. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+The version in `package.json` is the source of truth; a release is tagged `vX.Y.Z` on `main`.
+
+## [Unreleased]
+
+### Added
+
+- Nothing yet.
+
+### Changed
+
+- Nothing yet.
+
+### Fixed
+
+- Nothing yet.
+
+### Removed
+
+- Nothing yet.
+
+## [0.1.0] - 2026-12-08
+
+### Added
+
+- The board: drag and drop tickets between the phases, one project per folder under `projects/`.
+- The workspaces: `projects/`, `research/`, `inbox/` and `skills/`, all read from the connected
+  GitHub repository.
+- The file list and the file explorer, with delete, new folder and new file.
+- The Markdown editor, the frontmatter and the done marker of a file.
+- The connect page: the list of the GitHub repositories with the progress of the connection.
+- The settings: the theme, the connected repository with its last commit and the actions
+  **Sync**, **Change Repo** and **Logout**.
+- The semantic version of the build, shown in the footer of the start page and in
+  **Settings → Appearance**.
