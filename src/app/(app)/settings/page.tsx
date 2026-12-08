@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { useThemeStore } from '@/lib/theme'
+import { readVersion } from '@/lib/version'
 import { useBentoStore } from '@/lib/store'
 import { Sun, Moon, TreePine, Sunset, MountainSnow } from 'lucide-react'
 
@@ -315,6 +316,11 @@ export default function SettingsPage() {
             ))}
           </div>
         </div>
+
+        {/* The version of the build, right below the theme selector. */}
+        <p className="text-[11px] font-mono mt-4" style={{ color: 'var(--text-muted)' }}>
+          {readVersion().label}
+        </p>
       </Section>
 
       <Section title="Repository">
