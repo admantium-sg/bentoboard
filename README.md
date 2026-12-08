@@ -196,15 +196,34 @@ only breaking when the commit says so (`!` or `BREAKING CHANGE:`), never inferre
 The release step:
 
 1. Move the notes of the `[Unreleased]` section of `CHANGELOG.md` under the new version.
-2. Run `npm run release:patch`, `npm run release:minor` or `npm run release:major` — it writes
-   `package.json`, commits and tags `vX.Y.Z`.
-3. Push the commit and the tag.
+2. Run `npm run release:patch`, `npm run release:minor` or `npm run release:major` — it writes the
+   version into `package.json` and the lock file, without a tag.
+3. Open the pull request. The merge into `main` creates the tag and the release — see
+   [Releases](#releases).
 
 The release commit is authored with the workspace identity, never with the `gh` login.
 
 The build reads the version and the short hash of the commit at build time (`next.config.ts`),
 and the app shows them as `v{major.minor.patch} • {short hash}` in the footer of the start page and
 in **Settings → Appearance**. A build without a git repository shows `dev` instead of the hash.
+
+## Releases
+
+Every merge into `main` is a release. The workflow `.github/workflows/release.yml` runs on the push
+to `main` and does the work — nobody has to remember a release step:
+
+- The **version** comes from `package.json` on `main`. The pull request carries the bump, the
+  `[Unreleased]` notes of `CHANGELOG.md` move under it. A merge that does not bump the version
+  fails the workflow with a clear message — a version is never released twice.
+- The **tag** `vX.Y.Z` is annotated and points at the merge commit.
+- The **asset** is a zip of the source code of the merge commit, built with `git archive` and named
+  `bentoboard-vX.Y.Z-source.zip`. It holds the tracked source only — no `node_modules`, no
+  `.next`, no secrets.
+- The **notes** of the release are the body of the merged pull request. A pull request without a
+  body falls back to the body of the merge commit.
+
+The version of the release, of the tag and of `package.json` are always the same number, and the
+app shows it in the footer of the start page and in **Settings → Appearance**.
 
 ## Project Structure
 
