@@ -24,12 +24,12 @@ describe('the release workflow', () => {
   })
 
   it('plans the release from the commits', () => {
-    expect(source).toContain('scripts/release-version.ts --plan')
+    expect(source).toContain('scripts/release-version.mts --plan')
   })
 
   it('writes the version and moves the changelog', () => {
     expect(source).toContain('npm version "$VERSION" --no-git-tag-version')
-    expect(source).toContain('scripts/release-version.ts --changelog "$VERSION"')
+    expect(source).toContain('scripts/release-version.mts --changelog "$VERSION"')
   })
 
   it('commits the version on main', () => {
