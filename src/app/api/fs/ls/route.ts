@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 import path from 'path'
 
-import { listTree, runGit, type GitRepo, type TreeEntry } from '@/lib/git/repo'
+import { baseGitEnv, listTree, runGit, type GitRepo, type TreeEntry } from '@/lib/git/repo'
 import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const relativePath = searchParams.get('path') || ''
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
+    const repo: GitRepo = { dir: workspaceRoot, env: baseGitEnv() }
 
     const gitPath = path.relative(workspaceRoot, resolveInside(workspaceRoot, relativePath))
       .split(path.sep)

@@ -16,7 +16,7 @@ import {
   runGit,
   type GitRepo,
 } from './repo'
-import { loginForRepo, stateDirForRepo } from './state'
+import { loginForRepo, loginDirFor, stateDirForRepo } from './state'
 import { setSyncStatus, type SyncStatus } from './status'
 
 export type { SyncStatus } from './status'
@@ -82,7 +82,7 @@ export function syncConnection(connection: ConnectionRecord): Promise<SyncStatus
 
     const repo: GitRepo = {
       dir: connection.repoPath,
-      env: makeGitEnv(resolution.token, 'oauth2', stateDir),
+      env: makeGitEnv(resolution.token, 'oauth2', loginDirFor(stateDir, login)),
     }
     const reset = () => resetToRemote({
       repoPath: connection.repoPath,

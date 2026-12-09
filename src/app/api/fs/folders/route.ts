@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 
-import { lastCommitTime, listTree, type GitRepo } from '@/lib/git/repo'
+import { baseGitEnv, lastCommitTime, listTree, type GitRepo } from '@/lib/git/repo'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
 /**
@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     const workspaceRoot = await workspaceForRequest(request)
     const { searchParams } = new URL(request.url)
     const exclude = searchParams.get('exclude')?.split(',') || []
-    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
+    const repo: GitRepo = { dir: workspaceRoot, env: baseGitEnv() }
 
     const modifiedAt = await lastCommitTime(repo)
     const entries = await listTree(repo, 'HEAD', '')

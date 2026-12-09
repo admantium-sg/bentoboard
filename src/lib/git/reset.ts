@@ -4,6 +4,7 @@ import path from 'node:path'
 
 import { applyDelta, captureDelta, unshallow } from './reconnect'
 import { changedPaths, cloneProject, commitPaths, makeGitEnv, runGit, type GitRepo } from './repo'
+import { loginDirFor } from './state'
 
 export interface ResetInput {
   /** The clone of the workspace. */
@@ -45,7 +46,7 @@ function deltaDirectory(stateDir: string, login: string): string {
  * working tree is carried over as a patch and committed into the fresh clone.
  */
 export async function resetToRemote(input: ResetInput): Promise<ResetResult> {
-  const env = makeGitEnv(input.token)
+  const env = makeGitEnv(input.token, 'x-access-token', loginDirFor(input.stateDir, input.login))
   const repo: GitRepo = { dir: input.repoPath, env }
 
   const remoteUrl = (await runGit(repo, ['remote', 'get-url', 'origin']).catch(() => '')).trim()

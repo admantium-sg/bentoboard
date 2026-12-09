@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { runGit, type GitRepo } from './repo'
@@ -76,15 +76,16 @@ export async function captureDelta(
 
   if (patch.trim() === '' && untracked.length === 0) return null
 
-  await mkdir(directory, { recursive: true })
+  await mkdir(directory, { recursive: true, mode: 0o700 })
   const patchPath = path.join(directory, 'delta.patch')
-  await writeFile(patchPath, patch)
+  await writeFile(patchPath, patch, { mode: 0o600 })
 
   if (untracked.length > 0) {
     for (const file of untracked) {
       const target = path.join(directory, 'untracked', file)
-      await mkdir(path.dirname(target), { recursive: true })
+      await mkdir(path.dirname(target), { recursive: true, mode: 0o700 })
       await copyFile(path.join(repo.dir, file), target).catch(() => '')
+      await chmod(target, 0o600).catch(() => {})
     }
   }
 

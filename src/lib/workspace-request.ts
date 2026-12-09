@@ -7,6 +7,7 @@ import { checkGitHubToken } from './auth/token-check'
 import { loadConfig } from './git/config'
 import type { PublishTarget } from './git/publish'
 import { makeGitEnv } from './git/repo'
+import { loginDirFor } from './git/state'
 
 export interface WorkspaceLookup {
   userForToken(raw: string): Promise<{ login: string } | null>
@@ -133,7 +134,7 @@ export async function workspaceGitForRequest(request: Request): Promise<Workspac
   return {
     repo: {
       dir: connection.repoPath,
-      env: makeGitEnv(resolved, 'oauth2', stateDir),
+      env: makeGitEnv(resolved, 'oauth2', loginDirFor(stateDir, user.login)),
     },
     branch,
     token: resolved,

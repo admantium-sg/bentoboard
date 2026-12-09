@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 
 import { listGitHubRepositories } from '../lib/github/repos'
+import { removeClone } from '../lib/auth/cleanup'
 import { cloneProject } from '../lib/git/repo'
 import { getConnectStatus, startConnect } from '../lib/git/connect'
 import { PHASES } from '../lib/phases'
@@ -301,17 +302,65 @@ describe('startConnect', () => {
 
     expect(status.stage).toBe('done')
     expect((await git(['remote', 'get-url', 'origin'], repoDir)).trim()).toBe(remoteUrlFor(input))
-    const leftovers = (await readdir(userDir)).filter((name) => name !== 'repo')
+    // The copy that was moved aside is gone. The files of the login stay.
+    const leftovers = (await readdir(userDir)).filter((name) =>
+      name.startsWith('repo.previous-')
+    )
     expect(leftovers).toEqual([])
   })
 
-  it('uses the state directory it is given for the clone and the askpass script', async () => {
+  it('puts the askpass script into the directory of the login', async () => {
     const { input } = await createRemote('state-dir', 'note')
 
     await startConnect(input)
 
     expect(await readdir(path.join(input.stateDir, 'users', LOGIN, 'repo'))).toContain('.git')
-    expect(await readdir(input.stateDir)).toContain('askpass.sh')
+    // The script belongs to the login, not to the state directory of everyone.
+    expect(await readdir(path.join(input.stateDir, 'users', LOGIN))).toContain('askpass.sh')
+    expect(await readdir(input.stateDir)).not.toContain('askpass.sh')
     expect(await readdir(path.join(root, 'decoy'))).toEqual([])
+  })
+
+  it('refuses a login with a path segment in it', async () => {
+    const { input } = await createRemote('unsafe-login', 'note')
+
+    const status = await startConnect({ ...input, login: '../escape' })
+
+    expect(status.stage).toBe('failed')
+    expect(status.error).toContain('login')
+    expect(await readdir(path.join(input.stateDir, 'users')).catch(() => [])).not.toContain(
+      'escape'
+    )
+  })
+
+  it('gives two logins the same repository two different clones', async () => {
+    const { input } = await createRemote('shared-name', 'note')
+    const other = { ...input, login: 'bob' }
+
+    const first = await startConnect(input)
+    const second = await startConnect(other)
+
+    expect(first.stage).toBe('done')
+    expect(second.stage).toBe('done')
+
+    const aliceRepo = path.join(input.stateDir, 'users', LOGIN, 'repo')
+    const bobRepo = path.join(input.stateDir, 'users', 'bob', 'repo')
+    expect(aliceRepo).not.toBe(bobRepo)
+    expect(await readdir(aliceRepo)).toContain('.git')
+    expect(await readdir(bobRepo)).toContain('.git')
+  })
+
+  it('leaves the clone of the other login alone when one is deleted', async () => {
+    const { input } = await createRemote('delete-one', 'note')
+    const other = { ...input, login: 'bob' }
+
+    await startConnect(input)
+    await startConnect(other)
+
+    const bobRepo = path.join(input.stateDir, 'users', 'bob', 'repo')
+    await removeClone(input.stateDir, LOGIN)
+
+    expect(await readdir(bobRepo)).toContain('.git')
+    await expect(readdir(path.join(input.stateDir, 'users', LOGIN, 'repo'))).rejects.toThrow()
   })
 })

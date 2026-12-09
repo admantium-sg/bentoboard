@@ -5,6 +5,7 @@ import path from 'node:path'
 
 import { clearSyncStatus } from '../git/status'
 import { repoPathFor } from '../git/state'
+import { isSafeSegment } from '../path-guard'
 import type { ConnectionRecord } from './session-store'
 
 /**
@@ -38,6 +39,9 @@ export async function removeClone(
   login: string,
   storedPath = ''
 ): Promise<string[]> {
+  // A login that is not a valid name never becomes a path segment.
+  if (!isSafeSegment(login)) return []
+
   const expected = repoPathFor(stateDir, login)
   const removed: string[] = []
 

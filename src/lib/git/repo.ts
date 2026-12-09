@@ -1,6 +1,15 @@
 import { execFile } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { chmod, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -14,10 +23,24 @@ case "$1" in
 esac
 `
 
+/** The mode of the askpass script: only the owner of the host runs it. */
+const ASKPASS_MODE = 0o700
+/** The mode of a directory that holds private data. */
+const DIR_MODE = 0o700
+
 export interface GitRepo {
   dir: string
-  env: NodeJS.ProcessEnv
+  /** The environment of the git process. */
+  env: GitEnv
 }
+
+/**
+ * The environment of a git process.
+ *
+ * It is a plain record: the git process needs a handful of variables, not the
+ * environment of the app.
+ */
+export type GitEnv = Record<string, string | undefined>
 
 export interface TreeEntry {
   mode: string
@@ -27,24 +50,70 @@ export interface TreeEntry {
   path: string
 }
 
+/**
+ * The environment a git process gets.
+ *
+ * It carries what git needs and nothing else: the secrets of the deployment do not
+ * reach a git process, and a git process does not pass them to a hook, a filter or a
+ * credential helper.
+ */
+export function baseGitEnv(): GitEnv {
+  return {
+    PATH: process.env.PATH ?? '',
+    HOME: process.env.HOME ?? '',
+    LANG: process.env.LANG ?? 'C.UTF-8',
+  }
+}
+
+/**
+ * The environment of the git operations of a login.
+ *
+ * The askpass script lives in the directory of the login, so the operations of two
+ * logins never write over each other. It holds no token: it prints the token from the
+ * environment of the git process.
+ */
 export function makeGitEnv(
   token: string,
   username = 'x-access-token',
-  stateDir = process.env.BENTOBOARD_STATE_DIR ?? path.join(process.env.BENTOBOARD_ROOT_DIR ?? tmpdir(), '.bentoboard')
-): NodeJS.ProcessEnv {
-  const askpassPath = path.join(stateDir, 'askpass.sh')
+  loginDir: string = path.join(tmpdir(), '.bentoboard-git')
+): GitEnv {
+  const askpassPath = path.join(loginDir, 'askpass.sh')
 
-  mkdirSync(stateDir, { recursive: true, mode: 0o700 })
-  writeFileSync(askpassPath, ASKPASS_SCRIPT, { mode: 0o700 })
-  chmodSync(askpassPath, 0o700)
+  mkdirSync(loginDir, { recursive: true, mode: DIR_MODE })
+  chmodSync(loginDir, DIR_MODE)
+  writeAskpass(askpassPath)
 
   return {
-    ...process.env,
+    ...baseGitEnv(),
     GIT_ASKPASS: askpassPath,
     GIT_TERMINAL_PROMPT: '0',
     BB_GIT_USERNAME: username,
     BB_GIT_TOKEN: token,
   }
+}
+
+/**
+ * Write the askpass script.
+ *
+ * The script goes into a temp file and is renamed into place, so a git process never
+ * finds it half written and prints an empty password.
+ */
+function writeAskpass(askpassPath: string): void {
+  const tempPath = path.join(
+    path.dirname(askpassPath),
+    `.askpass.${randomBytes(8).toString('hex')}.tmp`
+  )
+  try {
+    writeFileSync(tempPath, ASKPASS_SCRIPT, { mode: ASKPASS_MODE })
+    renameSync(tempPath, askpassPath)
+  } finally {
+    try {
+      unlinkSync(tempPath)
+    } catch {
+      // The temp file is gone already.
+    }
+  }
+  chmodSync(askpassPath, ASKPASS_MODE)
 }
 
 function gitError(error: unknown): string {
@@ -59,7 +128,7 @@ export async function runGit(repo: GitRepo, args: string[]): Promise<string> {
   try {
     const result = await execFileAsync('git', args, {
       cwd: repo.dir,
-      env: { ...process.env, ...repo.env },
+      env: repo.env as NodeJS.ProcessEnv,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
     })
@@ -78,8 +147,9 @@ export async function cloneProject(input: {
   token: string
 }): Promise<void> {
   const parent = path.dirname(input.dir)
-  await mkdir(parent, { recursive: true })
-  await runGit({ dir: parent, env: makeGitEnv(input.token) }, [
+  await mkdir(parent, { recursive: true, mode: DIR_MODE })
+  await chmod(parent, DIR_MODE).catch(() => {})
+  await runGit({ dir: parent, env: makeGitEnv(input.token, 'x-access-token', parent) }, [
     'clone',
     '--depth',
     '1',
@@ -90,6 +160,8 @@ export async function cloneProject(input: {
     input.remoteUrl,
     input.dir,
   ])
+  // The clone holds a private repository: only the owner of the host reads it.
+  await chmod(input.dir, DIR_MODE).catch(() => {})
 }
 
 function parseTreeLine(line: string): TreeEntry {
@@ -161,7 +233,7 @@ export async function readBlob(repo: GitRepo, oid: string): Promise<string> {
 export async function readBlobBytes(repo: GitRepo, oid: string): Promise<Buffer> {
   const result = await execFileAsync('git', ['cat-file', 'blob', oid], {
     cwd: repo.dir,
-    env: { ...process.env, ...repo.env },
+    env: repo.env as NodeJS.ProcessEnv,
     encoding: 'buffer',
     maxBuffer: 64 * 1024 * 1024,
   })
