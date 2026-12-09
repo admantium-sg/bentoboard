@@ -5,7 +5,7 @@ import path from 'path'
 
 import { buildTree, type TreeEntryInput } from '@/lib/file-tree'
 import { isDoneContent } from '@/lib/done-marker'
-import { lastCommitDates, listTreeRecursiveWithDirs, type GitRepo } from '@/lib/git/repo'
+import { baseGitEnv, lastCommitDates, listTreeRecursiveWithDirs, type GitRepo } from '@/lib/git/repo'
 import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const relativePath = searchParams.get('path') || ''
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
+    const repo: GitRepo = { dir: workspaceRoot, env: baseGitEnv() }
 
     const gitPath = path.relative(workspaceRoot, resolveInside(workspaceRoot, relativePath))
       .split(path.sep)

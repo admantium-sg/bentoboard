@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 
-import { listTree, readBlob, type GitRepo } from '@/lib/git/repo'
+import { baseGitEnv, listTree, readBlob, type GitRepo } from '@/lib/git/repo'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
 interface AgentStatus {
@@ -24,7 +24,7 @@ interface AgentStatus {
 export async function GET(request: NextRequest) {
   try {
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
+    const repo: GitRepo = { dir: workspaceRoot, env: baseGitEnv() }
 
     const entries = await listTree(repo, 'HEAD:status', '').catch(() => [])
     const jsonFiles = entries.filter(

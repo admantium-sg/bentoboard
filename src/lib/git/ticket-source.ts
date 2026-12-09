@@ -2,7 +2,7 @@ import 'server-only'
 import path from 'node:path'
 
 import { isTicketFilename, ticketIdFromFilename } from '../parsers/ticketParser'
-import { listTree, listTreeRecursive, readBlob, runGit, type GitRepo } from './repo'
+import { baseGitEnv, listTree, listTreeRecursive, readBlob, runGit, type GitRepo } from './repo'
 
 export interface TicketFile {
   relativePath: string
@@ -12,7 +12,7 @@ export interface TicketFile {
 }
 
 function gitRepo(workspaceRoot: string): GitRepo {
-  return { dir: workspaceRoot, env: process.env }
+  return { dir: workspaceRoot, env: baseGitEnv() }
 }
 
 /** List ticket markdown under a workspace-relative directory from HEAD. */

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { BOARD_ROOT } from '../board'
@@ -16,6 +16,7 @@ import {
   runGit,
   type GitRepo,
 } from './repo'
+import { loginDirFor, repoPathFor } from './state'
 import { resetToRemote } from './reset'
 import {
   commitTip,
@@ -86,7 +87,7 @@ async function removePreviousCopies(repoPath: string): Promise<void> {
 }
 
 async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: string): Promise<CloneOutcome> {
-  const env = makeGitEnv(input.token)
+  const env = makeGitEnv(input.token, 'x-access-token', loginDirFor(input.stateDir, input.login))
   const parent = path.dirname(repoPath)
 
   if (existsSync(repoPath)) {
@@ -143,6 +144,8 @@ async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: str
     await rm(repoPath, { recursive: true, force: true })
     await runGit({ dir: parent, env }, ['init', '--initial-branch', input.defaultBranch, repoPath])
     await runGit({ dir: repoPath, env }, ['remote', 'add', 'origin', remoteUrl])
+    // The clone holds a private repository: only the owner of the host reads it.
+    await chmod(repoPath, 0o700).catch(() => {})
     return { fresh: true }
   }
 }
@@ -164,10 +167,14 @@ export async function startConnect(
   if (activeLogins.has(input.login)) {
     return { stage: 'failed', error: 'A connect job is already running' }
   }
+  // The login becomes a path segment: it is checked before it is used as one.
+  if (!isSafeSegment(input.login)) {
+    return { stage: 'failed', error: 'The login is not a valid name' }
+  }
   activeLogins.add(input.login)
   process.env.BENTOBOARD_STATE_DIR = input.stateDir
 
-  const repoPath = path.join(input.stateDir, 'users', input.login, 'repo')
+  const repoPath = repoPathFor(input.stateDir, input.login)
   const base = input.remoteBaseUrl ?? 'https://github.com'
   const remoteUrl = `${base.replace(/\/+$/, '')}/${input.repoFullName.replace(/^\/+|\/+$/g, '')}.git`
   let stage: ConnectStage = 'cloning'
@@ -188,7 +195,10 @@ export async function startConnect(
     const outcome = await cloneOrInit(input, repoPath, remoteUrl)
 
     record('listing')
-    const repo: GitRepo = { dir: repoPath, env: makeGitEnv(input.token) }
+    const repo: GitRepo = {
+      dir: repoPath,
+      env: makeGitEnv(input.token, 'x-access-token', loginDirFor(input.stateDir, input.login)),
+    }
     const committed = await hasCommit(repo)
     // The clone runs with --no-checkout, so the working tree is empty until HEAD is
     // checked out. Without this the files of a connected project never reach the disk.

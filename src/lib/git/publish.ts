@@ -12,6 +12,7 @@ import {
   type GitRepo,
 } from './repo'
 import { resetToRemote } from './reset'
+import { loginDirFor } from './state'
 import { reportPublish } from './status'
 
 /** What a publish did. */
@@ -131,7 +132,11 @@ export function publishInBackground(repo: GitRepo, context: PublishContext): voi
       } else {
         const refreshed: GitRepo = {
           dir: repo.dir,
-          env: makeGitEnv(fresh, 'oauth2', context.stateDir),
+          env: makeGitEnv(
+            fresh,
+            'oauth2',
+            loginDirFor(context.stateDir, context.login)
+          ),
         }
         result = await publishBranch(refreshed, context.branch)
         if (result.outcome === 'failed' && isAuthError(result.error)) {

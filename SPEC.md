@@ -69,9 +69,13 @@ The connect path uses the same reset, so there is one implementation of "the rem
 
 ### 2.6 The credentials of the git operations (`src/lib/git/repo.ts`)
 
-The token of the remote never reaches the disk. The git operations ask for it with an askpass script: `GIT_ASKPASS` points at `<stateDir>/askpass.sh` (mode 700), the script holds no token and prints `$BB_GIT_USERNAME` and `$BB_GIT_TOKEN` from the environment of the git process. The token is therefore not in the remote URL, not in `.git/config`, not in the command line and not in the file.
+The token of the remote never reaches the disk. The git operations ask for it with an askpass script: `GIT_ASKPASS` points at `<stateDir>/users/<login>/askpass.sh` (mode 700), the script holds no token and prints `$BB_GIT_USERNAME` and `$BB_GIT_TOKEN` from the environment of the git process. The token is therefore not in the remote URL, not in `.git/config`, not in the command line and not in the file.
+
+The script belongs to the login, so the operations of two logins never write over each other. It is written through a temp file and a rename, so a git process never finds it half written and prints an empty password.
 
 The environment is built per operation, so two logins never share it. The environment of the app itself never holds a token.
+
+**The environment of a git process carries what git needs and nothing else**: `PATH`, `HOME`, `LANG`, `GIT_ASKPASS`, `GIT_TERMINAL_PROMPT`, `BB_GIT_USERNAME` and `BB_GIT_TOKEN`. The secrets of the deployment (`BENTOBOARD_GITHUB_CLIENT_SECRET` and the rest) do not reach a git process, and a git process does not pass them to a hook, a filter or a credential helper.
 
 ---
 
@@ -90,11 +94,16 @@ A GitHub user id may not be moved to a different login name; that is rejected.
 `GET /api/github/repos` requires a session and a stored GitHub token. It calls GitHub's HTTPS `/user/repos` endpoint with a bearer token, 100 repositories per page, until a page has fewer than 100 entries. Each entry is returned as `{ id, fullName, name, defaultBranch, htmlUrl }`.
 
 ### 3.3 Session storage (`src/lib/auth/session-store.ts`)
-All auth state lives in one JSON file, `.bb-auth.json`, in the state directory, written with mode `0600` through a temp file and a rename so a crash cannot truncate it.
+
+The state of the app lives in `<stateDir>/.bb-auth.json` (mode `0600`), written through a temp file and a rename so a crash cannot truncate it. It holds the index of the logins, the sessions and the sign-in states — nothing that belongs to a single login alone.
+
+**The credentials of a login live in the directory of that login**: `<stateDir>/users/<login>/auth.json` (mode `0600`) with the key that decrypts the token in `<stateDir>/users/<login>/secret.key` (mode `0600`). The token of a login and the key that decrypts it never leave that directory, so the file of one login tells nothing about another one. The directories on the way are mode `0700`: the state directory, `users/`, `users/<login>/`, the checkout and the delta directory.
 
 - **Sessions and states are hashed** with SHA-256 before being stored; the raw token only ever exists in the cookie.
-- **The GitHub token is encrypted** with AES-256-GCM using a 32-byte key in `secret.key` (mode `0600`) in the same directory. The key is created on first use; if it already exists it is reused.
-- **The token lives apart from the connection.** The token of a login is in its own field of the store, the connection holds the details of the repository. A repository can be disconnected without losing the sign-in. An older store, which carried the token in the connection record, is migrated when it is read.
+- **The GitHub token is encrypted** with AES-256-GCM using a 32-byte key of the login. The key is created on first use; if it already exists it is reused.
+- **The token lives apart from the connection.** The token of a login is in its own field of the store, the connection holds the details of the repository. A repository can be disconnected without losing the sign-in.
+- **The path of the checkout is derived** from the login and the state directory (`repoPathFor()` in `src/lib/git/state.ts`), never read from a file that can be edited. A login with a path segment in it is refused before it becomes a path segment.
+- **An older store is migrated on the first boot.** The tokens of the older layout — one file with one shared key for every login — are decrypted with the shared key and written into the store of their own login, each with a key of its own. The shared key is gone afterwards. A token that cannot be decrypted is dropped: the user signs in again.
 - **Writes are serialized** through a promise chain inside the store, so two requests cannot interleave read-modify-write cycles.
 - The file is re-read and validated on every operation; a malformed file throws `Invalid auth store`. Connection records with an unrecognised shape are dropped, so an older auth file does not block sign-in.
 

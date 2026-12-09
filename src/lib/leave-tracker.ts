@@ -11,7 +11,7 @@ import path from 'path'
 import crypto from 'crypto'
 
 import { isDoneContent } from './done-marker'
-import { headFile, lastCommitTime, listTreeRecursive, readBlobBytes, type GitRepo } from './git/repo'
+import { baseGitEnv, headFile, lastCommitTime, listTreeRecursive, readBlobBytes, type GitRepo } from './git/repo'
 
 const DB_FILE = '.leave-db.jsonl'
 const TRACKED_EXTENSIONS = ['.md', '.txt', '.pdf', '.json', '.yaml', '.yml']
@@ -35,7 +35,7 @@ function getDbPath(workspaceRoot: string): string {
 }
 
 function gitRepo(workspaceRoot: string): GitRepo {
-  return { dir: workspaceRoot, env: process.env }
+  return { dir: workspaceRoot, env: baseGitEnv() }
 }
 
 function computeMd5(content: Buffer): string {

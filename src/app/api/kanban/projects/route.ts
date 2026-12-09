@@ -8,7 +8,7 @@ import { PHASES } from '@/lib/phases'
 import { isSafeSegment, gitPathFor, safeChild, unsafePathStatus } from '@/lib/path-guard'
 import { commitAndPublish } from '@/lib/git/publish'
 import { runSerialized } from '@/lib/git/queue'
-import { headFile, headHasPath, readBlob, runGit } from '@/lib/git/repo'
+import { baseGitEnv, headFile, headHasPath, readBlob, runGit } from '@/lib/git/repo'
 import { phaseTicketCounts, subdirectoryNames } from '@/lib/git/ticket-source'
 import { emptyProjectMeta, parseProjectMeta, projectFileContent, projectFilePath, type ProjectMeta } from '@/lib/project-meta'
 import { readJsonObject } from '@/lib/security'
@@ -36,7 +36,7 @@ const REPO_PATTERN = /^[a-z0-9.-]+\.[a-z]{2,}(\/[A-Za-z0-9._-]+)*$/
  * A project without the file has no type and no repository.
  */
 async function readProjectMeta(workspaceRoot: string, slug: string): Promise<ProjectMeta> {
-  const repo = { dir: workspaceRoot, env: process.env }
+  const repo = { dir: workspaceRoot, env: baseGitEnv() }
   const file = await headFile(repo, projectFilePath(slug))
   if (file === null) return emptyProjectMeta(slug)
   try {

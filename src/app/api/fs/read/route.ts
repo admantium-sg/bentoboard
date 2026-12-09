@@ -3,7 +3,7 @@ import 'server-only'
 import path from 'path'
 
 import { MAX_FILE_SIZE } from '@/lib/file-size'
-import { headFile, lastCommitTime, readBlob, type GitRepo } from '@/lib/git/repo'
+import { baseGitEnv, headFile, lastCommitTime, readBlob, type GitRepo } from '@/lib/git/repo'
 import { sha256 } from '@/lib/security'
 import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
     }
 
     const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo = { dir: workspaceRoot, env: process.env }
+    const repo: GitRepo = { dir: workspaceRoot, env: baseGitEnv() }
     const gitPath = path
       .relative(workspaceRoot, resolveInside(workspaceRoot, relativePath))
       .split(path.sep)
