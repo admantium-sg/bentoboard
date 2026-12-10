@@ -125,6 +125,31 @@ describe('the images of a document', () => {
     await expect(readFile(path.join(repoDir, 'note.assets', 'movie.gif'))).rejects.toThrow()
   })
 
+  it('keeps the image when the document changed since it was read', async () => {
+    await cloneFixture('image-conflict', '# The note\n\n![A photo](note.assets/photo.png)\n')
+
+    const upload = await imagesRoute.POST(
+      request('POST', { document: 'note.md', name: 'photo.png', content: PNG })
+    )
+    expect(upload.status).toBe(200)
+
+    const response = await imagesRoute.DELETE(
+      request('DELETE', {
+        document: 'note.md',
+        image: 'note.assets/photo.png',
+        content: '# The note\n\n![A photo](note.assets/photo.png)\n',
+        expectedHash: 'a-hash-of-an-older-version',
+      })
+    )
+    expect(response.status).toBe(409)
+    const body = await response.json()
+    expect(body.message).toBe('File has been modified since you started editing')
+
+    // Nothing was deleted.
+    const repo: GitRepo = { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', path.join(root, 'state')) }
+    expect(await runGit(repo, ['ls-tree', '-r', '--name-only', 'HEAD'])).toContain('note.assets/photo.png')
+  })
+
   it('go away with every reference to them when they are deleted', async () => {
     await cloneFixture('image-delete', '# The note\n\n![A photo](note.assets/photo.png)\n\nThe body.\n')
 
