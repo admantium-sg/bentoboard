@@ -15,6 +15,9 @@ const CLOSING_FENCE = /^---[ \t]*(?:\r?\n|$)/m
 /** A top level `status:` field of a frontmatter block. */
 const STATUS_FIELD = /^status[ \t]*:/m
 
+/** A top level `status:` field that says `done`. */
+const DONE_STATUS_FIELD = /^status[ \t]*:[ \t]*done[ \t]*$/m
+
 interface RawFrontmatter {
   /** The text of the block, without the fences. Null when the file has no block. */
   raw: string | null
@@ -72,14 +75,16 @@ export function markDoneContent(content: string): string {
 /**
  * The content of a file that is open again.
  *
- * The status field is removed. The block goes away with it when nothing else is
- * left in it.
+ * The status field is removed when it says `done` — that is the marker of this
+ * module. A status that says something else (`draft`, `open`) belongs to the
+ * file and stays where it is. The block goes away with the marker when nothing
+ * else is left in it.
  */
 export function markOpenContent(content: string): string {
   const { raw, body } = splitRaw(content)
   if (raw === null) return content
 
-  const kept = raw.split('\n').filter((line) => !STATUS_FIELD.test(line))
+  const kept = raw.split('\n').filter((line) => !DONE_STATUS_FIELD.test(line))
   if (kept.length === 0) return body
   return `---\n${kept.join('\n')}\n---\n${body}`
 }
