@@ -13,7 +13,7 @@ import { pathHref } from '@/lib/path-href'
 import { encodePathSegments, pathFromRoute } from '@/lib/path-decode'
 import { deletePaths } from '@/lib/utils'
 import { lastExplorerPath } from '@/lib/explorer-path'
-import { isDoneContent, markDoneContent } from '@/lib/done-marker'
+import { isDoneContent, markDoneContent, markOpenContent } from '@/lib/done-marker'
 
 export default function DocEditorPage() {
   const pathname = usePathname()
@@ -90,6 +90,31 @@ export default function DocEditorPage() {
     } catch (err) {
       // A failed request must be visible: without this the button looks dead.
       showError(err instanceof Error ? err.message : 'Failed to mark done')
+    }
+  }
+
+  async function handleMarkOpen() {
+    if (!path) return
+    try {
+      const res = await fetch('/api/leave-tracker/entries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'open', path }),
+      })
+      if (!res.ok) {
+        // The server says why it refused; a bare "failed" leaves the user without a reason.
+        const data = await res.json().catch(() => null)
+        const reason = data && typeof data.error === 'string' ? data.error : null
+        throw new Error(reason ?? `Failed to mark open (${res.status})`)
+      }
+      // The marker is gone: the content of the editor follows it.
+      const opened = markOpenContent(content)
+      setContent(opened)
+      setOriginalContent(opened)
+      setIsDone(false)
+    } catch (err) {
+      // A failed request must be visible: without this the button looks dead.
+      showError(err instanceof Error ? err.message : 'Failed to mark open')
     }
   }
 
@@ -202,15 +227,19 @@ export default function DocEditorPage() {
           >
             Delete
           </Button>
-          {isDone ? (
-            <span className="text-[13px] px-3 py-1.5 rounded-lg flex items-center gap-1.5" style={{ background: 'var(--glass-bg-flat)', color: 'var(--success)' }}>
-              <Check size={13} /> Done
-            </span>
-          ) : (
-            <Button variant="ghost" size="sm" icon={<Check size={14} />} onClick={handleMarkDone}>
-              Mark Done
-            </Button>
-          )}
+          {/* One button, two appearances: the state of the file is in the button. */}
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Check size={14} />}
+            onClick={isDone ? handleMarkOpen : handleMarkDone}
+            aria-pressed={isDone}
+            title={isDone ? 'Mark as not done' : 'Mark as done'}
+            style={isDone ? { background: 'var(--glass-bg-flat)', color: 'var(--success)' } : undefined}
+            className={isDone ? 'enabled:hover:opacity-80' : undefined}
+          >
+            {isDone ? 'Done' : 'Mark Done'}
+          </Button>
           {isEditing ? (
             <>
               <Button variant="ghost" size="sm" icon={<RotateCcw size={14} />} onClick={handleCancel}>
