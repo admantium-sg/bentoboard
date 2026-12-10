@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
 import { useBentoStore } from '@/lib/store'
 
@@ -14,6 +15,29 @@ import { encodePathSegments, pathFromRoute } from '@/lib/path-decode'
 import { deletePaths } from '@/lib/utils'
 import { lastExplorerPath } from '@/lib/explorer-path'
 import { isDoneContent, markDoneContent, markOpenContent } from '@/lib/done-marker'
+import { imageAnchor, imageExtension } from '@/lib/image-assets'
+
+interface DocumentImage {
+  path: string
+  name: string
+  size: number
+}
+
+/** The bytes of a file as base64, in chunks that do not blow the stack. */
+async function toBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ''
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192))
+  }
+  return btoa(binary)
+}
+
+/** The text with the insertion at the given place. */
+function insertAt(text: string, index: number, insertion: string): string {
+  const at = Math.max(0, Math.min(index, text.length))
+  return text.slice(0, at) + insertion + text.slice(at)
+}
 
 export default function DocEditorPage() {
   const pathname = usePathname()
@@ -34,6 +58,10 @@ export default function DocEditorPage() {
   const [isDone, setIsDone] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [images, setImages] = useState<DocumentImage[]>([])
+  const [isUploading, setIsUploading] = useState(false)
+  const [isDragging, setIsDragging] = useState(false)
+  const [deletingImage, setDeletingImage] = useState<string | null>(null)
 
   useEffect(() => {
     if (!path) return
@@ -67,6 +95,117 @@ export default function DocEditorPage() {
     fetchDoc()
     return () => controller.abort()
   }, [path, encodedPath, showError])
+
+  /** The images of the document: every image in the folder next to it. */
+  async function refreshImages() {
+    if (!path) return
+    try {
+      const res = await fetch(`/api/fs/images?document=${encodeURIComponent(path)}`)
+      if (!res.ok) return
+      const data = await res.json()
+      setImages(Array.isArray(data.images) ? (data.images as DocumentImage[]) : [])
+    } catch (error) {
+      // The list of the images is not important enough to break the editor.
+      console.error('Failed to load the images of the document:', error)
+    }
+  }
+
+  useEffect(() => {
+    if (!path) return
+    // The images are loaded in the background: the editor does not wait for them.
+    const controller = new AbortController()
+    fetch(`/api/fs/images?document=${encodeURIComponent(path)}`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (controller.signal.aborted) return
+        setImages(data && Array.isArray(data.images) ? (data.images as DocumentImage[]) : [])
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) console.error('Failed to load the images of the document:', error)
+      })
+    return () => controller.abort()
+  }, [path])
+
+  /** An image is dropped on the editor: it is stored and the anchor is inserted. */
+  async function handleDrop(event: React.DragEvent<HTMLTextAreaElement>) {
+    event.preventDefault()
+    setIsDragging(false)
+    if (!path) return
+    const files = Array.from(event.dataTransfer?.files ?? [])
+    if (files.length === 0) return
+
+    let index = event.currentTarget.selectionStart ?? content.length
+    let text = content
+    setIsUploading(true)
+    try {
+      for (const file of files) {
+        if (imageExtension(file.name) === null) {
+          showError(`Only PNG and JPEG images are supported: ${file.name}`)
+          continue
+        }
+        const base64 = await toBase64(file)
+        const res = await fetch('/api/fs/images', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ document: path, name: file.name, content: base64 }),
+        })
+        if (!res.ok) {
+          const data = await res.json().catch(() => null)
+          const reason = data && typeof data.error === 'string' ? data.error : null
+          throw new Error(reason ?? `Failed to upload the image (${res.status})`)
+        }
+        const data = await res.json()
+        const anchor = imageAnchor(file.name.replace(/\.[^.]+$/, ''), String(data.link ?? ''))
+        text = insertAt(text, index, anchor)
+        index += anchor.length
+      }
+      setContent(text)
+      await refreshImages()
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Failed to upload the image')
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
+  /** An image is deleted: the file and every reference to it go away. */
+  async function handleDeleteImage(image: DocumentImage) {
+    if (!path) return
+    setDeletingImage(image.path)
+    try {
+      const res = await fetch('/api/fs/images', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          document: path,
+          image: image.path,
+          content,
+          expectedHash,
+        }),
+      })
+      if (res.status === 409) {
+        const data = await res.json().catch(() => ({}))
+        showError(data.message || 'Document changed since you started editing')
+        return
+      }
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        const reason = data && typeof data.error === 'string' ? data.error : null
+        throw new Error(reason ?? `Failed to delete the image (${res.status})`)
+      }
+      const data = await res.json()
+      if (typeof data.content === 'string') {
+        setContent(data.content)
+        setOriginalContent(data.content)
+      }
+      if (typeof data.hash === 'string') setExpectedHash(data.hash)
+      await refreshImages()
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Failed to delete the image')
+    } finally {
+      setDeletingImage(null)
+    }
+  }
 
   async function handleMarkDone() {
     if (!path) return
@@ -274,15 +413,65 @@ export default function DocEditorPage() {
         </p>
       </div>
 
+      {/* The images of the document */}
+      {images.length > 0 && (
+        <div className="glass-card p-3 mb-4" aria-label="Images">
+          <p className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
+            Images
+          </p>
+          <ul className="mt-2 space-y-2">
+            {images.map((image) => (
+              <li key={image.path} className="flex items-center gap-3">
+                <Image
+                  src={`/api/fs/raw?path=${encodeURIComponent(image.path)}`}
+                  alt={image.name}
+                  width={48}
+                  height={48}
+                  unoptimized
+                  className="rounded object-cover"
+                  style={{ border: '1px solid var(--border-subtle)' }}
+                />
+                <span className="flex-1 text-[13px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                  {image.name}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<Trash2 size={14} />}
+                  onClick={() => handleDeleteImage(image)}
+                  disabled={deletingImage === image.path}
+                  aria-label={`Delete ${image.name}`}
+                  title="Delete the image"
+                >
+                  Delete
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Content */}
       {isEditing ? (
         <div className="space-y-4">
           <textarea
             value={content}
             onChange={(e) => setContent(e.target.value)}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setIsDragging(true)
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
             className="input-glass w-full min-h-[500px] font-mono text-[13px] leading-relaxed p-4"
+            style={isDragging ? { borderColor: 'var(--accent)' } : undefined}
             placeholder="Enter markdown content..."
           />
+          {isUploading && (
+            <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              The image is being stored…
+            </p>
+          )}
           <div
             className="glass-card p-4 text-[13px]"
             style={{ color: 'var(--text-muted)' }}
