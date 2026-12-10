@@ -130,6 +130,12 @@ describe('the marker of a done file', () => {
     expect(isDoneContent(opened)).toBe(false)
   })
 
+  it('keeps a status that is not the marker', () => {
+    const draft = '---\nname: The note\nstatus: draft\n---\n\n# The note\n'
+    expect(markOpenContent(draft)).toBe(draft)
+    expect(isDoneContent(markOpenContent(draft))).toBe(false)
+  })
+
   it('takes the whole frontmatter away when nothing is left in it', () => {
     const opened = markOpenContent('---\nstatus: done\n---\n\n# The note\n')
     expect(opened).toBe('\n# The note\n')
