@@ -9,7 +9,36 @@
  * are the same on the server and in the tests.
  */
 
-import path from 'node:path'
+/**
+ * The paths in the repository use `/` as the separator, so the helpers below
+ * work in the browser as well as on the server — the module stays pure.
+ */
+
+/** The last part of a path: `notes/todo.md` → `todo.md`. */
+function baseName(filePath: string): string {
+  const index = filePath.lastIndexOf('/')
+  return index === -1 ? filePath : filePath.slice(index + 1)
+}
+
+/** The folder of a path: `notes/todo.md` → `notes`, `todo.md` → `.`. */
+function dirName(filePath: string): string {
+  const index = filePath.lastIndexOf('/')
+  return index === -1 ? '.' : filePath.slice(0, index)
+}
+
+/** The extension of a file name, with the dot: `photo.PNG` → `.png`. */
+function extensionOf(fileName: string): string {
+  const name = baseName(fileName)
+  const index = name.lastIndexOf('.')
+  return index <= 0 ? '' : name.slice(index).toLowerCase()
+}
+
+/** The name of a file without its extension. */
+function stemOf(fileName: string): string {
+  const name = baseName(fileName)
+  const extension = extensionOf(name)
+  return extension === '' ? name : name.slice(0, name.length - extension.length)
+}
 
 /** The image types the app takes. */
 export const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg']
@@ -19,7 +48,7 @@ export const MAX_IMAGE_SIZE = 10 * 1024 * 1024
 
 /** The extension of a file name, when it is an image the app takes. */
 export function imageExtension(fileName: string): string | null {
-  const extension = path.extname(fileName).toLowerCase()
+  const extension = extensionOf(fileName)
   return IMAGE_EXTENSIONS.includes(extension) ? extension : null
 }
 
@@ -34,9 +63,9 @@ export function isImagePath(filePath: string): boolean {
  * `notes/todo.md` → `notes/todo.assets`
  */
 export function assetsFolderFor(documentPath: string): string {
-  const folder = path.dirname(documentPath)
-  const base = path.basename(documentPath, path.extname(documentPath))
-  return folder === '.' ? `${base}.assets` : path.join(folder, `${base}.assets`)
+  const folder = dirName(documentPath)
+  const base = stemOf(documentPath)
+  return folder === '.' ? `${base}.assets` : `${folder}/${base}.assets`
 }
 
 /**
@@ -47,7 +76,7 @@ export function assetsFolderFor(documentPath: string): string {
  */
 export function imageFileName(fileName: string, taken: string[] = []): string {
   const extension = imageExtension(fileName) ?? '.png'
-  const raw = path.basename(fileName, path.extname(fileName))
+  const raw = stemOf(fileName)
   const slug = raw.replace(/[^A-Za-z0-9._-]/g, '-').replace(/^[-.]+|[-.]+$/g, '') || 'image'
   const candidate = `${slug}${extension}`
   if (!taken.includes(candidate)) return candidate
@@ -60,15 +89,16 @@ export function imageFileName(fileName: string, taken: string[] = []): string {
 
 /** The link of an image in a document: the path relative to the document. */
 export function imageLinkFor(documentPath: string, imagePath: string): string {
-  const relative = path.relative(path.dirname(documentPath), imagePath)
-  return relative.split(path.sep).join('/')
+  const folder = dirName(documentPath)
+  if (folder === '.') return imagePath
+  return imagePath.startsWith(`${folder}/`) ? imagePath.slice(folder.length + 1) : imagePath
 }
 
 /** Does the target of a markdown link point at the image? */
 function pointsAt(target: string, imagePath: string, imageName: string): boolean {
   const clean = target.trim().replace(/^<|>$/g, '')
   if (clean === '') return false
-  const name = path.basename(clean)
+  const name = baseName(clean)
   return clean === imagePath || clean === imageName || name === imageName
 }
 
@@ -79,7 +109,7 @@ function pointsAt(target: string, imagePath: string, imageName: string): boolean
  * reference definition of the image. The rest of the document is untouched.
  */
 export function stripImageReferences(content: string, imagePath: string): string {
-  const imageName = path.basename(imagePath)
+  const imageName = baseName(imagePath)
 
   const withoutImages = content.replace(
     /!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g,
