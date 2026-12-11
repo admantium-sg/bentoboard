@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { Inbox, FileText, Files, Folder, FolderOpen, FlaskConical } from 'lucide-react'
 import { MOBILE_ENTRIES } from '@/lib/navigation-spec'
+import { SessionMenu } from '@/components/layout/SessionMenu'
 
 const ICONS: Record<string, ReactNode> = {
   '/inbox': <Inbox size={20} strokeWidth={1.75} />,
@@ -20,6 +21,18 @@ export function MobileNav() {
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 md:hidden">
+      {/* Who is signed in and the way out. The sidebar is hidden on a phone. */}
+      <div
+        className="flex items-center px-3"
+        style={{
+          background: 'var(--glass-sidebar)',
+          backdropFilter: 'var(--glass-blur-heavy)',
+          WebkitBackdropFilter: 'var(--glass-blur-heavy)',
+          borderTop: '1px solid var(--divider)',
+        }}
+      >
+        <SessionMenu variant="sidebar" />
+      </div>
       <div
         className="flex items-center justify-around px-2 py-2"
         style={{

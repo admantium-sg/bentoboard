@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SyncStatus } from '@/lib/git/sync'
 import { FILE_EXPLORER, FILE_LIST, FOOTER, MENU } from '@/lib/navigation-spec'
+import { SessionMenu } from '@/components/layout/SessionMenu'
 import { useBentoStore } from '@/lib/store'
 import { useThemeStore } from '@/lib/theme'
 import { cn } from '@/lib/utils'
@@ -246,6 +247,8 @@ export function Sidebar() {
 
       {/* Bottom controls */}
       <div className="px-3 py-3 space-y-1" style={{ borderTop: '1px solid var(--divider)' }}>
+        {/* Who is signed in, and the way out — without the detour over the settings. */}
+        {!sidebarCollapsed && <SessionMenu variant="sidebar" />}
         {syncStatus !== null && !sidebarCollapsed && (
           <div
             className="px-3 py-2 text-[11px] font-mono truncate"

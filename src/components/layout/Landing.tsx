@@ -1,3 +1,4 @@
+import { SessionMenu } from '@/components/layout/SessionMenu'
 import { readVersion } from '@/lib/version'
 
 const WORKSPACES = [
@@ -20,13 +21,9 @@ export function Landing() {
         <p className="text-[16px] mb-8" style={{ color: 'var(--text-secondary)' }}>
           A workspace backed by your own GitHub repository.
         </p>
-        <a
-          href="/api/auth/github"
-          className="inline-block rounded-xl px-5 py-3 text-[14px] font-medium mb-8"
-          style={{ background: 'var(--accent)', color: 'var(--bg-base)' }}
-        >
-          Sign in with GitHub
-        </a>
+        {/* The session is read in the browser: a live session shows the workspace
+            entry, only a real 401 shows the sign-in button. */}
+        <SessionMenu variant="landing" />
 
         {/* The preview: a plain image, so the start page needs no image optimizer. */}
         <figure className="mb-12">

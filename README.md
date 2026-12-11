@@ -42,4 +42,26 @@ repo: github.com/admantium-sg/bentoboard
 ---
 ```
 
+## Sessions and credentials
+
+Nothing about your account is baked into the app, and the browser stores nothing
+but an opaque cookie.
+
+- **The app session** is the `bb_session` cookie. It is `httpOnly`, `secure` in
+  production and `sameSite: 'strict'`. JavaScript cannot read it, and clearing
+  `localStorage` or `sessionStorage` does not touch it — the session survives such a
+  cleanup, which is why a signed-in user can still see the workspace afterwards.
+- **The GitHub OAuth token** never reaches the browser. It is kept server-side in
+  `BENTOBOARD_STATE_DIR/.bb-auth.json`, encrypted with **AES-256-GCM**.
+- **What ends the session:** clearing the cookies of the site, or the **Log out**
+  button in the start page and in the sidebar. Both call `POST /api/logout`, which
+  deletes the sessions, the encrypted token, the connection record and the checkout.
+- **Why a new sign-in can ask for no password:** after the BentoBoard cookie is
+  gone, the OAuth round-trip can sign you straight back in, because GitHub still
+  has a session of its own. That is GitHub's SSO, not a credential kept by
+  BentoBoard.
+- **The start page is session-aware.** It asks `GET /api/me` first: a live session
+  shows the workspace entry and the account, only a real `401` shows the
+  **Sign in with GitHub** button.
+
 Setup, configuration and the developer workflow: [DEVELOPMENT.md](DEVELOPMENT.md). Behaviour details: [SPEC.md](SPEC.md).
