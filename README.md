@@ -63,5 +63,12 @@ but an opaque cookie.
 - **The start page is session-aware.** It asks `GET /api/me` first: a live session
   shows the workspace entry and the account, only a real `401` shows the
   **Sign in with GitHub** button.
+- **A new sign-in keeps the connection.** The connection record lives on the disk of
+  the server, not in the browser. After the cookies were cleared, the sign-in goes
+  straight into the workspace instead of the connect page.
+- **The connect status is idle when nothing runs.** The status of a connect job is
+  kept in the memory of the server. A restart empties it. `GET
+  /api/github/connect/status` then answers `idle` — no job, no error. Only a job
+  that really failed answers `failed` with its message.
 
 Setup, configuration and the developer workflow: [DEVELOPMENT.md](DEVELOPMENT.md). Behaviour details: [SPEC.md](SPEC.md).
