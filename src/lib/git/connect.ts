@@ -25,7 +25,14 @@ import {
   unshallow,
 } from './reconnect'
 
-export type ConnectStage = 'cloning' | 'listing' | 'preparing' | 'publishing' | 'done' | 'failed'
+export type ConnectStage =
+  | 'idle'
+  | 'cloning'
+  | 'listing'
+  | 'preparing'
+  | 'publishing'
+  | 'done'
+  | 'failed'
 
 export interface ConnectStatus {
   stage: ConnectStage
@@ -56,7 +63,10 @@ export function isConnecting(login: string): boolean {
 }
 
 export function getConnectStatus(login: string): ConnectStatus {
-  return statuses.get(login) ?? { stage: 'failed', error: 'No connect job started' }
+  // No job runs for this login: nothing was started, or the in-memory map lost the
+  // entry — a restart of the server empties it. That is an idle state, not a failed
+  // connection. A page that never started a job must not read an error here.
+  return statuses.get(login) ?? { stage: 'idle' }
 }
 
 async function hasCommit(repo: GitRepo): Promise<boolean> {

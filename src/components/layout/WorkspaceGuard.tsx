@@ -8,7 +8,7 @@ import type { ConnectStage, ConnectStatus } from '@/lib/git/connect'
 import type { SyncStatus } from '@/lib/git/sync'
 
 const CONNECT_STAGES: readonly ConnectStage[] = [
-  'cloning', 'listing', 'preparing', 'publishing', 'done', 'failed',
+  'idle', 'cloning', 'listing', 'preparing', 'publishing', 'done', 'failed',
 ]
 const WORKSPACE_FOLDERS = [BOARD_ROOT, 'research', 'inbox'] as const
 const LOADING_STEPS = ['connected', 'listed', 'folders ready', 'ready'] as const

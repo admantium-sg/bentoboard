@@ -169,6 +169,27 @@ describe('workspace loading screen', () => {
 
     expect(await screen.findByText('UNREAD FILE LIST')).toBeTruthy()
   })
+
+  it('renders the children when no connect job runs but the workspace is there', async () => {
+    // The in-memory map lost the job — a restart of the server. The workspace is
+    // still on the disk: the page loads, no connect job is reported.
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/github/connect/status')) return jsonResponse({ stage: 'idle' })
+      if (url.includes('/api/git/status')) return jsonResponse({}, 401)
+      if (url.includes('/api/fs/ls?path=')) {
+        return jsonResponse({
+          entries: WORKSPACE_FOLDERS.map((path) => ({ path, type: 'directory' })),
+        })
+      }
+      throw new Error(`Unexpected fetch to ${url}`)
+    }))
+
+    renderPendingGuard()
+
+    expect(await screen.findByText('UNREAD FILE LIST')).toBeTruthy()
+    expect(screen.queryByText('GitLab Token Expired')).toBeNull()
+  })
 })
 
 describe('the workspace error screen', () => {

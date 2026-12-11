@@ -72,6 +72,8 @@ export default function SettingsPage() {
   const [status, setStatus] = useState<SyncStatus | null>(null)
   const [commit, setCommit] = useState<LastCommit | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** A note about a connection that is not running — no error, but worth a word. */
+  const [notice, setNotice] = useState<string | null>(null)
 
   const [syncing, setSyncing] = useState(false)
   const [showRepositories, setShowRepositories] = useState(false)
@@ -182,6 +184,7 @@ export default function SettingsPage() {
     if (pollRef.current !== null) window.clearInterval(pollRef.current)
     setConnectingId(repoId)
     setError(null)
+    setNotice(null)
 
     const response = await fetch('/api/github/connect', {
       method: 'POST',
@@ -202,7 +205,8 @@ export default function SettingsPage() {
         return
       }
       const body: unknown = await statusResponse.json()
-      const stage = isRecord(body) && typeof body.stage === 'string' ? body.stage : 'failed'
+      // A stage the server does not know is no failure: the job is simply not there.
+      const stage = isRecord(body) && typeof body.stage === 'string' ? body.stage : 'idle'
       if (stage === 'done') {
         if (pollRef.current !== null) window.clearInterval(pollRef.current)
         setConnectingId(null)
@@ -215,6 +219,14 @@ export default function SettingsPage() {
         if (pollRef.current !== null) window.clearInterval(pollRef.current)
         setConnectingId(null)
         setError(isRecord(body) && typeof body.error === 'string' ? body.error : 'The connection failed')
+        return
+      }
+      if (stage === 'idle') {
+        // No job is running on the server: the connection was never started or the
+        // server lost it. Nothing failed — the repository can be connected again.
+        if (pollRef.current !== null) window.clearInterval(pollRef.current)
+        setConnectingId(null)
+        setNotice('No connection is running. Pick the repository again to connect it.')
       }
     }, 500)
   }
@@ -448,6 +460,12 @@ export default function SettingsPage() {
         {error !== null && (
           <p role="alert" className="mt-3 text-[13px]" style={{ color: 'var(--text-danger, #f87171)' }}>
             {error}
+          </p>
+        )}
+
+        {notice !== null && (
+          <p role="status" className="mt-3 text-[13px] opacity-70">
+            {notice}
           </p>
         )}
       </Section>

@@ -113,6 +113,65 @@ describe('the settings page', () => {
     await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/'))
   })
 
+  it('does not report a failure when no connect job is running', async () => {
+    // The URLs are matched exactly: '/api/github/connect' is a prefix of
+    // '/api/github/connection' and of the status URL.
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = (init as RequestInit | undefined)?.method ?? 'GET'
+      if (url.includes('/api/kanban/projects')) return jsonResponse({ projects: [] })
+      if (url.includes('/api/github/connection')) return jsonResponse(connection)
+      if (url.includes('/api/git/last-commit')) return jsonResponse(commit)
+      if (url.endsWith('/api/github/repos')) {
+        return jsonResponse([
+          { id: 7, fullName: 'alice/site', name: 'Site', defaultBranch: 'main' },
+        ])
+      }
+      if (url.endsWith('/api/github/connect/status')) return jsonResponse({ stage: 'idle' })
+      if (url.endsWith('/api/github/connect') && method === 'POST') {
+        return jsonResponse({ stage: 'cloning' }, 202)
+      }
+      return jsonResponse({ error: 'not found' }, 404)
+    })
+    await renderSettings(fetchMock)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Change Repo' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Site/ }))
+
+    expect(await screen.findByText(/No connection is running/i)).toBeTruthy()
+    // Nothing failed: the section shows no error.
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('shows a real connection error in the repository section', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = (init as RequestInit | undefined)?.method ?? 'GET'
+      if (url.includes('/api/kanban/projects')) return jsonResponse({ projects: [] })
+      if (url.includes('/api/github/connection')) return jsonResponse(connection)
+      if (url.includes('/api/git/last-commit')) return jsonResponse(commit)
+      if (url.endsWith('/api/github/repos')) {
+        return jsonResponse([
+          { id: 7, fullName: 'alice/site', name: 'Site', defaultBranch: 'main' },
+        ])
+      }
+      if (url.endsWith('/api/github/connect/status')) {
+        return jsonResponse({ stage: 'failed', error: 'cloning: the clone failed' })
+      }
+      if (url.endsWith('/api/github/connect') && method === 'POST') {
+        return jsonResponse({ stage: 'cloning' }, 202)
+      }
+      return jsonResponse({ error: 'not found' }, 404)
+    })
+    await renderSettings(fetchMock)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Change Repo' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Site/ }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('the clone failed')
+  })
+
   it('shows the empty state without a repository', async () => {
     await renderSettings(stubFetch({
       '/api/github/connection': () => jsonResponse({ connected: false, repository: '', branch: '', status: null }),
