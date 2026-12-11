@@ -3,10 +3,17 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createElement } from 'react'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { NextRequest } from 'next/server'
 
 vi.mock('server-only', () => ({}))
+
+const reloadToStartPage = vi.hoisted(() => vi.fn())
+
+vi.mock('../lib/reload', () => ({
+  reloadToStartPage,
+  reloadToWorkspace: vi.fn(),
+}))
 
 import { authStore, exchangeGitHubCode, githubAuthorizeUrl } from '../lib/auth/github'
 import { AuthStore, type ConnectionRecord, type UserProfile } from '../lib/auth/session-store'
@@ -478,31 +485,101 @@ describe('route guard', () => {
 })
 
 describe('landing page', () => {
-  it('shows the four workspaces and a GitHub sign-in link', () => {
+  /** The start page asks `/api/me` first: only a 401 shows the sign-in button. */
+  function stubSession(status: number, body: unknown = { error: 'Unauthorized' }): void {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/api/me')) {
+        return new Response(JSON.stringify(body), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      throw new Error(`Unexpected fetch to ${url}`)
+    }))
+  }
+
+  it('shows the four workspaces and a GitHub sign-in link', async () => {
+    stubSession(401)
     render(createElement(Landing))
 
     for (const workspace of ['projects', 'research', 'inbox']) {
       expect(screen.getByText(workspace)).toBeTruthy()
     }
-    expect(screen.getByRole('link', { name: /sign in with github/i }).getAttribute('href')).toBe('/api/auth/github')
+    const link = await screen.findByRole('link', { name: /sign in with github/i })
+    expect(link.getAttribute('href')).toBe('/api/auth/github')
   })
 
-  it('shows a preview of the app below the sign-in link', () => {
+  it('shows a preview of the app below the sign-in link', async () => {
+    stubSession(401)
     render(createElement(Landing))
 
     const preview = screen.getByAltText(/the projects view with the sidebar/)
     expect(preview.getAttribute('src')).toBe('/app-preview.png')
     // The preview sits between the sign-in link and the workspaces.
-    const link = screen.getByRole('link', { name: /sign in with github/i })
+    const link = await screen.findByRole('link', { name: /sign in with github/i })
     const workspaces = screen.getByText('Four workspaces')
     expect(link.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(preview.compareDocumentPosition(workspaces) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('renders the landing page at / in github mode', () => {
+  it('renders the landing page at / in github mode', async () => {
+    stubSession(401)
     render(Home())
 
-    expect(screen.getByRole('link', { name: /sign in with github/i })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: /sign in with github/i })).toBeTruthy()
+  })
+
+  it('does not show the sign-in button while the session is checked', () => {
+    stubSession(401)
+    render(createElement(Landing))
+
+    // The answer is still on its way: no sign-in button, no false "logged out".
+    expect(screen.queryByRole('link', { name: /sign in with github/i })).toBeNull()
+    expect(screen.getByRole('status').textContent).toContain('Checking the session')
+  })
+
+  it('shows the workspace entry for a live session instead of the sign-in button', async () => {
+    stubSession(200, { user: { id: '4242', login: 'alice', name: 'Alice Example' }, connected: true })
+    render(createElement(Landing))
+
+    expect(await screen.findByRole('link', { name: /open the workspace/i })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /sign in with github/i })).toBeNull()
+    expect(screen.getByText(/Signed in as Alice Example/i)).toBeTruthy()
+  })
+
+  it('logs out over the existing endpoint and clears the cookie', async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = []
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      calls.push({ url, init })
+      if (url.endsWith('/api/me')) {
+        return new Response(JSON.stringify({ user: { login: 'alice' }, connected: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url.endsWith('/api/logout')) {
+        return new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      throw new Error(`Unexpected fetch to ${url}`)
+    }))
+    render(createElement(Landing))
+
+    const button = await screen.findByRole('button', { name: /log out/i })
+    button.click()
+
+    const logout = await waitFor(() => {
+      const call = calls.find((entry) => entry.url.endsWith('/api/logout'))
+      expect(call).toBeTruthy()
+      return call as { url: string; init?: RequestInit }
+    })
+    expect(logout.init?.method).toBe('POST')
+    // The browser goes back to the start page, where the session is gone.
+    await waitFor(() => expect(reloadToStartPage).toHaveBeenCalled())
   })
 
 })

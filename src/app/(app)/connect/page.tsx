@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 
 import type { GitHubRepository } from '@/lib/github/repos'
-import { reloadToStartPage } from '@/lib/reload'
+import { reloadToWorkspace } from '@/lib/reload'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -87,7 +87,7 @@ export default function ConnectPage() {
   useEffect(() => {
     if (countdown === null) return
     if (countdown <= 0) {
-      reloadToStartPage()
+      reloadToWorkspace()
       return
     }
     const timer = window.setTimeout(() => {
@@ -203,38 +203,73 @@ export default function ConnectPage() {
             </button>
 
             {selected && stage !== null && (
-              <div className="px-4 pb-3 flex flex-col gap-2 text-[14px]">
+              /* The progress block is a fixed two-column grid: the spinner sits in a
+                 narrow first column that starts at the left edge of the repository
+                 name, and the stage label, the countdown, the error text and the
+                 retry control share one left-aligned text column. */
+              <div
+                className="px-4 pb-3 grid items-start gap-x-2 gap-y-2 text-[14px]"
+                style={{ gridTemplateColumns: '1.25rem minmax(0, 1fr)' }}
+              >
                 {stage !== 'failed' && (
-                  <div role="status" aria-label={stageLabel ?? 'Connecting'} className="flex items-center gap-2">
-                    <span aria-hidden="true" className={`w-5 h-5 border-2 rounded-full ${stageSpinnerClass}`} />
-                    {stageLabel !== undefined && <span>{stageLabel}</span>}
+                  /* The status spans both columns: the spinner sits in the narrow
+                     first column, the label right behind it. The distance from the
+                     spinner to the label is the same as the distance from the first
+                     to the second column, so the label shares the left edge of the
+                     countdown, the error text and the retry control below. */
+                  <div
+                    role="status"
+                    aria-label={stageLabel ?? 'Connecting'}
+                    className="col-span-2 flex items-center gap-2"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`w-5 h-5 border-2 rounded-full shrink-0 ${stageSpinnerClass}`}
+                    />
+                    <span>{stageLabel}</span>
                   </div>
                 )}
                 {countdown !== null && (
-                  <div role="status" aria-label="Reloading app" className="flex items-center gap-2">
-                    <span>Reloading app</span>
-                    {countdown > 0 && <span aria-label={`Reloading in ${countdown} seconds`}>{countdown}</span>}
-                  </div>
+                  <>
+                    <span aria-hidden="true" />
+                    <span
+                      role="status"
+                      aria-label="Reloading app"
+                      className="flex items-baseline gap-1.5"
+                    >
+                      <span>Reloading app</span>
+                      {countdown > 0 && <span aria-label={`Reloading in ${countdown} seconds`}>{countdown}</span>}
+                    </span>
+                  </>
                 )}
                 {error !== null && (
-                  <span role="alert" className="text-[13px] break-words" style={{ color: 'var(--error)' }}>
-                    {error}
-                  </span>
+                  <>
+                    <span aria-hidden="true" />
+                    <span role="alert" className="text-[13px] break-words" style={{ color: 'var(--error)' }}>
+                      {error}
+                    </span>
+                  </>
                 )}
                 {warning !== null && (
-                  <span role="status" className="text-[13px] break-words" style={{ color: 'var(--text-muted)' }}>
-                    {warning}
-                  </span>
+                  <>
+                    <span aria-hidden="true" />
+                    <span role="status" className="text-[13px] break-words" style={{ color: 'var(--text-muted)' }}>
+                      {warning}
+                    </span>
+                  </>
                 )}
                 {error !== null && (
-                  <button
-                    type="button"
-                    onClick={() => { void connect(repository.id) }}
-                    className="self-start rounded-xl px-3 py-1.5 text-[13px]"
-                    style={{ background: 'var(--accent)', color: 'var(--bg-base)' }}
-                  >
-                    Retry
-                  </button>
+                  <>
+                    <span aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() => { void connect(repository.id) }}
+                      className="justify-self-start rounded-xl px-3 py-1.5 text-[13px]"
+                      style={{ background: 'var(--accent)', color: 'var(--bg-base)' }}
+                    >
+                      Retry
+                    </button>
+                  </>
                 )}
               </div>
             )}

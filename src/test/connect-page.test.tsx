@@ -6,7 +6,7 @@ import ConnectPage from '../app/(app)/connect/page'
 
 const reload = vi.hoisted(() => vi.fn())
 
-vi.mock('../lib/reload', () => ({ reloadToStartPage: reload }))
+vi.mock('../lib/reload', () => ({ reloadToStartPage: vi.fn(), reloadToWorkspace: reload }))
 
 const repositories = [
   {
@@ -152,7 +152,7 @@ describe('the connect page', () => {
     expect(screen.queryByText('Select a repository to connect.')).toBeNull()
   })
 
-  it('counts down and reloads the start page after the connection succeeded', async () => {
+  it('counts down and reloads the workspace after the connection succeeded', async () => {
     vi.stubGlobal('fetch', stubFetch({ stage: 'done' }))
 
     render(createElement(ConnectPage))
@@ -165,5 +165,42 @@ describe('the connect page', () => {
     await waitFor(() => expect(screen.getByRole('status', { name: 'Reloading app' }).textContent).toContain('2'), { timeout: 5000 })
     await waitFor(() => expect(screen.getByRole('status', { name: 'Reloading app' }).textContent).toContain('1'), { timeout: 5000 })
     await waitFor(() => expect(reload).toHaveBeenCalled(), { timeout: 5000 })
+  })
+
+  it('aligns the progress block with the repository name', async () => {
+    vi.stubGlobal('fetch', stubFetch({ stage: 'cloning' }))
+
+    render(createElement(ConnectPage))
+    const button = await rowButton('Site')
+    button.click()
+
+    const status = await screen.findByRole('status', { name: /Cloning the repository/i })
+    const block = status.parentElement as HTMLElement
+
+    // A fixed two-column grid: the icon column and the text column.
+    expect(block.className).toContain('grid')
+    expect(block.style.gridTemplateColumns).toBe('1.25rem minmax(0, 1fr)')
+    // The spinner is the first column, the label the second one.
+    const spinner = status.querySelector('span[aria-hidden="true"]')
+    expect(spinner?.className).toContain('w-5')
+    expect(status.className).toContain('col-span-2')
+    // The distance from the spinner to the label is the distance between the columns.
+    expect(status.className).toContain('gap-2')
+    expect(block.className).toContain('gap-x-2')
+  })
+
+  it('puts the countdown into the same text column as the stage label', async () => {
+    vi.stubGlobal('fetch', stubFetch({ stage: 'done' }))
+
+    render(createElement(ConnectPage))
+    const button = await rowButton('Site')
+    button.click()
+
+    const stage = await screen.findByRole('status', { name: 'Connected' })
+    const countdown = await screen.findByRole('status', { name: 'Reloading app' })
+
+    expect(stage.parentElement).toBe(countdown.parentElement)
+    // The countdown keeps an even distance between the label and the number.
+    expect(countdown.className).toContain('gap-1.5')
   })
 })
