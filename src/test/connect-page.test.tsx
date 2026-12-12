@@ -189,6 +189,22 @@ describe('the connect page', () => {
     expect(block.className).toContain('gap-x-2')
   })
 
+  it('does not report a failure when no connect job is running', async () => {
+    vi.stubGlobal('fetch', stubFetch({ stage: 'idle' }))
+
+    render(createElement(ConnectPage))
+    const button = await rowButton('Site')
+    button.click()
+
+    const status = await screen.findByRole('status', { name: /No connection is running/i })
+    expect(status.textContent).not.toContain('No connect job started')
+    // Nothing failed: there is no error in the row.
+    expect(screen.queryByRole('alert')).toBeNull()
+    // The row waits for a new connect.
+    const row = status.closest('div.rounded-xl') as HTMLElement
+    expect(within(row).getByRole('button', { name: 'Connect' })).toBeTruthy()
+  })
+
   it('puts the countdown into the same text column as the stage label', async () => {
     vi.stubGlobal('fetch', stubFetch({ stage: 'done' }))
 

@@ -224,6 +224,15 @@ describe('startConnect', () => {
     expect(getConnectStatus(LOGIN)).toEqual({ stage: 'done', project: 'site' })
   })
 
+  it('reports an idle state for a login without a connect job', () => {
+    // No job ran for this login: the in-memory map has no entry. That is idle, not a
+    // failed connection.
+    const status = getConnectStatus('nobody')
+
+    expect(status.stage).toBe('idle')
+    expect(status.error).toBeUndefined()
+  })
+
   it('keeps the token out of the clone URL, config, files and status', async () => {
     const { input } = await createRemote('secret', 'note')
 

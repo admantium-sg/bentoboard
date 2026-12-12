@@ -351,6 +351,30 @@ describe('GitHub callback', () => {
     await expect(store.userForToken(sessionCookie.value)).resolves.toEqual(expectedProfile)
     expect(JSON.stringify(expectedProfile)).not.toContain('ghp_one_time_token')
   })
+
+  it('redirects into the workspace when the login already has a connection', async () => {
+    vi.stubGlobal('fetch', githubFetchMock())
+    const state = await store.createState()
+    await store.saveConnection('alice', {
+      githubRepoId: 1,
+      repoFullName: 'alice/site',
+      defaultBranch: 'main',
+      repoPath: join(stateDir, 'users', 'alice', 'repo'),
+      githubToken: 'ghp_one_time_token',
+    })
+
+    try {
+      const response = await callbackRoute.GET(
+        githubRequest(`/api/auth/github/callback?code=code-1&state=${state}`, `bb_oauth_state=${state}`)
+      )
+
+      expect(response.status).toBe(302)
+      // The connection is there: the workspace is the place to go, not the connect page.
+      expect(new URL(response.headers.get('location') ?? '').pathname).toBe('/inbox')
+    } finally {
+      await store.deleteConnection('alice')
+    }
+  })
 })
 
 describe('session routes', () => {

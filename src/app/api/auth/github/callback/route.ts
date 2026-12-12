@@ -49,7 +49,12 @@ export async function GET(request: NextRequest) {
     })
     const session = await store.createSession(profile.login, signInId)
 
-    const response = NextResponse.redirect(new URL('/connect', config.appOrigin), { status: 302 })
+    // A login that already has a connection record does not need the connect page:
+    // the workspace is there. The connect page is for a login without one.
+    const connection = await store.getConnection(profile.login)
+    const target = connection !== null && connection.repoPath !== '' ? '/inbox' : '/connect'
+
+    const response = NextResponse.redirect(new URL(target, config.appOrigin), { status: 302 })
     response.cookies.set(SESSION_COOKIE, session, authCookie(SESSION_MAX_AGE, 'strict'))
     response.cookies.set(STATE_COOKIE, '', authCookie(0))
     return response

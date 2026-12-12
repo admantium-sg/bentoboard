@@ -22,6 +22,7 @@ function reducedMotionSnapshot(): boolean {
 
 /** The wording of a server stage. `queued` has none — the spinner says enough. */
 const STAGE_LABELS: Record<string, string> = {
+  idle: 'No connection is running',
   cloning: 'Cloning the repository',
   listing: 'Reading the repository',
   preparing: 'Preparing the workspace',
@@ -46,13 +47,13 @@ export default function ConnectPage() {
   const spinnerClass = reducedMotion
     ? 'border-[var(--accent)]'
     : 'border-[var(--accent)] border-t-transparent animate-spin motion-reduce:animate-none'
-  const stageWaiting = stage !== 'done' && stage !== 'failed'
+  const stageWaiting = stage !== 'done' && stage !== 'failed' && stage !== 'idle'
   const stageSpinnerClass = reducedMotion || !stageWaiting
     ? 'border-[var(--accent)]'
     : spinnerClass
   const stageLabel = stage !== null ? STAGE_LABELS[stage] : undefined
   // A connection runs until it fails; the other rows step back while it does.
-  const connecting = stage !== null && stage !== 'failed'
+  const connecting = stage !== null && stage !== 'failed' && stage !== 'idle'
 
   useEffect(() => {
     let active = true
@@ -124,12 +125,13 @@ export default function ConnectPage() {
         return
       }
       const status: unknown = await statusResponse.json()
+      // A stage the server does not know is no failure: the job is simply not there.
       const current = isRecord(status) && typeof status.stage === 'string'
         ? status.stage
-        : 'failed'
+        : 'idle'
       setStage(current)
       setWarning(isRecord(status) && typeof status.warning === 'string' ? status.warning : null)
-      if (current === 'done' || current === 'failed') {
+      if (current === 'done' || current === 'failed' || current === 'idle') {
         if (pollRef.current !== null) window.clearInterval(pollRef.current)
         if (current === 'done') setCountdown(3)
         if (current === 'failed') {
@@ -268,6 +270,22 @@ export default function ConnectPage() {
                       style={{ background: 'var(--accent)', color: 'var(--bg-base)' }}
                     >
                       Retry
+                    </button>
+                  </>
+                )}
+                {error === null && stage === 'idle' && (
+                  /* No job is running on the server: the connection was never started
+                     or the server lost it. That is not a failure — the row waits for a
+                     new connect. */
+                  <>
+                    <span aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() => { void connect(repository.id) }}
+                      className="justify-self-start rounded-xl px-3 py-1.5 text-[13px]"
+                      style={{ background: 'var(--accent)', color: 'var(--bg-base)' }}
+                    >
+                      Connect
                     </button>
                   </>
                 )}

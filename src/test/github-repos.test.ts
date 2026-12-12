@@ -247,6 +247,18 @@ describe('GitHub repository routes', () => {
     expect(response.status).toBe(200)
     expect(body).toEqual({ stage: 'cloning' })
   })
+
+  it('answers the status route with an idle state when no job ran', async () => {
+    vi.mocked(getConnectStatus).mockReturnValueOnce({ stage: 'idle' })
+    const session = await signedIn()
+
+    const response = await statusRoute.GET(request('/api/github/connect/status', `bb_session=${session}`))
+    const body: unknown = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body).toEqual({ stage: 'idle' })
+    expect((body as { error?: string }).error).toBeUndefined()
+  })
 })
 
 describe('connect page', () => {
