@@ -75,5 +75,6 @@ but an opaque cookie.
 
 - **Linting** runs on [ESLint 10](https://eslint.org) with the flat config in `eslint.config.mjs`.
 - **Tests** run on [Vitest](https://vitest.dev) with the setup in `vitest.config.mts`.
+- **Releases** are planned by the `Release` workflow from the commits since the last tag and cut on `main`.
 
 Setup, configuration and the developer workflow: [DEVELOPMENT.md](DEVELOPMENT.md). Behaviour details: [SPEC.md](SPEC.md).
