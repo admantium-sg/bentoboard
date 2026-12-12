@@ -11,9 +11,9 @@ import path from 'path'
 import crypto from 'crypto'
 
 import { isDoneContent } from './done-marker'
+import { LEGACY_LEAVE_DB_FILE, LEAVE_DB_FILE } from './board'
 import { baseGitEnv, headFile, lastCommitTime, listTreeRecursive, readBlobBytes, type GitRepo } from './git/repo'
 
-const DB_FILE = '.leave-db.jsonl'
 const TRACKED_EXTENSIONS = ['.md', '.txt', '.pdf', '.json', '.yaml', '.yml']
 
 export type LeaveStatus = 'open' | 'done' | 'modified'
@@ -30,8 +30,19 @@ export interface LeaveEntry {
   mtime?: number
 }
 
+/**
+ * The path of the database of the leave tracker.
+ *
+ * The database lives in the folder of the app. A workspace that was created
+ * before the change still has its database in the root of the repository — it
+ * is read from there until the workspace is migrated.
+ */
 function getDbPath(workspaceRoot: string): string {
-  return path.join(workspaceRoot, DB_FILE)
+  const current = path.join(workspaceRoot, LEAVE_DB_FILE)
+  if (fs.existsSync(current)) return current
+  const legacy = path.join(workspaceRoot, LEGACY_LEAVE_DB_FILE)
+  if (fs.existsSync(legacy)) return legacy
+  return current
 }
 
 function gitRepo(workspaceRoot: string): GitRepo {

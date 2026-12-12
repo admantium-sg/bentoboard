@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 function treeResponse(): Response {
   return new Response(JSON.stringify({
-    path: 'inbox',
+    path: 'bentoboard/inbox',
     count: 2,
     tree: [
       {
@@ -48,10 +48,10 @@ describe('inbox page', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('link', { name: 'first.md' }).getAttribute('href'))
-        .toBe('/docs/inbox/ideas/first.md')
+        .toBe('/docs/bentoboard/inbox/ideas/first.md')
     })
     expect(screen.getByRole('link', { name: 'second.md' }).getAttribute('href'))
-      .toBe('/docs/inbox/second.md')
+      .toBe('/docs/bentoboard/inbox/second.md')
   })
 
   it('shows the last modified time of every file in Berlin time', async () => {

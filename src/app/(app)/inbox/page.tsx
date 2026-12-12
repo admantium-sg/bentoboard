@@ -10,10 +10,11 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { formatTimestamp } from '@/lib/format-date'
 import { pathHref } from '@/lib/path-href'
+import { INBOX_ROOT } from '@/lib/board'
 import { useFolderTree } from '@/lib/use-folder-tree'
 import { useExplorerPath } from '@/lib/use-explorer-path'
 
-const ROOT = 'inbox'
+const ROOT = INBOX_ROOT
 
 function formatSize(size: number | undefined): string {
   if (size === undefined) return ''

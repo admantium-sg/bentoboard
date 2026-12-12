@@ -116,7 +116,7 @@ describe('document editor URLs', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('link', { name: 'what?why#note.md' }).getAttribute('href'))
-        .toBe('/docs/inbox/what%3Fwhy%23note.md')
+        .toBe('/docs/bentoboard/inbox/what%3Fwhy%23note.md')
     })
   })
 })

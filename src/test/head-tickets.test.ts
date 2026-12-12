@@ -51,7 +51,7 @@ beforeAll(async () => {
   await mkdir(seedDir, { recursive: true })
   await git(['init', '--bare', '--initial-branch=main', remoteDir], root)
   await git(['init', '--initial-branch=main'], seedDir)
-  const ticketPath = path.join(seedDir, 'projects', 'demo', 'backlog', 'DEMO-001-one.md')
+  const ticketPath = path.join(seedDir, 'bentoboard', 'projects', 'demo', 'backlog', 'DEMO-001-one.md')
   await mkdir(path.dirname(ticketPath), { recursive: true })
   await writeFile(ticketPath, TICKET, 'utf8')
   await git(['add', '--', '.'], seedDir)
@@ -127,7 +127,7 @@ describe('projects reads without a checkout', () => {
       const seedDir = path.join(localRoot, 'seed')
       const remoteDir = path.join(localRoot, 'remote.git')
       const cloneDir = path.join(localRoot, 'clone')
-      const ticketDir = path.join(seedDir, 'projects', 'demo', 'backlog')
+      const ticketDir = path.join(seedDir, 'bentoboard', 'projects', 'demo', 'backlog')
       const commit = (date: string, message: string, cwd: string): Promise<{ stdout: string }> =>
         execFileAsync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', message], {
           cwd,
@@ -149,7 +149,7 @@ describe('projects reads without a checkout', () => {
       await cloneProject({ dir: cloneDir, remoteUrl: `file://${remoteDir}`, branch: 'main', token: TOKEN })
       await git(['fetch', '--unshallow'], cloneDir)
 
-      const files = await ticketFiles(cloneDir, 'projects/demo')
+      const files = await ticketFiles(cloneDir, 'bentoboard/projects/demo')
       expect(files.map((file) => file.modifiedAt).sort()).toEqual([
         '2026-01-01T00:00:00Z',
         '2026-02-01T00:00:00Z',

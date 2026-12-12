@@ -9,9 +9,10 @@ import { Button } from '@/components/ui/Button'
 import { FolderTree } from '@/components/files/FolderTree'
 import { useFolderTree } from '@/lib/use-folder-tree'
 import { useExplorerPath } from '@/lib/use-explorer-path'
+import { RESEARCH_ROOT } from '@/lib/board'
 import { Search, FolderPlus, FilePlus } from 'lucide-react'
 
-const ROOT = 'research'
+const ROOT = RESEARCH_ROOT
 
 export default function ResearchPage() {
   const { nodes, error, isLoading, reload } = useFolderTree(ROOT)

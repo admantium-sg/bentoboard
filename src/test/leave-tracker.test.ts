@@ -54,7 +54,7 @@ describe('leave-tracker', () => {
       created_at: '2026-02-01T00:00:00.000Z',
     })
 
-    const lines = fs.readFileSync(path.join(workspace, '.leave-db.jsonl'), 'utf-8').trim().split('\n')
+    const lines = fs.readFileSync(path.join(workspace, 'bentoboard', '.leave-db.jsonl'), 'utf-8').trim().split('\n')
     expect(lines).toHaveLength(2)
 
     const entries = readEntries(workspace)
@@ -73,7 +73,7 @@ describe('leave-tracker', () => {
       })
     }
 
-    const lines = fs.readFileSync(path.join(workspace, '.leave-db.jsonl'), 'utf-8').trim().split('\n')
+    const lines = fs.readFileSync(path.join(workspace, 'bentoboard', '.leave-db.jsonl'), 'utf-8').trim().split('\n')
     expect(lines).toHaveLength(1)
     expect(readEntries(workspace)).toEqual([{
       path: 'repeated.md',

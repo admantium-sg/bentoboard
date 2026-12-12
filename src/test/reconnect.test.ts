@@ -48,8 +48,8 @@ async function createRemote(name: string, seed: 'none' | 'note' | 'board'): Prom
     await git(['init', '--initial-branch=main'], seedDir)
     await writeFile(path.join(seedDir, 'note.md'), 'seed note\n')
     if (seed === 'board') {
-      await mkdir(path.join(seedDir, 'projects', 'demo', 'backlog'), { recursive: true })
-      await writeFile(path.join(seedDir, 'projects', 'demo', 'backlog', 'DEMO-001-one.md'), '# DEMO-001 One\n')
+      await mkdir(path.join(seedDir, 'bentoboard', 'projects', 'demo', 'backlog'), { recursive: true })
+      await writeFile(path.join(seedDir, 'bentoboard', 'projects', 'demo', 'backlog', 'DEMO-001-one.md'), '# DEMO-001 One\n')
     }
     await gitCommit(seedDir, 'chore: seed')
     await git(['remote', 'add', 'origin', `file://${remoteDir}`], seedDir)
@@ -156,8 +156,8 @@ describe('reconnect', () => {
   it('survives a remote that rewrote the same file', async () => {
     const remote = await createRemote('conflict', 'board')
     await startConnect(remote.input)
-    await writeFile(path.join(remote.repoDir, 'projects', 'demo', 'backlog', 'DEMO-001-one.md'), '# DEMO-001 One\n\nlocal edit\n')
-    await advanceRemote(remote, 'projects/demo/backlog/DEMO-001-one.md', '# DEMO-001 One\n\nremote edit\n')
+    await writeFile(path.join(remote.repoDir, 'bentoboard', 'projects', 'demo', 'backlog', 'DEMO-001-one.md'), '# DEMO-001 One\n\nlocal edit\n')
+    await advanceRemote(remote, 'bentoboard/projects/demo/backlog/DEMO-001-one.md', '# DEMO-001 One\n\nremote edit\n')
 
     const status = await startConnect(remote.input)
 

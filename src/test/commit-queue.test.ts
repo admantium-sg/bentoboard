@@ -219,23 +219,23 @@ describe('mutating routes in GitHub mode', () => {
     activeRepoDir = repoDir
     await materialize(repo)
 
-    const created = await docsRoute.POST(docsRequest('inbox/new.md', { content: '# New\n' }), {
-      params: Promise.resolve({ path: ['inbox', 'new.md'] }),
+    const created = await docsRoute.POST(docsRequest('bentoboard/inbox/new.md', { content: '# New\n' }), {
+      params: Promise.resolve({ path: ['bentoboard', 'inbox', 'new.md'] }),
     })
-    const stale = await docsRoute.POST(docsRequest('inbox/new.md', {
+    const stale = await docsRoute.POST(docsRequest('bentoboard/inbox/new.md', {
       content: '# Stale\n',
       expectedHash: 'deadbeef',
-    }), { params: Promise.resolve({ path: ['inbox', 'new.md'] }) })
-    const missingHash = await docsRoute.POST(docsRequest('inbox/new.md', { content: '# Missing\n' }), {
-      params: Promise.resolve({ path: ['inbox', 'new.md'] }),
+    }), { params: Promise.resolve({ path: ['bentoboard', 'inbox', 'new.md'] }) })
+    const missingHash = await docsRoute.POST(docsRequest('bentoboard/inbox/new.md', { content: '# Missing\n' }), {
+      params: Promise.resolve({ path: ['bentoboard', 'inbox', 'new.md'] }),
     })
 
     expect(created.status).toBe(200)
     expect(stale.status).toBe(409)
     expect(missingHash.status).toBe(400)
-    expect(await readFile(path.join(repoDir, 'inbox', 'new.md'), 'utf8')).toBe('# New\n')
+    expect(await readFile(path.join(repoDir, 'bentoboard', 'inbox', 'new.md'), 'utf8')).toBe('# New\n')
     expect((await runGit(repo, ['rev-list', '--count', 'HEAD'])).trim()).toBe('2')
-    expect(await pathsIn('HEAD', repo)).toEqual(['inbox/new.md'])
+    expect(await pathsIn('HEAD', repo)).toEqual(['bentoboard/inbox/new.md'])
   })
 
   it('commits create, mkdir and delete paths separately', async () => {
@@ -327,11 +327,11 @@ describe('mutating routes in GitHub mode', () => {
     activeRepoDir = repoDir
     await materialize(repo)
 
-    const ticketDir = path.join(repoDir, 'projects', 'demo', 'backlog')
+    const ticketDir = path.join(repoDir, 'bentoboard', 'projects', 'demo', 'backlog')
     await mkdir(ticketDir, { recursive: true })
     const initial = '# DEMO-001 One\n'
     await writeFile(path.join(ticketDir, 'DEMO-001-one.md'), initial)
-    await runGit(repo, ['add', '--', 'projects/demo/backlog/DEMO-001-one.md'])
+    await runGit(repo, ['add', '--', 'bentoboard/projects/demo/backlog/DEMO-001-one.md'])
     await runGit(repo, ['-c', 'user.name=Test', '-c', 'user.email=test@example', 'commit', '-m', 'chore: seed ticket'])
     const params = { params: Promise.resolve({ project: 'demo', id: 'DEMO-001' }) }
 

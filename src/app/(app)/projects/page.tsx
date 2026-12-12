@@ -8,6 +8,7 @@ import { Dialog } from '@/components/ui/Dialog'
 import Link from 'next/link'
 import { ArrowRight, FolderOpen, Layers, Pencil, Plus } from 'lucide-react'
 import { projectTypeLabel } from '@/lib/project-meta'
+import { BOARD_ROOT } from '@/lib/board'
 
 /** The boards of the workspace. */
 type ProjectInfo = { slug: string; name: string; acronym: string; color: string; type: string | null; repo: string | null; ticketCounts: Record<string, number>; totalTickets: number }
@@ -133,7 +134,7 @@ export default function ProjectsPage() {
             autoFocus
           />
           <p className="mt-1.5 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-            {projectSlug ? `The board is created in projects/${projectSlug}` : 'Letters, numbers, dots, dashes and underscores.'}
+            {projectSlug ? `The board is created in ${BOARD_ROOT}/${projectSlug}` : 'Letters, numbers, dots, dashes and underscores.'}
           </p>
         </div>
         <div>
@@ -312,7 +313,7 @@ export default function ProjectsPage() {
                       </span>
                     )}
                     <Link
-                      href={`/docs/projects/${encodeURIComponent(project.slug)}/project.md`}
+                      href={`/docs/${BOARD_ROOT}/${encodeURIComponent(project.slug)}/project.md`}
                       className="inline-flex items-center justify-center rounded-lg p-1 transition-colors hover:text-[var(--text-primary)] hover:bg-[var(--nav-item-hover)] flex-shrink-0"
                       style={{ color: 'var(--text-muted)' }}
                       title={`Edit the metadata of ${project.name}`}

@@ -349,6 +349,37 @@ export async function commitPaths(
   return (await runGit(repo, ['rev-parse', 'HEAD'])).trim()
 }
 
+/**
+ * Commit a move that was staged by hand.
+ *
+ * The old path does not exist on the disk any more, so it cannot be staged
+ * again. The commit needs both sides of the move: without the old path the
+ * files would stay in the commit and exist twice.
+ */
+export async function commitMovedPaths(
+  repo: GitRepo,
+  newPaths: string[],
+  oldPaths: string[],
+  message: string
+): Promise<string | null> {
+  const paths = [...newPaths, ...oldPaths]
+  if (paths.length === 0) return null
+
+  const changed = await runGit(repo, ['status', '--porcelain', '--', ...paths]).catch(() => '')
+  if (changed.trim() === '') return null
+
+  await runGit(repo, [
+    ...identityArgs(),
+    'commit',
+    '-m',
+    message,
+    '--',
+    ...paths,
+  ])
+
+  return (await runGit(repo, ['rev-parse', 'HEAD'])).trim()
+}
+
 export async function fetchBranch(repo: GitRepo, branch: string): Promise<void> {
   await runGit(repo, ['fetch', 'origin', branch])
 }

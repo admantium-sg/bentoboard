@@ -21,10 +21,12 @@ The live app runs at [bentoboard.admantium.com](https://bentoboard.admantium.com
 
 ## Connected repository layout
 
-BentoBoard works in four workspaces: `projects/`, `research/`, `inbox/` and `skills/`. Each project under `projects/` has one folder per status; dragging a card moves the file and records the phase. `project.md` holds `name`, `type` and `repo`. A ticket is one markdown file whose name is its id and whose body holds Description, Tasks, Acceptance Criteria, Questions & Assumption Check, Metadata, Phase History and Attempts.
+BentoBoard keeps its data in one folder of the connected repository: `bentoboard/`. Everything else in the repository stays yours — the app writes nothing outside of that folder.
+
+The folder holds four workspaces: `projects/`, `research/`, `inbox/` and `skills/`. Each project under `bentoboard/projects/` has one folder per status; dragging a card moves the file and records the phase. `project.md` holds `name`, `type` and `repo`. A ticket is one markdown file whose name is its id and whose body holds Description, Tasks, Acceptance Criteria, Questions & Assumption Check, Metadata, Phase History and Attempts.
 
 ```text
-projects/bentoboard/
+bentoboard/projects/bentoboard/
 ├── project.md
 ├── backlog/
 ├── to-do/
@@ -35,6 +37,8 @@ projects/bentoboard/
 ├── cancelled/
 └── done/
 ```
+
+A repository that was connected before this layout keeps working: on the next connection BentoBoard moves `projects/`, `research/`, `inbox/`, `skills/` and `.leave-db.jsonl` into `bentoboard/` in a single commit — nothing is copied, nothing is deleted, the history of the files stays intact. A folder named `projects` that does not hold a board (a project folder with a phase folder in it) belongs to the user and is never moved.
 
 ```yaml
 ---

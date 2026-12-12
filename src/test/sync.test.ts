@@ -135,7 +135,8 @@ describe('syncConnection', () => {
 
   it('keeps the leave tracker database out of the repository', async () => {
     const { connection, remoteDir, repoDir } = await fixture('leave-db')
-    await writeFile(path.join(repoDir, '.leave-db.jsonl'), '{"path":"a.md"}\n')
+    await mkdir(path.join(repoDir, 'bentoboard'), { recursive: true })
+    await writeFile(path.join(repoDir, 'bentoboard', '.leave-db.jsonl'), '{"path":"a.md"}\n')
     await writeFile(path.join(repoDir, 'note.md'), 'note\n')
 
     const status = await syncConnection(connection)

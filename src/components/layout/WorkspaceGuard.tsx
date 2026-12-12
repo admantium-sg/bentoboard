@@ -3,14 +3,19 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 
-import { BOARD_ROOT } from '@/lib/board'
+import { LEGACY_BOARD_ROOT, WORKSPACE_DIR } from '@/lib/board'
 import type { ConnectStage, ConnectStatus } from '@/lib/git/connect'
 import type { SyncStatus } from '@/lib/git/sync'
 
 const CONNECT_STAGES: readonly ConnectStage[] = [
   'idle', 'cloning', 'listing', 'preparing', 'publishing', 'done', 'failed',
 ]
-const WORKSPACE_FOLDERS = [BOARD_ROOT, 'research', 'inbox'] as const
+/**
+ * The workspace is ready when the folder of the app sits in the root of the
+ * repository. A workspace of the old layout is still valid until it is
+ * migrated on the next connect.
+ */
+const WORKSPACE_FOLDERS = [WORKSPACE_DIR, LEGACY_BOARD_ROOT] as const
 const LOADING_STEPS = ['connected', 'listed', 'folders ready', 'ready'] as const
 
 type Listing = { entries: Array<{ path: string; type: string }> }
@@ -128,7 +133,7 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
         setProgress((current) => Math.max(current, 2))
         await nextPaint()
         if (controller.signal.aborted) return
-        if (WORKSPACE_FOLDERS.every((folder) => paths.has(folder))) {
+        if (WORKSPACE_FOLDERS.some((folder) => paths.has(folder))) {
           setProgress((current) => Math.max(current, 3))
           await nextPaint()
         }

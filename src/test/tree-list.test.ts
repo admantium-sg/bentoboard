@@ -84,10 +84,10 @@ beforeAll(async () => {
   await git(['init', '--initial-branch=main'], seedDir)
 
   const files: Record<string, string> = {
-    'research/openai/note.md': LONG_NOTE,
-    'inbox/note.md': '# Inbox Note',
-    'projects/.gitkeep': '',
-    'projects/demo/backlog/DEMO-001-one.md': '# DEMO-001 One',
+    'bentoboard/research/openai/note.md': LONG_NOTE,
+    'bentoboard/inbox/note.md': '# Inbox Note',
+    'bentoboard/projects/.gitkeep': '',
+    'bentoboard/projects/demo/backlog/DEMO-001-one.md': '# DEMO-001 One',
   }
   for (const [name, content] of Object.entries(files)) {
     const fullPath = path.join(seedDir, name)
@@ -149,7 +149,7 @@ describe('object-store listings', () => {
     expect(data.docs.filter((doc) => doc.category === 'research')).toHaveLength(1)
     expect(data.docs.filter((doc) => doc.category === 'inbox')).toHaveLength(1)
 
-    const research = data.docs.find((doc) => doc.path === 'research/openai/note.md')
+    const research = data.docs.find((doc) => doc.path === 'bentoboard/research/openai/note.md')
     expect(research?.category).toBe('research')
     expect(research?.title).toBe('note')
     expect(research?.content).toBeUndefined()
@@ -159,9 +159,9 @@ describe('object-store listings', () => {
 
   it('filters documents by their top-level category', async () => {
     const cases: Array<[string, string]> = [
-      ['research', 'research/openai/note.md'],
-      ['inbox', 'inbox/note.md'],
-      ['projects', 'projects/demo/backlog/DEMO-001-one.md'],
+      ['research', 'bentoboard/research/openai/note.md'],
+      ['inbox', 'bentoboard/inbox/note.md'],
+      ['projects', 'bentoboard/projects/demo/backlog/DEMO-001-one.md'],
     ]
 
     for (const [category, expectedPath] of cases) {
@@ -190,7 +190,7 @@ describe('object-store listings', () => {
     expect(response.status).toBe(200)
 
     const data = (await response.json()) as { entries: LsEntry[] }
-    expect(data.entries.map((entry) => entry.path)).toEqual(['inbox', 'projects', 'research'])
+    expect(data.entries.map((entry) => entry.path)).toEqual(['bentoboard'])
     expect(data.entries.every((entry) => entry.type === 'directory')).toBe(true)
     expect(repoModule.readBlob).not.toHaveBeenCalled()
     expect(await readdir(repoDir)).toEqual(['.git'])
@@ -206,9 +206,10 @@ describe('object-store listings', () => {
     expect(data.path).toBe('')
 
     const names = data.tree.map((node) => node.name)
-    expect(names).toEqual(['inbox', 'projects', 'research'])
+    expect(names).toEqual(['bentoboard'])
 
-    const projects = data.tree.find((node) => node.name === 'projects')
+    const app = data.tree.find((node) => node.name === 'bentoboard')
+    const projects = app?.children?.find((node) => node.name === 'projects')
     expect(projects?.children?.map((node) => node.name)).toEqual(['demo'])
 
     const demo = projects?.children?.[0]
@@ -222,11 +223,11 @@ describe('object-store listings', () => {
   })
 
   it('returns the tree of one folder of the repository', async () => {
-    const response = await treeRoute.GET(apiRequest('/api/fs/tree?path=projects'))
+    const response = await treeRoute.GET(apiRequest('/api/fs/tree?path=bentoboard/projects'))
     expect(response.status).toBe(200)
 
     const data = (await response.json()) as { path: string; tree: Array<{ name: string }> }
-    expect(data.path).toBe('projects')
+    expect(data.path).toBe('bentoboard/projects')
     expect(data.tree.map((node) => node.name)).toEqual(['demo'])
   })
 })
@@ -237,9 +238,7 @@ describe('sidebar links', () => {
     const { createElement } = await import('react')
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
       entries: [
-        { path: 'inbox', type: 'directory' },
-        { path: 'projects', type: 'directory' },
-        { path: 'research', type: 'directory' },
+        { path: 'bentoboard', type: 'directory' },
       ],
     }), { status: 200, headers: { 'content-type': 'application/json' } })))
     const { Sidebar } = await import('../components/layout/Sidebar')

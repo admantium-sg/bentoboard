@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 function treeResponse(): Response {
   return new Response(JSON.stringify({
-    path: 'skills',
+    path: 'bentoboard/skills',
     count: 2,
     tree: [
       {
@@ -43,7 +43,7 @@ describe('skills page', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('link', { name: 'safe-commits.md' }).getAttribute('href'))
-        .toBe('/docs/skills/git/safe-commits.md')
+        .toBe('/docs/bentoboard/skills/git/safe-commits.md')
     })
   })
 })

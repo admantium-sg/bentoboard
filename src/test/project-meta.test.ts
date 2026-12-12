@@ -52,7 +52,7 @@ describe('the metadata of a project', () => {
   })
 
   it('builds the path of the project file', () => {
-    expect(projectFilePath('bentoboard')).toBe('projects/bentoboard/project.md')
+    expect(projectFilePath('bentoboard')).toBe('bentoboard/projects/bentoboard/project.md')
   })
 })
 

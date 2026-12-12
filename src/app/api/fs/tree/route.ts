@@ -65,7 +65,8 @@ export async function GET(request: NextRequest) {
       const entryPath = entry.path.startsWith(prefix) ? entry.path.slice(prefix.length) : entry.path
       if (entry.type === 'tree') {
         // The folder that was asked for is the root of the tree, not a child.
-        if (entryPath === gitPath) continue
+        // The folders above it are not part of the answer either.
+        if (entry.path === gitPath || gitPath.startsWith(`${entry.path}/`)) continue
         items.push({ path: entryPath, type: 'directory' })
         continue
       }
