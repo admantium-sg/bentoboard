@@ -193,7 +193,7 @@ describe('the type of a project', () => {
     render(createElement(ProjectsPage))
 
     const edit = await screen.findByLabelText('Edit the metadata of Bentoboard')
-    expect(edit.getAttribute('href')).toBe('/docs/projects/bentoboard/project.md')
+    expect(edit.getAttribute('href')).toBe('/docs/bentoboard/projects/bentoboard/project.md')
   })
 })
 

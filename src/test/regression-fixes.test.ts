@@ -26,9 +26,9 @@ describe('leave tracker database durability', () => {
       created_at: '2026-01-01T00:00:00.000Z',
     })
 
-    const dbPath = path.join(workspace, '.leave-db.jsonl')
+    const dbPath = path.join(workspace, 'bentoboard', '.leave-db.jsonl')
     expect(fs.existsSync(dbPath)).toBe(true)
-    expect(fs.readdirSync(workspace).filter((name) => name.endsWith('.tmp'))).toEqual([])
+    expect(fs.readdirSync(path.dirname(dbPath)).filter((name) => name.endsWith('.tmp'))).toEqual([])
 
     const contents = fs.readFileSync(dbPath, 'utf-8')
     expect(contents.trim().split('\n')).toHaveLength(1)

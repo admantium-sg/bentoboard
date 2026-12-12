@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 import path from 'path'
 
+import { categoryOfPath } from '@/lib/board'
 import { baseGitEnv, listTree, runGit, type GitRepo, type TreeEntry } from '@/lib/git/repo'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
@@ -52,7 +53,7 @@ async function listGitDocs(repo: GitRepo, categoryFilter: string | null): Promis
 
   const docs: Doc[] = []
   for (const entry of entries) {
-    const category = entry.path.split('/')[0] ?? ''
+    const category = categoryOfPath(entry.path)
     if (categoryFilter !== null && category !== categoryFilter) continue
 
     docs.push({

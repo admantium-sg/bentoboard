@@ -19,11 +19,29 @@ The workspace root holds four folders, each a workspace:
 
 The four folders are never listed in the menu of the sidebar. They are only visible in the file list at `/file-list`, which shows the whole tree of the repository, and in the file explorer at `/file-explorer`. The menu itself is written down in `src/lib/navigation-spec.ts` and described in section 9.2.
 
+The four folders live in one folder of the repository: `bentoboard/`. The root of the repository belongs to the user — the file list and the file explorer show the whole repository, the folder of the app is one folder in it. The app writes only inside `bentoboard/`, so connecting a repository that already holds content never touches the content of the user.
+
 Everything the user changes becomes a git commit.
 
 The repository is the only source of truth. Every folder list, every file list, every document and every ticket is read from the git objects of `HEAD`, never from the working copy on disk. The clone on the server is only the staging area that git commits and pushes from.
 
 A change that exists only on disk is invisible to every view: it is neither listed nor read. A write refuses to overwrite such a change and answers 409. The change becomes visible when the sync commits it, which happens within `BENTOBOARD_PUSH_INTERVAL_MS`.
+
+### 1.1 The layout in the repository
+
+```
+<repository>/
+├── bentoboard/              the data of the app
+│   ├── projects/<project>/<phase>/<ticket>.md
+│   ├── research/<project>/…
+│   ├── inbox/…
+│   └── skills/<skill>/…
+└── …                        the files of the user
+```
+
+The layout is held by the constants in `src/lib/board.ts`: `WORKSPACE_DIR` (`bentoboard`), `BOARD_ROOT`, `RESEARCH_ROOT`, `INBOX_ROOT` and `SKILLS_ROOT`. Every path of the app is built from them.
+
+A workspace that was created before this layout — the four folders in the root of the repository — is migrated when the repository is connected again: the folders are moved into `bentoboard/` in one commit, the file of the leave tracker comes along. Nothing is copied and nothing is deleted, the history of the files stays intact. The migration only runs when the repository holds a board that looks like a board (a project folder with a phase folder in it). A folder named `projects` that belongs to the user is never moved.
 
 ---
 
@@ -126,8 +144,8 @@ The `/connect` page places the chosen repository on the left and a status panel 
 The connect job (`src/lib/git/connect.ts`):
 
 1. **cloning** — clones `https://github.com/<owner>/<repo>.git` into `<stateDir>/users/<login>/repo`, shallow and single-branch. The token is supplied through an askpass script, never in the remote URL. If the directory already exists and points at the same remote, the clone is compared with the remote branch: the remote is authoritative, so a clone that misses commits of the remote branch is stale and is thrown away, the work of the old clone is kept as a patch and put back into the new one. If the directory points elsewhere it is renamed to `<repo>.previous-<uuid>`; the copy is removed after a successful connect.
-2. **listing** — reads the tree at HEAD to find the workspace folders and any project folders under `projects/`.
-3. **preparing** — a repository that already has a board is left alone, the app writes nothing into it. A repository with content but without a board gets the board `default` with the eight phase folders, an empty repository gets the four workspace folders as well.
+2. **listing** — reads the tree at HEAD to find the workspace folders and any project folders under `bentoboard/projects/`.
+3. **preparing** — a repository that already has a board is left alone, the app writes nothing into it. A workspace of the old layout is moved into `bentoboard/` in one commit (section 1.1). A repository with content but without a board gets the board `default` with the eight phase folders under `bentoboard/projects/`, an empty repository gets the four workspace folders as well.
 4. **publishing** — pushes the branch to GitHub. A push that is rejected because the remote moved ahead is rebased onto the remote branch and pushed once more.
 5. **done** — stores the connection (repository id, path, branch, repo path, encrypted token).
 
@@ -233,7 +251,7 @@ Shows the id, phase, symbol, task count, the rendered markdown, and the full pha
 
 ## 7. Leave tracker
 
-A small tracker for "have I dealt with this file yet". State lives in `.leave-db.jsonl` in the workspace root, one JSON object per line, written through a temp file and a rename.
+A small tracker for "have I dealt with this file yet". State lives in `bentoboard/.leave-db.jsonl` in the folder of the app, one JSON object per line, written through a temp file and a rename. A workspace of the old layout keeps its database in the root of the repository until it is migrated.
 
 Each entry has a path, a status (`open`, `done`, `modified`), the file's MD5, and the timestamps and MD5 recorded when it was marked done.
 

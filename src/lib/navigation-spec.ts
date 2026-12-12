@@ -7,6 +7,8 @@
  * implementation drifts away from what is written down here.
  */
 
+import { BOARD_ROOT, INBOX_ROOT, RESEARCH_ROOT, SKILLS_ROOT } from './board'
+
 /** How a view presents the files of the repository. */
 export type ViewMode =
   /** A plain list of files, without folders. */
@@ -35,10 +37,10 @@ export interface NavigationEntry {
 
 /** The main menu of the sidebar, in the order it is shown. */
 export const MENU: NavigationEntry[] = [
-  { href: '/inbox', label: 'Inbox', view: 'flat-files', folder: 'inbox' },
-  { href: '/projects', label: 'Projects', view: 'project-overview', folder: 'projects' },
-  { href: '/skills', label: 'Skills', view: 'folder-tree', folder: 'skills' },
-  { href: '/research', label: 'Research', view: 'folder-tree', folder: 'research' },
+  { href: '/inbox', label: 'Inbox', view: 'flat-files', folder: INBOX_ROOT },
+  { href: '/projects', label: 'Projects', view: 'project-overview', folder: BOARD_ROOT },
+  { href: '/skills', label: 'Skills', view: 'folder-tree', folder: SKILLS_ROOT },
+  { href: '/research', label: 'Research', view: 'folder-tree', folder: RESEARCH_ROOT },
 ]
 
 /** The file list sits in its own bar, below the divider. */
@@ -68,10 +70,11 @@ export const FOOTER: NavigationEntry = {
 }
 
 /**
- * The folders of the repository root. They are only visible in the file
- * list and the file explorer, never as an entry of the menu.
+ * The folders of the workspace of the app. They live in the folder of the app
+ * inside the repository, and are only visible in the file list and the file
+ * explorer, never as an entry of the menu.
  */
-export const REPOSITORY_FOLDERS = ['projects', 'research', 'inbox', 'skills']
+export const REPOSITORY_FOLDERS = [BOARD_ROOT, RESEARCH_ROOT, INBOX_ROOT, SKILLS_ROOT]
 
 /** Every entry of the menu, in the order it is shown. */
 export const ALL_ENTRIES: NavigationEntry[] = [...MENU, FILE_LIST, FILE_EXPLORER, FOOTER]

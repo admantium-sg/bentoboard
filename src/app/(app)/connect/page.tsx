@@ -151,10 +151,11 @@ export default function ConnectPage() {
       <section aria-label="Repositories">
         <p className="text-[14px] mb-4 opacity-70">
           One repository holds all your workspaces. Choose it below — BentoBoard clones it and adds
+          the folder <code className="mx-1">bentoboard/</code> with
           <code className="mx-1">projects/</code>,
           <code className="mx-1">research/</code>,
           <code className="mx-1">inbox/</code> and
-          <code className="mx-1">skills/</code>.
+          <code className="mx-1">skills/</code> in it. The rest of the repository stays yours.
         </p>
 
       {loading && (

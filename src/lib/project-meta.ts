@@ -1,5 +1,6 @@
 import { stringify as stringifyYaml } from 'yaml'
 
+import { BOARD_ROOT } from './board'
 import { splitFrontmatter } from './frontmatter'
 
 /**
@@ -8,7 +9,7 @@ import { splitFrontmatter } from './frontmatter'
  * A project carries a `project.md` at its root:
  *
  * ```
- * projects/<slug>/project.md
+ * bentoboard/projects/<slug>/project.md
  * ---
  * name: bentoboard
  * type: dev
@@ -27,7 +28,7 @@ export const PROJECT_FILE = 'project.md'
 
 /** The path of the metadata file of a project, relative to the board root. */
 export function projectFilePath(slug: string): string {
-  return `projects/${slug}/${PROJECT_FILE}`
+  return `${BOARD_ROOT}/${slug}/${PROJECT_FILE}`
 }
 
 /** The known project types. Any other value renders too, trimmed to three characters. */

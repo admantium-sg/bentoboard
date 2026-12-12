@@ -38,9 +38,13 @@ export function Landing() {
           />
         </figure>
 
-        <h2 className="text-[18px] font-semibold mb-4" style={{ color: 'var(--text-primary)' }}>
+        <h2 className="text-[18px] font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
           Four workspaces
         </h2>
+        <p className="text-[13px] mb-4" style={{ color: 'var(--text-muted)' }}>
+          They live in the <code>bentoboard/</code> folder of your repository. Every other file in
+          the repository stays yours.
+        </p>
         <ul className="grid gap-3 sm:grid-cols-2">
           {WORKSPACES.map((workspace) => (
             <li

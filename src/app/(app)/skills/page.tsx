@@ -9,9 +9,10 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { FolderTree } from '@/components/files/FolderTree'
 import { useFolderTree } from '@/lib/use-folder-tree'
 import { useExplorerPath } from '@/lib/use-explorer-path'
+import { SKILLS_ROOT } from '@/lib/board'
 import { Plus } from 'lucide-react'
 
-const ROOT = 'skills'
+const ROOT = SKILLS_ROOT
 
 export default function SkillsPage() {
   const { nodes, error, isLoading, reload } = useFolderTree(ROOT)

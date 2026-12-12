@@ -11,6 +11,7 @@ import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
 import { MarkdownView } from '@/components/markdown/MarkdownView'
 import { ChevronLeft, Check, RotateCcw, Trash2 } from 'lucide-react'
 import { pathHref } from '@/lib/path-href'
+import { categoryOfPath } from '@/lib/board'
 import { encodePathSegments, pathFromRoute } from '@/lib/path-decode'
 import { deletePaths } from '@/lib/utils'
 import { lastExplorerPath } from '@/lib/explorer-path'
@@ -259,7 +260,7 @@ export default function DocEditorPage() {
 
   // Determine base path and category from the doc path
   const pathSegments = path ? path.split('/') : []
-  const baseCategory = pathSegments[0] || 'docs'
+  const baseCategory = (path ? categoryOfPath(path) : '') || 'docs'
   const backLabel = baseCategory.charAt(0).toUpperCase() + baseCategory.slice(1)
 
   function handleBack() {

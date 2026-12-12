@@ -4,15 +4,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 function treeResponse(): Response {
   return new Response(JSON.stringify({
-    path: 'research',
+    path: 'bentoboard/research',
     count: 2,
     tree: [
       {
-        name: 'bentoboard',
-        path: 'bentoboard',
+        name: 'topic',
+        path: 'topic',
         type: 'directory',
         children: [
-          { name: 'findings.md', path: 'bentoboard/findings.md', type: 'file', size: 64 },
+          { name: 'findings.md', path: 'topic/findings.md', type: 'file', size: 64 },
         ],
       },
     ],
@@ -31,7 +31,7 @@ describe('research page', () => {
     const { default: ResearchPage } = await import('../app/(app)/research/page')
     render(createElement(ResearchPage))
 
-    expect(await screen.findByText('bentoboard')).toBeTruthy()
+    expect(await screen.findByText('topic')).toBeTruthy()
     expect(screen.getByText('findings.md')).toBeTruthy()
   })
 
@@ -43,7 +43,7 @@ describe('research page', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('link', { name: 'findings.md' }).getAttribute('href'))
-        .toBe('/docs/research/bentoboard/findings.md')
+        .toBe('/docs/bentoboard/research/topic/findings.md')
     })
   })
 

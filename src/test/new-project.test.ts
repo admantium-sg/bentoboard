@@ -119,12 +119,12 @@ describe('creating a project', () => {
 
     // every phase folder exists with a .gitkeep
     for (const phase of PHASES) {
-      const keep = path.join(repoDir, 'projects', 'new-board', phase, '.gitkeep')
+      const keep = path.join(repoDir, 'bentoboard', 'projects', 'new-board', phase, '.gitkeep')
       expect(existsSync(keep)).toBe(true)
     }
     const listed = await runGit(repo, ['ls-tree', '-r', '--name-only', 'HEAD'])
     for (const phase of PHASES) {
-      expect(listed).toContain(`projects/new-board/${phase}/.gitkeep`)
+      expect(listed).toContain(`bentoboard/projects/new-board/${phase}/.gitkeep`)
     }
 
     // the folders are committed
@@ -186,7 +186,7 @@ describe('creating a project', () => {
 
     expect(response.status).toBe(200)
 
-    const file = path.join(repoDir, 'projects', 'dev-board', 'project.md')
+    const file = path.join(repoDir, 'bentoboard', 'projects', 'dev-board', 'project.md')
     expect(existsSync(file)).toBe(true)
     const content = await readFile(file, 'utf-8')
     expect(content).toContain('name: dev-board')
@@ -195,7 +195,7 @@ describe('creating a project', () => {
 
     // the file is committed with the folders
     const listed = await runGit(repo, ['ls-tree', '-r', '--name-only', 'HEAD'])
-    expect(listed).toContain('projects/dev-board/project.md')
+    expect(listed).toContain('bentoboard/projects/dev-board/project.md')
   })
 
   it('writes no repository for a project without one', async () => {
@@ -204,7 +204,7 @@ describe('creating a project', () => {
 
     await projectsRoute.POST(postRequest({ slug: 'org-board', type: 'org' }))
 
-    const content = await readFile(path.join(repoDir, 'projects', 'org-board', 'project.md'), 'utf-8')
+    const content = await readFile(path.join(repoDir, 'bentoboard', 'projects', 'org-board', 'project.md'), 'utf-8')
     expect(content).toContain('type: org')
     expect(content).not.toContain('repo:')
   })
@@ -245,9 +245,9 @@ describe('creating a project', () => {
     activeRepoDir = repoDir
 
     // a board that was created before the project file existed
-    await mkdir(path.join(repoDir, 'projects', 'legacy-board', 'backlog'), { recursive: true })
-    await writeFile(path.join(repoDir, 'projects', 'legacy-board', 'backlog', '.gitkeep'), '')
-    await git(['add', '--', 'projects/legacy-board'], repoDir)
+    await mkdir(path.join(repoDir, 'bentoboard', 'projects', 'legacy-board', 'backlog'), { recursive: true })
+    await writeFile(path.join(repoDir, 'bentoboard', 'projects', 'legacy-board', 'backlog', '.gitkeep'), '')
+    await git(['add', '--', 'bentoboard/projects/legacy-board'], repoDir)
     await git(
       ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'chore: seed'],
       repoDir

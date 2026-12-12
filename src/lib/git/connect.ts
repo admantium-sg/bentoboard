@@ -3,12 +3,20 @@ import { existsSync } from 'node:fs'
 import { chmod, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-import { BOARD_ROOT } from '../board'
+import {
+  BOARD_ROOT,
+  LEGACY_BOARD_ROOT,
+  LEGACY_LEAVE_DB_FILE,
+  LEGACY_ROOTS,
+  WORKSPACE_DIR,
+  WORKSPACE_ROOTS,
+} from '../board'
 import { AuthStore } from '../auth/session-store'
-import { PHASES } from '../phases'
+import { PHASES, isPhase } from '../phases'
 import { isSafeSegment } from '../path-guard'
 import {
   cloneProject,
+  commitMovedPaths,
   commitPaths,
   listTree,
   makeGitEnv,
@@ -52,7 +60,6 @@ type ConnectInput = {
   remoteBaseUrl?: string
 }
 
-const FOLDERS = [BOARD_ROOT, 'research', 'inbox', 'skills'] as const
 /** The board the app creates when a repository has none. */
 const DEFAULT_PROJECT = 'default'
 const statuses = new Map<string, ConnectStatus>()
@@ -170,6 +177,103 @@ async function createBoard(repo: GitRepo, project: string, created: string[]): P
   }
 }
 
+/**
+ * The four folders of the workspace, inside the folder of the app.
+ *
+ * They live in `bentoboard/`, never in the root of the repository: the root
+ * belongs to the user.
+ */
+async function createWorkspaceFolders(repo: GitRepo, created: string[]): Promise<void> {
+  for (const folder of WORKSPACE_ROOTS) {
+    const dir = path.join(repo.dir, folder)
+    await mkdir(dir, { recursive: true })
+    await writeFile(path.join(dir, '.gitkeep'), '')
+    created.push(`${folder}/.gitkeep`)
+  }
+}
+
+/**
+ * The folders of a workspace that was created before the app had a folder of
+ * its own.
+ *
+ * Only a board that looks like a board counts: a project folder with a phase
+ * folder in it. A folder named `projects` that belongs to the user is left
+ * alone — the app never moves the content of the user.
+ */
+async function legacyWorkspaceFolders(repo: GitRepo): Promise<string[]> {
+  const root = await listTree(repo, 'HEAD', '').catch(() => [])
+  const names = root.map((entry) => entry.path)
+  // The workspace already has its own folder: there is nothing to migrate.
+  if (names.includes(WORKSPACE_DIR)) return []
+  if (!names.includes(LEGACY_BOARD_ROOT)) return []
+
+  const projects = await listTree(repo, `HEAD:${LEGACY_BOARD_ROOT}`, '').catch(() => [])
+  for (const project of projects.filter((entry) => entry.type === 'tree')) {
+    const lanes = await listTree(repo, `HEAD:${LEGACY_BOARD_ROOT}/${project.path}`, '').catch(() => [])
+    if (lanes.some((lane) => lane.type === 'tree' && isPhase(lane.path))) {
+      return LEGACY_ROOTS.filter((name) => names.includes(name))
+    }
+  }
+  return []
+}
+
+/**
+ * Move a path of the working copy.
+ *
+ * The path moves on the disk, git records the move in the index: the new path
+ * is added, the old path is removed. The history of the files stays intact.
+ */
+async function movePath(repo: GitRepo, from: string, to: string): Promise<void> {
+  await mkdir(path.dirname(path.join(repo.dir, to)), { recursive: true })
+  await rename(path.join(repo.dir, from), path.join(repo.dir, to))
+  await runGit(repo, ['add', '-A', '--', to])
+  await runGit(repo, ['rm', '-r', '--cached', '--ignore-unmatch', '--', from])
+}
+
+/**
+ * Move a workspace of the old layout into the folder of the app.
+ *
+ * The move is one commit: nothing is copied, nothing is lost, the history of
+ * the files stays intact. The file of the leave tracker comes along — it is
+ * bookkeeping of the app and belongs to the app.
+ */
+async function migrateLegacyWorkspace(repo: GitRepo): Promise<string[]> {
+  const folders = await legacyWorkspaceFolders(repo)
+  const root = await listTree(repo, 'HEAD', '').catch(() => [])
+  const hasDatabase = root.some(
+    (entry) => entry.type === 'blob' && entry.path === LEGACY_LEAVE_DB_FILE
+  )
+  if (folders.length === 0 && !hasDatabase) return []
+
+  await mkdir(path.join(repo.dir, WORKSPACE_DIR), { recursive: true })
+
+  const moved: string[] = []
+  for (const folder of folders) {
+    const source = path.join(repo.dir, folder)
+    if (!existsSync(source)) {
+      // The clone runs with --no-checkout: the files of HEAD are not on the disk.
+      await runGit(repo, ['checkout', 'HEAD', '--', folder])
+    }
+    await movePath(repo, folder, `${WORKSPACE_DIR}/${folder}`)
+    moved.push(folder)
+  }
+
+  if (hasDatabase) {
+    const source = path.join(repo.dir, LEGACY_LEAVE_DB_FILE)
+    if (!existsSync(source)) await runGit(repo, ['checkout', 'HEAD', '--', LEGACY_LEAVE_DB_FILE])
+    await movePath(repo, LEGACY_LEAVE_DB_FILE, `${WORKSPACE_DIR}/${LEGACY_LEAVE_DB_FILE}`)
+    moved.push(LEGACY_LEAVE_DB_FILE)
+  }
+
+  await commitMovedPaths(
+    repo,
+    moved.map((name) => `${WORKSPACE_DIR}/${name}`),
+    moved,
+    'chore: move the workspace into the bentoboard folder'
+  )
+  return moved
+}
+
 export async function startConnect(
   input: ConnectInput,
   store: AuthStore = new AuthStore(input.stateDir)
@@ -228,15 +332,17 @@ export async function startConnect(
 
     if (!committed) {
       // An empty repository: the app needs somewhere to work.
-      for (const folder of FOLDERS) {
-        await mkdir(path.join(repoPath, folder), { recursive: true })
-        await writeFile(path.join(repoPath, folder, '.gitkeep'), '')
-        created.push(`${folder}/.gitkeep`)
+      await createWorkspaceFolders(repo, created)
+      await createBoard(repo, DEFAULT_PROJECT, created)
+    } else {
+      // A workspace of the old layout moves into the folder of the app.
+      const moved = await migrateLegacyWorkspace(repo)
+      const boardMoved = moved.includes(LEGACY_BOARD_ROOT)
+      if (!boardMoved && projects.length === 0) {
+        // The repository has content but no board: it gets the default one.
+        await createWorkspaceFolders(repo, created)
+        await createBoard(repo, DEFAULT_PROJECT, created)
       }
-      await createBoard(repo, DEFAULT_PROJECT, created)
-    } else if (projects.length === 0) {
-      // The repository has content but no board: it gets the default one.
-      await createBoard(repo, DEFAULT_PROJECT, created)
     }
     if (created.length > 0) {
       await commitPaths(repo, created, 'chore: add workspace folders')

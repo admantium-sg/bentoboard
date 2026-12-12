@@ -35,6 +35,12 @@ async function git(args: string[], cwd: string): Promise<string> {
   return stdout
 }
 
+/** A node of the tree of the repository. */
+interface TreeNode {
+  name: string
+  children?: TreeNode[]
+}
+
 function apiRequest(url: string): NextRequest {
   return new NextRequest(`http://localhost${url}`, {
     headers: { cookie: 'bb_session=token' },
@@ -57,9 +63,9 @@ beforeAll(async () => {
 
   const files: Record<string, string> = {
     'note.md': '# Committed\n',
-    'projects/demo/backlog/DEMO-001-one.md': '# DEMO-001 One\n',
-    'research/topic/paper.md': '# Paper\n',
-    'skills/code-brainstorm/SKILL.md':
+    'bentoboard/projects/demo/backlog/DEMO-001-one.md': '# DEMO-001 One\n',
+    'bentoboard/research/topic/paper.md': '# Paper\n',
+    'bentoboard/skills/code-brainstorm/SKILL.md':
       '---\nname: code-brainstorm\ndescription: Brainstorm new features.\n---\n\n# Git Project Feature Brainstorming\n',
   }
   for (const [name, content] of Object.entries(files)) {
@@ -85,10 +91,10 @@ beforeAll(async () => {
 
   // Files that exist only in the working copy, without a commit.
   await writeFile(path.join(repoDir, 'scratch.md'), '# Scratch\n')
-  await mkdir(path.join(repoDir, 'research/topic'), { recursive: true })
-  await writeFile(path.join(repoDir, 'research/topic/uncommitted.md'), '# Uncommitted\n')
-  await mkdir(path.join(repoDir, 'projects/demo/backlog'), { recursive: true })
-  await writeFile(path.join(repoDir, 'projects/demo/backlog/DEMO-002-two.md'), '# DEMO-002 Two\n')
+  await mkdir(path.join(repoDir, 'bentoboard/research/topic'), { recursive: true })
+  await writeFile(path.join(repoDir, 'bentoboard/research/topic/uncommitted.md'), '# Uncommitted\n')
+  await mkdir(path.join(repoDir, 'bentoboard/projects/demo/backlog'), { recursive: true })
+  await writeFile(path.join(repoDir, 'bentoboard/projects/demo/backlog/DEMO-002-two.md'), '# DEMO-002 Two\n')
 
   lsRoute = await import('../app/api/fs/ls/route')
   treeRoute = await import('../app/api/fs/tree/route')
@@ -135,10 +141,9 @@ describe('the repository is the only source of truth', () => {
     const response = await treeRoute.GET(apiRequest('/api/fs/tree?path='))
     expect(response.status).toBe(200)
 
-    const data = (await response.json()) as {
-      tree: Array<{ name: string; children?: Array<{ name: string; children?: Array<{ name: string }> }> }>
-    }
-    const research = data.tree.find((node) => node.name === 'research')
+    const data = (await response.json()) as { tree: TreeNode[] }
+    const app = data.tree.find((node) => node.name === 'bentoboard')
+    const research = app?.children?.find((node) => node.name === 'research')
     const topic = research?.children?.find((node) => node.name === 'topic')
     expect(topic?.children?.map((node) => node.name)).toEqual(['paper.md'])
   })
@@ -154,8 +159,8 @@ describe('the repository is the only source of truth', () => {
 
     const data = (await response.json()) as { docs: Array<{ path: string }> }
     const paths = data.docs.map((doc) => doc.path)
-    expect(paths).toContain('research/topic/paper.md')
-    expect(paths).not.toContain('research/topic/uncommitted.md')
+    expect(paths).toContain('bentoboard/research/topic/paper.md')
+    expect(paths).not.toContain('bentoboard/research/topic/uncommitted.md')
     expect(paths).not.toContain('scratch.md')
   })
 
@@ -167,8 +172,8 @@ describe('the repository is the only source of truth', () => {
   })
 
   it('takes the title of a document from its frontmatter', async () => {
-    const response = await docsRoute.GET(apiRequest('/api/docs/skills/code-brainstorm/SKILL.md'), {
-      params: Promise.resolve({ path: ['skills', 'code-brainstorm', 'SKILL.md'] }),
+    const response = await docsRoute.GET(apiRequest('/api/docs/bentoboard/skills/code-brainstorm/SKILL.md'), {
+      params: Promise.resolve({ path: ['bentoboard', 'skills', 'code-brainstorm', 'SKILL.md'] }),
     })
     expect(response.status).toBe(200)
 
@@ -179,8 +184,8 @@ describe('the repository is the only source of truth', () => {
   })
 
   it('takes the title of a document without frontmatter from its heading', async () => {
-    const response = await docsRoute.GET(apiRequest('/api/docs/research/topic/paper.md'), {
-      params: Promise.resolve({ path: ['research', 'topic', 'paper.md'] }),
+    const response = await docsRoute.GET(apiRequest('/api/docs/bentoboard/research/topic/paper.md'), {
+      params: Promise.resolve({ path: ['bentoboard', 'research', 'topic', 'paper.md'] }),
     })
     expect(response.status).toBe(200)
 

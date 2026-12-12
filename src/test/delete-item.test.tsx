@@ -159,7 +159,7 @@ describe('file explorer: deleting a folder', () => {
     fireEvent.click(await screen.findByLabelText('Delete projects'))
     fireEvent.click(confirmButton())
 
-    await waitFor(() => expect(deletedPaths(request)).toEqual(['skills/projects']))
+    await waitFor(() => expect(deletedPaths(request)).toEqual(['bentoboard/skills/projects']))
   })
 })
 
