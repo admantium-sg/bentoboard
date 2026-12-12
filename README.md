@@ -4,6 +4,8 @@ A kanban board that lives in your Git repository.
 
 BentoBoard keeps tickets and documents in a connected GitHub repository. The repository is the source of truth.
 
+The live app runs at [bentoboard.admantium.com](https://bentoboard.admantium.com).
+
 ![A kanban board that lives in your Git repository](public/app-preview.png)
 
 ## Features
