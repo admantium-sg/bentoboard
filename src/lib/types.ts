@@ -14,6 +14,16 @@ export type KanbanPhase =
 
 export type ContentType = 'kanban-ticket' | 'markdown-doc' | 'session-registry' | 'status-file'
 
+/**
+ * The size of a card on the kanban board.
+ *
+ * - `compact`: the new default — the heading, a short description, the task
+ *   status, the newest phase entry and the two pills.
+ * - `ultra-slim`: the heading and the two pills, nothing else.
+ * - `full`: every part of the card, the view of the earlier releases.
+ */
+export type KanbanCardSize = 'compact' | 'ultra-slim' | 'full'
+
 export interface FileNode {
   name: string
   path: string

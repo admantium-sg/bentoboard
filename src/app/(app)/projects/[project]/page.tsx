@@ -8,6 +8,7 @@ import { Board } from '@/components/kanban/Board'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
+import { CardSizeSelector } from '@/components/kanban/CardSizeSelector'
 import { Plus } from 'lucide-react'
 
 export default function ProjectBoardPage() {
@@ -76,6 +77,7 @@ export default function ProjectBoardPage() {
         description="Kanban board for this project"
         actions={
           <div className="flex items-center gap-2">
+            <CardSizeSelector />
             <Button
               variant="primary"
               size="sm"

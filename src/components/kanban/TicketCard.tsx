@@ -4,6 +4,8 @@ import { useDraggable } from '@dnd-kit/core'
 import Link from 'next/link'
 import type { KanbanTicket } from '@/lib/types'
 import { GripVertical } from 'lucide-react'
+import { useBentoStore } from '@/lib/store'
+import { creationDate, newestPhaseEntry } from '@/lib/kanban-card'
 
 interface TicketCardProps {
   ticket: KanbanTicket
@@ -14,6 +16,8 @@ export function TicketCard({ ticket }: TicketCardProps) {
     id: ticket.id,
     data: ticket,
   })
+
+  const cardSize = useBentoStore((s) => s.kanbanCardSize)
 
   const isBlocked = ticket.phase === 'blocked'
   const isCancelled = ticket.phase === 'cancelled'
@@ -28,6 +32,18 @@ export function TicketCard({ ticket }: TicketCardProps) {
   const totalAC = ticket.acceptanceCriteria?.length || 0
   const completedAC = ticket.acceptanceCriteria?.filter((ac) => ac.checked).length || 0
   const acCompletionPercent = totalAC > 0 ? (completedAC / totalAC) * 100 : 0
+
+  // The creation date of the ticket and its newest phase entry. Both are
+  // found by their date, because the order of the phase history differs
+  // between the files of the board and the files it writes itself.
+  const created = creationDate(ticket)
+  const newest = newestPhaseEntry(ticket)
+
+  const titleStyle = {
+    color: 'var(--text-primary)',
+    textDecoration: isCancelled ? 'line-through' : undefined,
+    opacity: isCancelled ? 0.6 : 1,
+  }
 
   return (
     <div
@@ -78,27 +94,25 @@ export function TicketCard({ ticket }: TicketCardProps) {
           {/* Title */}
           <h3
             className="text-[14px] font-semibold leading-snug flex-1 mb-2"
-            style={{
-              color: 'var(--text-primary)',
-              textDecoration: isCancelled ? 'line-through' : undefined,
-              opacity: isCancelled ? 0.6 : 1,
-            }}
+            style={titleStyle}
           >
             {ticket.title}
           </h3>
 
-          {/* Description */}
-          {ticket.description && (
+          {/* Description — the compact card shows three lines, the full card four. */}
+          {ticket.description && cardSize !== 'ultra-slim' && (
             <p
-              className="text-[13px] line-clamp-4 leading-relaxed mb-3"
+              className={`text-[13px] leading-relaxed mb-3 ${
+                cardSize === 'compact' ? 'line-clamp-3' : 'line-clamp-4'
+              }`}
               style={{ color: 'var(--text-secondary)', opacity: isCancelled ? 0.6 : 1 }}
             >
               {ticket.description}
             </p>
           )}
 
-          {/* Tasks List */}
-          {totalTasks > 0 && (
+          {/* Tasks — the full card lists the tasks, the compact card shows only the status. */}
+          {totalTasks > 0 && cardSize !== 'ultra-slim' && (
             <div className="mb-3">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
@@ -132,26 +146,28 @@ export function TicketCard({ ticket }: TicketCardProps) {
                   }}
                 />
               </div>
-              <div className="space-y-1">
-                {ticket.tasks.slice(0, 5).map((task, idx) => (
-                  <div key={idx} className="flex items-start gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-                    <span style={{ color: task.checked ? 'var(--success)' : 'var(--text-muted)' }}>
-                      {task.checked ? '✓' : '○'}
-                    </span>
-                    <span className={task.checked ? 'line-through' : ''}>{task.text}</span>
-                  </div>
-                ))}
-                {totalTasks > 5 && (
-                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    +{totalTasks - 5} more tasks
-                  </div>
-                )}
-              </div>
+              {cardSize === 'full' && (
+                <div className="space-y-1">
+                  {ticket.tasks.slice(0, 5).map((task, idx) => (
+                    <div key={idx} className="flex items-start gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+                      <span style={{ color: task.checked ? 'var(--success)' : 'var(--text-muted)' }}>
+                        {task.checked ? '✓' : '○'}
+                      </span>
+                      <span className={task.checked ? 'line-through' : ''}>{task.text}</span>
+                    </div>
+                  ))}
+                  {totalTasks > 5 && (
+                    <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      +{totalTasks - 5} more tasks
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
-          {/* Acceptance Criteria */}
-          {totalAC > 0 && (
+          {/* Acceptance Criteria — only the full card shows them. */}
+          {totalAC > 0 && cardSize === 'full' && (
             <div className="mb-3">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
@@ -205,8 +221,8 @@ export function TicketCard({ ticket }: TicketCardProps) {
             </div>
           )}
 
-          {/* Questions */}
-          {ticket.questions && ticket.questions.length > 0 && (
+          {/* Questions — only the full card shows them. */}
+          {ticket.questions && ticket.questions.length > 0 && cardSize === 'full' && (
             <div className="mb-3">
               <span className="text-[11px] font-medium mb-1 block" style={{ color: 'var(--text-muted)' }}>
                 Questions ({ticket.questions.length})
@@ -227,23 +243,35 @@ export function TicketCard({ ticket }: TicketCardProps) {
             </div>
           )}
 
-          {/* Phase History */}
-          {ticket.phaseHistory && ticket.phaseHistory.length > 0 && (
+          {/* Phase History — the compact card shows the newest entry, the full card the last three. */}
+          {ticket.phaseHistory && ticket.phaseHistory.length > 0 && cardSize !== 'ultra-slim' && (
             <div className="mb-3">
               <span className="text-[11px] font-medium mb-1 block" style={{ color: 'var(--text-muted)' }}>
                 Phase History
               </span>
               <div className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                {ticket.phaseHistory.slice(-3).map((h, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <span className="font-medium">{h.phase}</span>
-                    <span>→</span>
-                    <span>{h.date}</span>
-                    {h.notes && <span className="text-[10px] opacity-70">({h.notes})</span>}
-                  </div>
-                ))}
-                {ticket.phaseHistory.length > 3 && (
-                  <div className="text-[10px] opacity-70">+{ticket.phaseHistory.length - 3} earlier phases</div>
+                {cardSize === 'compact' ? (
+                  newest && (
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">{newest.phase}</span>
+                      <span>→</span>
+                      <span>{newest.date}</span>
+                    </div>
+                  )
+                ) : (
+                  <>
+                    {ticket.phaseHistory.slice(-3).map((h, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <span className="font-medium">{h.phase}</span>
+                        <span>→</span>
+                        <span>{h.date}</span>
+                        {h.notes && <span className="text-[10px] opacity-70">({h.notes})</span>}
+                      </div>
+                    ))}
+                    {ticket.phaseHistory.length > 3 && (
+                      <div className="text-[10px] opacity-70">+{ticket.phaseHistory.length - 3} earlier phases</div>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -265,9 +293,23 @@ export function TicketCard({ ticket }: TicketCardProps) {
                 {ticket.priority.toUpperCase()}
               </span>
             )}
-            <span className="text-[12px] ml-auto" style={{ color: 'var(--text-muted)' }}>
-              {new Date(ticket.modifiedAt).toLocaleDateString()}
-            </span>
+            {created && cardSize !== 'full' && (
+              <span
+                className="text-[10px] font-semibold px-2 py-0.5 rounded-md"
+                style={{
+                  background: 'var(--glass-bg-hover)',
+                  color: 'var(--text-secondary)',
+                }}
+                title={created.title}
+              >
+                {created.date}
+              </span>
+            )}
+            {cardSize === 'full' && (
+              <span className="text-[12px] ml-auto" style={{ color: 'var(--text-muted)' }}>
+                {new Date(ticket.modifiedAt).toLocaleDateString()}
+              </span>
+            )}
           </div>
         </Link>
       </div>

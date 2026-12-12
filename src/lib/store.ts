@@ -2,7 +2,8 @@
 
 import { create } from 'zustand'
 import { addPhaseHistoryEntry } from './serializers/ticketSerializer'
-import type { KanbanTicket, MarkdownDoc, AgentStatus, KanbanPhase } from './types'
+import type { KanbanTicket, MarkdownDoc, AgentStatus, KanbanPhase, KanbanCardSize } from './types'
+import { DEFAULT_KANBAN_CARD_SIZE } from './kanban-card'
 
 export function ticketKey(ticket: Pick<KanbanTicket, 'project' | 'id'>): string {
   return `${ticket.project}/${ticket.id}`
@@ -39,6 +40,10 @@ interface FilesystemStore {
   // Sidebar
   sidebarCollapsed: boolean
   setSidebarCollapsed: (v: boolean) => void
+
+  // Kanban
+  kanbanCardSize: KanbanCardSize
+  setKanbanCardSize: (size: KanbanCardSize) => void
 }
 
 export const useBentoStore = create<FilesystemStore>((set, get) => ({
@@ -91,4 +96,8 @@ export const useBentoStore = create<FilesystemStore>((set, get) => ({
   // Sidebar
   sidebarCollapsed: false,
   setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
+
+  // Kanban
+  kanbanCardSize: DEFAULT_KANBAN_CARD_SIZE,
+  setKanbanCardSize: (kanbanCardSize) => set({ kanbanCardSize }),
 }))
