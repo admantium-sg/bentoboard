@@ -6,11 +6,14 @@
  * hold it.
  *
  * The rules:
- * - `feat:` bumps MINOR, `fix:` bumps PATCH.
+ * - Every conventional commit produces a release.
+ * - `feat:` and `chore:` bump MINOR.
+ * - Every other type (`fix:`, `docs:`, `perf:`, `refactor:`, `test:`, `build:`, `ci:`,
+ *   `style:`, `revert:`, …) bumps PATCH.
  * - A `!` after the type or a `BREAKING CHANGE:` footer bumps MAJOR.
  * - Before `1.0.0` a breaking change bumps MINOR (SemVer §4).
- * - Every other type (`docs:`, `chore:`, `test:`, `style:`, `refactor:`, `perf:`, …) has no
- *   bump — a merge with only such commits produces no release.
+ * - A commit without a type (a merge commit, for example) asks for no release, and so does
+ *   the release commit of the workflow itself (`chore(release): the version X.Y.Z`).
  */
 
 import { execSync } from 'node:child_process'
@@ -66,11 +69,13 @@ export function bumpOf(commit: Commit): Bump {
   const match = /^([a-z]+)(\([^)]*\))?(!)?:/.exec(subject)
   if (!match) return null
   const type = match[1]
+  const scope = match[2]?.slice(1, -1) ?? ''
+  // The release commit of the workflow never asks for a release — it would release forever.
+  if (type === 'chore' && scope === 'release') return null
   const breaking = match[3] === '!' || BREAKING_FOOTER.test(commit.body ?? '')
   if (breaking) return 'major'
-  if (type === 'feat') return 'minor'
-  if (type === 'fix') return 'patch'
-  return null
+  if (type === 'feat' || type === 'chore') return 'minor'
+  return 'patch'
 }
 
 /**

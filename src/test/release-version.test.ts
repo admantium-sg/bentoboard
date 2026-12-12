@@ -26,14 +26,23 @@ describe('the bump of a commit', () => {
     expect(bumpOf({ subject: 'fix(board): the format', body: 'BREAKING CHANGE: the format changed' })).toBe('major')
   })
 
-  it('has no bump for the other types', () => {
-    for (const type of ['docs', 'chore', 'refactor', 'test', 'style', 'perf', 'build', 'ci']) {
-      expect(bumpOf({ subject: `${type}: something`, body: '' })).toBeNull()
+  it('bumps minor for a chore', () => {
+    expect(bumpOf({ subject: 'chore(deps): update the dependencies', body: '' })).toBe('minor')
+  })
+
+  it('bumps patch for the other types', () => {
+    for (const type of ['docs', 'fix', 'refactor', 'test', 'style', 'perf', 'build', 'ci', 'revert']) {
+      expect(bumpOf({ subject: `${type}: something`, body: '' })).toBe('patch')
     }
   })
 
   it('has no bump for a commit without a type', () => {
     expect(bumpOf({ subject: 'a commit without a type', body: '' })).toBeNull()
+    expect(bumpOf({ subject: 'Merge pull request #83 from admantium-sg/docs/readme', body: '' })).toBeNull()
+  })
+
+  it('has no bump for the release commit of the workflow', () => {
+    expect(bumpOf({ subject: 'chore(release): the version 0.7.0', body: '' })).toBeNull()
   })
 })
 
@@ -52,12 +61,20 @@ describe('the bump of the commits', () => {
     ])).toBe('major')
   })
 
-  it('has no bump without a releasable commit', () => {
+  it('has no bump without a typed commit', () => {
+    expect(computeBump([
+      { subject: 'a commit without a type', body: '' },
+      { subject: 'chore(release): the version 0.7.0', body: '' },
+    ])).toBeNull()
+    expect(computeBump([])).toBeNull()
+  })
+
+  it('bumps minor for a chore and patch for a docs change', () => {
     expect(computeBump([
       { subject: 'docs: the readme', body: '' },
       { subject: 'chore: the dependencies', body: '' },
-    ])).toBeNull()
-    expect(computeBump([])).toBeNull()
+    ])).toBe('minor')
+    expect(computeBump([{ subject: 'docs: the readme', body: '' }])).toBe('patch')
   })
 })
 
