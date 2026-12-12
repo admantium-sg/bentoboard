@@ -1,20 +1,14 @@
-/** Folders with their own view; the rest open in the file browser. */
-const FOLDER_VIEWS: Record<string, string> = {
-  projects: '/projects',
-  inbox: '/inbox',
-  research: '/research',
-  skills: '/skills',
-}
+import { pathHref } from './path-href'
 
-/** Folders that carry a dedicated view of their own, in menu order. */
-export const DEDICATED_VIEW_FOLDERS = ['inbox', 'skills', 'research']
-
-export function isDedicatedView(name: string): boolean {
-  return DEDICATED_VIEW_FOLDERS.includes(name)
-}
-
+/**
+ * A folder of the repository opens inside the file explorer.
+ *
+ * The sidebar menu keeps its own entries for the workspace folders (see
+ * `src/lib/navigation-spec.ts`); only a click inside the file explorer stays
+ * in the file explorer.
+ */
 export function folderHref(name: string): string {
-  return FOLDER_VIEWS[name] ?? `/file-explorer/${name}`
+  return pathHref('/file-explorer', name)
 }
 
 export function folderLabel(name: string): string {
