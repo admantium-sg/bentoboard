@@ -71,4 +71,9 @@ but an opaque cookie.
   /api/github/connect/status` then answers `idle` — no job, no error. Only a job
   that really failed answers `failed` with its message.
 
+## Tooling
+
+- **Linting** runs on [ESLint 10](https://eslint.org) with the flat config in `eslint.config.mjs`.
+- **Tests** run on [Vitest](https://vitest.dev) with the setup in `vitest.config.mts`.
+
 Setup, configuration and the developer workflow: [DEVELOPMENT.md](DEVELOPMENT.md). Behaviour details: [SPEC.md](SPEC.md).
