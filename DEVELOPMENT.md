@@ -81,7 +81,10 @@ BentoBoard uses [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html)
 | Commit | Bump | While `0.y.z` (initial development) |
 |--------|------|-------------------------------------|
 | `feat:` | MINOR | MINOR |
+| `chore:` | MINOR | MINOR |
 | `fix:` | PATCH | PATCH |
+| `docs:` | PATCH | PATCH |
+| any other type (`perf:`, `refactor:`, `test:`, `build:`, `ci:`, `style:`, `revert:`, …) | PATCH | PATCH |
 | any type with `!` (e.g. `feat!:`) or a `BREAKING CHANGE:` footer | MAJOR | MINOR |
 | `docs:`, `chore:`, `refactor:`, `test:`, `style:`, `perf:`, `build:`, `ci:` | none | none |
 
@@ -89,7 +92,7 @@ The strongest bump of all commits wins: MAJOR over MINOR over PATCH. Before `1.0
 
 The rules live in `scripts/release-version.mts`, and the tests hold them.
 
-A merge with only commits that ask for no bump produces no version and no release — the notes stay under `[Unreleased]` in the changelog until a commit with a bump arrives.
+Every conventional commit asks for a release: `feat:` and `chore:` move the minor line, every other type moves the patch line. Only a commit without a type — a merge commit, for example — and the release commit of the workflow itself ask for no release.
 
 The build reads the version and the short hash of the commit at build time (`next.config.ts`), and the app shows them as `v{major.minor.patch} • {short hash}` in the footer of the start page and in **Settings → Appearance**. A build without a git repository shows `dev` instead of the hash.
 
