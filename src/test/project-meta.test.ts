@@ -30,7 +30,7 @@ describe('the metadata of a project', () => {
   it('falls back to the slug when the file carries no frontmatter', () => {
     const meta = parseProjectMeta('# Just a note\n', 'todo')
 
-    expect(meta).toEqual({ name: 'todo', type: null, repo: null })
+    expect(meta).toEqual({ name: 'todo', type: null, repo: null, order: null })
   })
 
   it('falls back to the slug when the frontmatter is malformed', () => {
@@ -48,7 +48,7 @@ describe('the metadata of a project', () => {
   })
 
   it('has no metadata without a file', () => {
-    expect(emptyProjectMeta('todo')).toEqual({ name: 'todo', type: null, repo: null })
+    expect(emptyProjectMeta('todo')).toEqual({ name: 'todo', type: null, repo: null, order: null })
   })
 
   it('builds the path of the project file', () => {
@@ -125,6 +125,7 @@ describe('writing the project file', () => {
       name: 'bentoboard',
       type: 'dev',
       repo: 'github.com/admantium-sg/bentoboard',
+      order: null,
     })
   })
 })

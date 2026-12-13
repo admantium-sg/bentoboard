@@ -2,6 +2,8 @@ import { stringify as stringifyYaml } from 'yaml'
 
 import { BOARD_ROOT } from './board'
 import { splitFrontmatter } from './frontmatter'
+import { parseRank } from './kanban-order'
+import { ORDER_KEY } from './project-order'
 
 /**
  * The metadata of a project.
@@ -42,11 +44,16 @@ export interface ProjectMeta {
   type: string | null
   /** The code repository, without the protocol. Only for a `dev` project. */
   repo: string | null
+  /**
+   * The order of the project on the overview, or null when the file carries
+   * none (or carries one that is not a number).
+   */
+  order?: number | null
 }
 
 /** The metadata of a project without a `project.md`. */
 export function emptyProjectMeta(slug: string): ProjectMeta {
-  return { name: slug, type: null, repo: null }
+  return { name: slug, type: null, repo: null, order: null }
 }
 
 /**
@@ -78,10 +85,16 @@ export function parseProjectMeta(content: string, slug: string): ProjectMeta {
     return value === '' ? null : value
   }
 
+  // The order is a number or nothing: a broken order never breaks the
+  // overview, it falls back to the derived key.
+  const orderField = fields.find((candidate) => candidate.key.trim().toLowerCase() === ORDER_KEY)
+  const order = orderField === undefined ? null : parseRank(orderField.value)
+
   return {
     name: read('name') ?? slug,
     type: read('type'),
     repo: read('repo'),
+    order,
   }
 }
 
@@ -109,6 +122,18 @@ export function projectFileContent(meta: ProjectMeta, existing?: string): string
   const all: Record<string, unknown> = {}
   for (const field of [...written, ...kept]) {
     all[field.key] = field.value
+  }
+
+  // The order belongs to the workspace, not to the app: the key stays as it is
+  // when the metadata is written. It is only written when the caller knows it
+  // — the create of a project and the write of an order.
+  const orderKey = Object.keys(all).find((key) => key.toLowerCase() === ORDER_KEY)
+  if (orderKey !== undefined) {
+    const parsed = parseRank(all[orderKey])
+    if (meta.order !== null && meta.order !== undefined) all[orderKey] = meta.order
+    else if (parsed !== null) all[orderKey] = parsed
+  } else if (meta.order !== null && meta.order !== undefined) {
+    all[ORDER_KEY] = meta.order
   }
 
   const yaml = stringifyYaml(all, { lineWidth: 0 }).replace(/\n+$/, '')
