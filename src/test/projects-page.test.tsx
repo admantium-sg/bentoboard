@@ -251,6 +251,27 @@ describe('the card of a project', () => {
     // The pills share the free space of their row.
     expect(pill.className).toContain('flex-grow')
   })
+
+  it('shows the cards in the order of the list', async () => {
+    stubFetch([project('charlie'), project('alpha'), project('bravo')])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    await screen.findByText('charlie')
+    const cards = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)
+    expect(cards).toEqual(['Charlie', 'Alpha', 'Bravo'])
+  })
+
+  it('has a drag handle on every card', async () => {
+    stubFetch([project('alpha'), project('bravo')])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    expect(await screen.findByLabelText('Move Alpha')).toBeTruthy()
+    expect(screen.getByLabelText('Move Bravo')).toBeTruthy()
+  })
 })
 
 describe('the New Project dialog', () => {
