@@ -10,14 +10,12 @@ The live app runs at [bentoboard.admantium.com](https://bentoboard.admantium.com
 
 ## Features
 
-- Drag-and-drop kanban boards
-- Workspace and file management in a connected GitHub repository
+- Edit the files of a connected GitHub repository, with markdown rendering, frontmatter and hard line breaks
+- Drag-and-drop kanban boards with one folder per status
 - Multi-select file list
 - Views for projects, inbox, research, skills, workspace folders, status and settings
 - New projects scaffolded from the overview
-- Markdown rendering with frontmatter and hard line breaks
 - Commit and push on every change
-- Zustand client state
 
 ## Connected repository layout
 
@@ -76,11 +74,5 @@ but an opaque cookie.
   kept in the memory of the server. A restart empties it. `GET
   /api/github/connect/status` then answers `idle` — no job, no error. Only a job
   that really failed answers `failed` with its message.
-
-## Tooling
-
-- **Linting** runs on [ESLint 10](https://eslint.org) with the flat config in `eslint.config.mjs`.
-- **Tests** run on [Vitest](https://vitest.dev) with the setup in `vitest.config.mts`.
-- **Releases** are planned by the `Release` workflow from the commits since the last tag and cut on `main`.
 
 Setup, configuration and the developer workflow: [DEVELOPMENT.md](DEVELOPMENT.md). Behaviour details: [SPEC.md](SPEC.md).
