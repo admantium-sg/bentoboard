@@ -222,6 +222,23 @@ The parser reads these sections:
 
 The serializer changes in-memory tickets. Route handlers write the markdown files.
 
+#### The order of a lane
+
+The vertical order of the cards of a lane is a line of the `## Metadata` section of the ticket: `- Order: <number>`. A larger number sits higher in the lane.
+
+| The card | The key it is sorted by |
+|---|---|
+| has an `Order` line | that number |
+| has no `Order` line | its ticket number (`DASH-019` → 19) |
+
+Both keys are numbers in the same space: the ticket number is a project-wide creation sequence, so the tickets that exist today keep their order without a migration and the board looks the same as before. A rank that is not a number is ignored (the ticket number is used), and two cards with the same key are tie-broken by the ticket number and then by the id — a broken or duplicate rank never breaks the board.
+
+The two terminal lanes (`done`, `cancelled`) ignore the rank. They are ordered by the date the card entered the lane: the newest row of the current phase in the `## Phase History` table, read as UTC (`2026-12-13 09:03:35` is `2026-12-13T09:03:35Z`, never local time). A card without such a row falls back to the commit time of its file.
+
+The rank is written into the `## Metadata` section: the section is created when it is missing, an existing `Order` line is overwritten (never duplicated) and the other metadata lines are kept. The rank of a card is visible on the ticket page, which renders the markdown of the file.
+
+The rule lives in one module, `src/lib/kanban-order.ts`. It holds pure functions without node imports, so the server route and the browser use the same rule.
+
 ### 6.3 Endpoints
 
 | Method | Route | Behaviour |
@@ -232,15 +249,20 @@ The serializer changes in-memory tickets. Route handlers write the markdown file
 | GET | `/api/kanban/ticket/[project]/[id]` | Returns one ticket with its hash. |
 | GET | `/api/kanban/ticket/[project]/[id]/content` | Returns a ticket's raw markdown and hash, for the editor. |
 | POST | `/api/kanban/ticket/[project]/[id]/content` | Writes a ticket's markdown after a hash check; a mismatch gives 409. |
-| POST | `/api/kanban/ticket/[project]/[id]/phase` | Moves a ticket to another phase: appends a row to its Phase History table and moves the file to the new phase folder. Refuses if a file with that name already exists in the target phase (409). |
+| POST | `/api/kanban/ticket/[project]/[id]/phase` | Moves a ticket to another phase: appends a row to its Phase History table, writes the rank of the target lane into the ticket and moves the file to the new phase folder. Refuses if a file with that name already exists in the target phase (409). |
+| POST | `/api/kanban/ticket/[project]/[id]/order` | Writes the rank of a ticket into its lane. The body carries the index the card takes in the lane, counted from the top. The route writes the rank between the two neighbours and commits the file of the card — one file, one commit. Refuses the two terminal lanes (400), they are ordered by their date. |
 | GET | `/api/kanban/stats?project=` | Returns totals, counts per phase, task completion, priority counts and the average task completion percentage. |
 
 ### 6.4 The board
 
 - Eight columns, one per phase, each with a colour and a ticket count.
 - Tickets are dragged between columns with `@dnd-kit`. On drop the app calls the phase endpoint and only then updates the local state; if the call fails, the card goes back to where it was and an error popup appears.
+- Every card is a drop target of its own. A card that is dropped on another card of the same lane takes its place: the app calls the order endpoint with the index the card takes in the lane, the route writes the rank between the two neighbours and commits the file of the card — one file, one commit. A card that is dropped on a card of another lane is a phase move.
+- The cards of a lane are sorted by their rank, the two terminal lanes by the date the card entered them (section 6.2). The list of the API comes in the order of the lanes and the board sorts every lane again, so the order of a lane does not depend on the commit time of a card: editing a card does not move it.
+- When the gap between two neighbours falls below a thousandth, the route rewrites the ranks of the lane as clean numbers in the same commit.
+- A phase move writes the rank of the target lane into the card as well, in the same write as the phase history: the card lands on top of its new lane. A card that comes back from `done` gets a fresh rank this way. A new ticket gets the rank of the top of its lane in the write that creates the file.
 - The blocked column is outlined in red; cancelled tickets are struck through and dimmed.
-- Each card shows the id, optional symbol, title, description, a task progress bar with the first five tasks, an acceptance criteria bar with the first three criteria, the first three questions, the last three phase history entries, the priority badge and the modification date.
+- Each card shows the id, optional symbol, title, description, a task progress bar with the first five tasks, an acceptance criteria bar with the first three criteria, the first three questions, the three newest phase history entries, the priority badge and the modification date.
 - **New Ticket** creates a ticket in `backlog` and refreshes the board.
 
 ### 6.5 Ticket detail page

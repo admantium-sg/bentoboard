@@ -1,20 +1,28 @@
 'use client'
 
-import { useDraggable } from '@dnd-kit/core'
+import { useDraggable, useDroppable } from '@dnd-kit/core'
 import Link from 'next/link'
 import type { KanbanTicket } from '@/lib/types'
 import { GripVertical } from 'lucide-react'
 import { useBentoStore } from '@/lib/store'
 import { creationDate, newestPhaseEntry } from '@/lib/kanban-card'
+import { newestPhaseEntries } from '@/lib/kanban-order'
 
 interface TicketCardProps {
   ticket: KanbanTicket
 }
 
 export function TicketCard({ ticket }: TicketCardProps) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
     id: ticket.id,
     data: ticket,
+  })
+
+  // Every card is a drop target of its own: a card that is dropped on
+  // another card takes its place in the lane.
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
+    id: `card:${ticket.id}`,
+    data: { type: 'card', phase: ticket.phase, ticketId: ticket.id },
   })
 
   const cardSize = useBentoStore((s) => s.kanbanCardSize)
@@ -38,6 +46,10 @@ export function TicketCard({ ticket }: TicketCardProps) {
   // between the files of the board and the files it writes itself.
   const created = creationDate(ticket)
   const newest = newestPhaseEntry(ticket)
+  // The newest entries of the phase history. The array of the board holds
+  // the newest entry first, a hand written file the oldest — the entries are
+  // found by their date.
+  const recent = newestPhaseEntries(ticket, 3)
 
   const titleStyle = {
     color: 'var(--text-primary)',
@@ -47,7 +59,7 @@ export function TicketCard({ ticket }: TicketCardProps) {
 
   return (
     <div
-      ref={setNodeRef}
+      ref={setDropRef}
       className="glass-card p-4 flex gap-2 transition-all"
       style={{
         opacity: isDragging ? 0.5 : 1,
@@ -56,10 +68,12 @@ export function TicketCard({ ticket }: TicketCardProps) {
           : isCancelled
           ? '3px solid var(--text-muted)'
           : undefined,
+        outline: isOver ? '2px solid var(--accent)' : undefined,
       }}
     >
       {/* Drag Handle */}
       <div
+        ref={setDragRef}
         {...attributes}
         {...listeners}
         className="flex items-start pt-0.5 cursor-grab active:cursor-grabbing text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
@@ -243,7 +257,7 @@ export function TicketCard({ ticket }: TicketCardProps) {
             </div>
           )}
 
-          {/* Phase History — the compact card shows the newest entry, the full card the last three. */}
+          {/* Phase History — the compact card shows the newest entry, the full card the newest three. */}
           {ticket.phaseHistory && ticket.phaseHistory.length > 0 && cardSize !== 'ultra-slim' && (
             <div className="mb-3">
               <span className="text-[11px] font-medium mb-1 block" style={{ color: 'var(--text-muted)' }}>
@@ -260,7 +274,7 @@ export function TicketCard({ ticket }: TicketCardProps) {
                   )
                 ) : (
                   <>
-                    {ticket.phaseHistory.slice(-3).map((h, idx) => (
+                    {recent.map((h, idx) => (
                       <div key={idx} className="flex items-center gap-2">
                         <span className="font-medium">{h.phase}</span>
                         <span>→</span>
@@ -268,8 +282,8 @@ export function TicketCard({ ticket }: TicketCardProps) {
                         {h.notes && <span className="text-[10px] opacity-70">({h.notes})</span>}
                       </div>
                     ))}
-                    {ticket.phaseHistory.length > 3 && (
-                      <div className="text-[10px] opacity-70">+{ticket.phaseHistory.length - 3} earlier phases</div>
+                    {ticket.phaseHistory.length > recent.length && (
+                      <div className="text-[10px] opacity-70">+{ticket.phaseHistory.length - recent.length} earlier phases</div>
                     )}
                   </>
                 )}

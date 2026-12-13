@@ -6,12 +6,13 @@ import path from 'path'
 import { BOARD_ROOT } from '@/lib/board'
 import { commitAndPublish } from '@/lib/git/publish'
 import { runSerialized } from '@/lib/git/queue'
-import { headHasPath, listTree, runGit, type GitRepo } from '@/lib/git/repo'
+import { headHasPath, listTree, runGit, type GitRepo, type TreeEntry } from '@/lib/git/repo'
 import { PHASES, isPhase } from '@/lib/phases'
-import { ticketDirectoryExists, ticketFiles } from '@/lib/git/ticket-source'
+import { ticketDirectoryExists, ticketFiles, laneTickets } from '@/lib/git/ticket-source'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { UnsafePathError, gitPathFor, isSafeSegment, safeChild, unsafePathStatus } from '@/lib/path-guard'
 import { parseTicketMarkdown, ticketIdFromFilename } from '@/lib/parsers/ticketParser'
+import { nextLaneRank, sortTicketsByLane } from '@/lib/kanban-order'
 import { HttpError, httpErrorResponse, workspaceForRequest, workspaceGitForRequest } from '@/lib/workspace-request'
 import type { KanbanPhase, KanbanTicket } from '@/lib/types'
 
@@ -24,6 +25,9 @@ const TICKET_TEMPLATE = `# {TITLE}
 
 ## Acceptance Criteria
 - [ ]
+
+## Metadata
+- Order: {ORDER}
 `
 
 type TicketWithHash = KanbanTicket & { hash: string }
@@ -73,9 +77,11 @@ export async function GET(request: NextRequest) {
         return []
       }
     })
-    tickets.sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime())
+    // The lane order: the cards of a lane are sorted by their rank, the two
+    // terminal lanes by the date the card entered them.
+    const ordered = sortTicketsByLane(tickets)
 
-    return NextResponse.json({ project, phase, tickets })
+    return NextResponse.json({ project, phase, tickets: ordered })
   } catch (error) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
@@ -112,6 +118,7 @@ export async function POST(request: NextRequest) {
       // same number. The numbers come from the repository.
       let acronym: string | null = null
       let maxNumber = 0
+      const laneEntries: TreeEntry[] = []
       for (const p of PHASES) {
         const entries = await listTree(repo, `HEAD:${BOARD_ROOT}/${project}/${p}`, '').catch(() => [])
         for (const entry of entries) {
@@ -120,6 +127,7 @@ export async function POST(request: NextRequest) {
           if (!match) continue
           acronym ??= match[1]
           maxNumber = Math.max(maxNumber, Number.parseInt(match[2], 10))
+          if (p === phase) laneEntries.push(entry)
         }
       }
 
@@ -130,7 +138,11 @@ export async function POST(request: NextRequest) {
       const target = path.join(phasePath(base, phase), filename)
       const gitPath = gitPathFor(workspaceRoot, target)
       const id = ticketIdFromFilename(filename) ?? 'UNKNOWN'
-      const content = TICKET_TEMPLATE.replace('{TITLE}', title)
+      // The new card lands on top of its lane: it gets the largest key of the
+      // lane plus one, in the write that creates the file.
+      const lane = await laneTickets(repo, project, phase, laneEntries)
+      const order = nextLaneRank(lane, maxNumber + 1)
+      const content = TICKET_TEMPLATE.replace('{TITLE}', title).replace('{ORDER}', String(order))
 
       let owned = false
       try {

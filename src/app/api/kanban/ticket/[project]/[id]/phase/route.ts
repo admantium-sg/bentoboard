@@ -10,7 +10,9 @@ import { headHasPath, runGit, type GitRepo } from '@/lib/git/repo'
 import { isPhase } from '@/lib/phases'
 import { readJsonObject } from '@/lib/security'
 import { isSafeSegment, safeChild, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
-import { findTicketFile } from '@/lib/git/ticket-source'
+import { findTicketFile, laneTickets } from '@/lib/git/ticket-source'
+import { parseTicketName } from '@/lib/parsers/ticketParser'
+import { isTerminalPhase, nextLaneRank, setOrderInMetadata } from '@/lib/kanban-order'
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 import type { KanbanPhase } from '@/lib/types'
 
@@ -101,7 +103,15 @@ export async function POST(
         }
 
         const content = ticketInfo.content
-        const updatedContent = updatePhaseHistory(content, phase, notes)
+        let updatedContent = updatePhaseHistory(content, phase, notes)
+        if (!isTerminalPhase(phase)) {
+          // The card lands on top of its new lane: it gets the largest key of
+          // the lane plus one, in the same write as the phase history. A card
+          // that comes back from `done` gets a fresh rank this way.
+          const lane = await laneTickets(repo, project, phase)
+          const fallback = parseTicketName(ticketInfo.filename)?.number ?? 0
+          updatedContent = setOrderInMetadata(updatedContent, nextLaneRank(lane, fallback))
+        }
         if (!fs.existsSync(targetDir)) fs.mkdirSync(targetDir, { recursive: true })
         if (!fs.existsSync(ticketInfo.filePath)) {
           // The working copy is behind the repository, write the ticket back first.
