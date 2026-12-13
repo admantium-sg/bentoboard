@@ -8,9 +8,11 @@ import { PHASES } from '@/lib/phases'
 import { isSafeSegment, gitPathFor, safeChild, unsafePathStatus } from '@/lib/path-guard'
 import { commitAndPublish } from '@/lib/git/publish'
 import { runSerialized } from '@/lib/git/queue'
-import { baseGitEnv, headFile, headHasPath, readBlob, runGit } from '@/lib/git/repo'
-import { phaseTicketCounts, subdirectoryNames } from '@/lib/git/ticket-source'
-import { emptyProjectMeta, parseProjectMeta, projectFileContent, projectFilePath, type ProjectMeta } from '@/lib/project-meta'
+import { baseGitEnv, headHasPath, runGit, type GitRepo } from '@/lib/git/repo'
+import { phaseTicketCounts } from '@/lib/git/ticket-source'
+import { listProjects } from '@/lib/git/project-source'
+import { projectFileContent } from '@/lib/project-meta'
+import { nextProjectOrder, sortProjectsByOrder } from '@/lib/project-order'
 import { readJsonObject } from '@/lib/security'
 import { HttpError, httpErrorResponse, workspaceForRequest, workspaceGitForRequest } from '@/lib/workspace-request'
 
@@ -21,6 +23,7 @@ interface ProjectInfo {
   color: string
   type: string | null
   repo: string | null
+  order?: number | null
   ticketCounts: Record<string, number>
   totalTickets: number
 }
@@ -32,22 +35,6 @@ const TYPE_PATTERN = /^[a-z]{1,16}$/
 const REPO_PATTERN = /^[a-z0-9.-]+\.[a-z]{2,}(\/[A-Za-z0-9._-]+)*$/
 
 /**
- * The metadata of a project, read from its `project.md` in HEAD.
- * A project without the file has no type and no repository.
- */
-async function readProjectMeta(workspaceRoot: string, slug: string): Promise<ProjectMeta> {
-  const repo = { dir: workspaceRoot, env: baseGitEnv() }
-  const file = await headFile(repo, projectFilePath(slug))
-  if (file === null) return emptyProjectMeta(slug)
-  try {
-    const content = await readBlob(repo, file.oid)
-    return parseProjectMeta(content, slug)
-  } catch {
-    return emptyProjectMeta(slug)
-  }
-}
-
-/**
  * List all kanban projects
  * GET /api/kanban/projects
  */
@@ -55,13 +42,13 @@ export async function GET(request: NextRequest) {
   try {
     const workspaceRoot = await workspaceForRequest(request)
     const boardRoot = `${workspaceRoot}/${BOARD_ROOT}`
+    const repo: GitRepo = { dir: workspaceRoot, env: baseGitEnv() }
 
-    const projectDirs = (await subdirectoryNames(workspaceRoot, BOARD_ROOT)).filter(
-      (name) => isSafeSegment(name) && name !== 'sessions'
-    )
+    const sources = await listProjects(repo, workspaceRoot)
 
     const projects: ProjectInfo[] = await Promise.all(
-      projectDirs.map(async (slug) => {
+      sources.map(async (source) => {
+        const { slug } = source
         const ticketCounts: Record<string, number> = {}
         let totalTickets = 0
 
@@ -80,24 +67,26 @@ export async function GET(request: NextRequest) {
         // Generate color from project name
         const color = stringToColor(slug)
 
-        // The type and the repository live in the `project.md` of the project.
-        const meta = await readProjectMeta(workspaceRoot, slug)
-
         return {
           slug,
           name,
           acronym,
           color,
-          type: meta.type,
-          repo: meta.repo,
+          type: source.meta.type,
+          repo: source.meta.repo,
+          order: source.meta.order,
           ticketCounts,
           totalTickets,
         }
       })
     )
 
+    // The order of the overview: the projects with an order come first, the
+    // projects without one keep their alphabetical place behind them.
+    const ordered = sortProjectsByOrder(projects)
+
     return NextResponse.json({
-      projects,
+      projects: ordered,
       workspace: boardRoot,
     })
   } catch (error) {
@@ -163,8 +152,16 @@ export async function POST(request: NextRequest) {
           created.push(`${BOARD_ROOT}/${name}/${phase}/.gitkeep`)
         }
 
-        // The metadata of the project: the type and the repository.
-        fs.writeFileSync(path.join(base, 'project.md'), projectFileContent({ name, type, repo: repoUrl }), 'utf-8')
+        // The metadata of the project: the type, the repository and its place
+        // in the order of the overview. A new project lands at the end of the
+        // list — it gets the smallest key of the list minus one.
+        const existing = await listProjects(repo, workspaceRoot)
+        const order = nextProjectOrder(existing.map((project) => ({ slug: project.slug, order: project.meta.order })))
+        fs.writeFileSync(
+          path.join(base, 'project.md'),
+          projectFileContent({ name, type, repo: repoUrl, order }),
+          'utf-8'
+        )
 
         const status = await runGit(repo, ['status', '--porcelain', '-z', '--', gitPath])
         const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
@@ -174,7 +171,7 @@ export async function POST(request: NextRequest) {
 
         return NextResponse.json({
           success: true,
-          project: { slug: name, name: displayName(name), acronym: acronymOf(name), color: stringToColor(name), type, repo: repoUrl },
+          project: { slug: name, name: displayName(name), acronym: acronymOf(name), color: stringToColor(name), type, repo: repoUrl, order },
         })
       } catch (error) {
         // A half-built project is removed again; the repository keeps what was committed.
