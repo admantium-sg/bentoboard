@@ -13,7 +13,7 @@ interface ColumnProps {
 export function Column({ phase, config, tickets }: ColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: phase,
-    data: { phase },
+    data: { type: 'column', phase },
   })
 
   const isBlocked = phase === 'blocked'

@@ -1,8 +1,11 @@
 import 'server-only'
 import path from 'node:path'
 
-import { isTicketFilename, ticketIdFromFilename } from '../parsers/ticketParser'
-import { baseGitEnv, listTree, listTreeRecursive, readBlob, runGit, type GitRepo } from './repo'
+import { BOARD_ROOT } from '../board'
+import { isPhase } from '../phases'
+import type { KanbanPhase, KanbanTicket } from '../types'
+import { isTicketFilename, parseTicketMarkdown, ticketIdFromFilename } from '../parsers/ticketParser'
+import { baseGitEnv, lastCommitDates, lastCommitTime, listTree, listTreeRecursive, readBlob, runGit, type GitRepo, type TreeEntry } from './repo'
 
 export interface TicketFile {
   relativePath: string
@@ -44,6 +47,48 @@ export async function ticketFiles(workspaceRoot: string, relativeDir: string): P
     })
   }
   return files
+}
+
+/**
+ * The tickets of one phase folder of a project, read from HEAD.
+ *
+ * The tickets carry their metadata and their content, so the lane can be
+ * ordered by the rank of the cards and a rank can be written back.
+ * The `entries` of the phase folder can be passed in when the caller has
+ * listed them already.
+ */
+export async function laneTickets(
+  repo: GitRepo,
+  project: string,
+  phase: KanbanPhase,
+  entries?: TreeEntry[]
+): Promise<LaneTicket[]> {
+  if (!isPhase(phase)) return []
+  const relativeDir = `${BOARD_ROOT}/${project}`
+  const list = entries ?? (await listTree(repo, `HEAD:${relativeDir}/${phase}`, '').catch(() => []))
+  const dates = await lastCommitDates(repo, `${relativeDir}/${phase}`)
+  const fallback = await lastCommitTime(repo)
+  const tickets: LaneTicket[] = []
+
+  for (const entry of list) {
+    if (entry.type !== 'blob' || entry.mode === '120000') continue
+    const filename = path.posix.basename(entry.path)
+    if (!isTicketFilename(filename)) continue
+    const content = await readBlob(repo, entry.oid)
+    const filePath = path.join(repo.dir, relativeDir, phase, filename)
+    const parsed = parseTicketMarkdown(content, filePath, {
+      phase,
+      project,
+      modifiedAt: dates.get(entry.path) ?? fallback,
+    })
+    if (parsed.ticket) tickets.push({ ...parsed.ticket, content })
+  }
+  return tickets
+}
+
+export interface LaneTicket extends KanbanTicket {
+  /** The markdown of the ticket, as it is in HEAD. */
+  content: string
 }
 
 export interface TicketHit {

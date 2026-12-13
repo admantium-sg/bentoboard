@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ticketKey, useBentoStore } from '@/lib/store'
 import { PHASES } from '@/lib/phases'
+import { sortLaneTickets } from '@/lib/kanban-order'
 import type { KanbanTicket, KanbanPhase } from '@/lib/types'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
 import { DndContext, DragEndEvent, DragStartEvent, DragOverlay, closestCenter } from '@dnd-kit/core'
@@ -33,33 +34,45 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
   const [activeTicket, setActiveTicket] = useState<KanbanTicket | null>(null)
   const [isLoading, setIsLoading] = useState(false)
 
-  useEffect(() => {
-    const controller = new AbortController()
-
-    async function fetchTickets() {
-      setIsLoading(true)
+  const loadTickets = useCallback(
+    async (signal?: AbortSignal) => {
       try {
-        const res = await fetch(`/api/kanban/tickets?project=${project}`, { signal: controller.signal })
+        const res = await fetch(`/api/kanban/tickets?project=${project}`, signal ? { signal } : {})
         if (!res.ok) throw new Error('Failed to fetch tickets')
         const data = await res.json()
-        if (controller.signal.aborted) return
+        if (signal?.aborted) return
         const ticketMap: Record<string, KanbanTicket> = {}
         ;(data.tickets || []).forEach((t: KanbanTicket) => {
           ticketMap[ticketKey(t)] = t
         })
         setTickets(ticketMap)
       } catch (fetchError) {
-        if (!controller.signal.aborted) {
+        if (!signal?.aborted) {
           console.error('Failed to fetch tickets:', fetchError)
         }
-      } finally {
-        if (!controller.signal.aborted) setIsLoading(false)
       }
+    },
+    [project, setTickets]
+  )
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function load() {
+      setIsLoading(true)
+      await loadTickets(controller.signal).finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false)
+      })
     }
 
-    fetchTickets()
+    load()
     return () => controller.abort()
-  }, [project, refreshKey, setTickets])
+  }, [loadTickets, refreshKey])
+
+  /** Read the board again, without the spinner of the first load. */
+  const refresh = useCallback(async () => {
+    await loadTickets()
+  }, [loadTickets])
 
   const ticketsByPhase = useMemo(() => {
     const grouped = PHASES.reduce((acc, phase) => {
@@ -73,12 +86,56 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
       }
     })
 
+    // The lane order: the cards of a lane are sorted by their rank, the two
+    // terminal lanes by the date the card entered them.
+    for (const phase of PHASES) {
+      grouped[phase] = sortLaneTickets(grouped[phase])
+    }
+
     return grouped
   }, [tickets, project])
 
   function handleDragStart(event: DragStartEvent) {
     const ticket = event.active.data.current as KanbanTicket
     setActiveTicket(ticket)
+  }
+
+  /**
+   * Put a card at a chosen place of its lane. The lane is counted from the
+   * top, the card is dropped above or below the card it was dropped on.
+   */
+  async function handleReorder(ticket: KanbanTicket, phase: KanbanPhase, overTicketId: string, event: DragEndEvent) {
+    if (overTicketId === ticket.id) return
+
+    const lane = ticketsByPhase[phase].filter((entry) => entry.id !== ticket.id)
+    const overIndex = lane.findIndex((entry) => entry.id === overTicketId)
+    if (overIndex < 0) return
+
+    const overRect = event.over?.rect
+    const activeRect = event.active.rect.current.translated
+    const below =
+      overRect && activeRect
+        ? activeRect.top + activeRect.height / 2 > overRect.top + overRect.height / 2
+        : false
+    const targetIndex = below ? overIndex + 1 : overIndex
+
+    try {
+      const res = await fetch(`/api/kanban/ticket/${project}/${ticket.id}/order`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ index: targetIndex }),
+      })
+
+      if (!res.ok) {
+        showError(`Could not reorder ${ticket.id}`)
+        return
+      }
+
+      await refresh()
+    } catch (orderError) {
+      console.error('Failed to reorder ticket:', orderError)
+      showError(`Could not reorder ${ticket.id}`)
+    }
   }
 
   async function handleDragEnd(event: DragEndEvent) {
@@ -88,9 +145,21 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     if (!over) return
 
     const ticket = active.data.current as KanbanTicket
-    const newPhase = over.data.current?.phase as KanbanPhase
+    const overData = over.data.current as
+      | { type?: string; phase?: KanbanPhase; ticketId?: string }
+      | undefined
+    const newPhase = overData?.phase as KanbanPhase | undefined
 
-    if (!ticket || !newPhase || ticket.phase === newPhase) return
+    if (!ticket || !newPhase) return
+
+    // A drop on a card of the same lane: the card changes its place in the
+    // lane, the rank of the card is written.
+    if (overData?.type === 'card' && newPhase === ticket.phase) {
+      await handleReorder(ticket, newPhase, overData.ticketId ?? '', event)
+      return
+    }
+
+    if (ticket.phase === newPhase) return
 
     const key = ticketKey(ticket)
     const original = useBentoStore.getState().tickets[key] ?? ticket
@@ -111,6 +180,7 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
       }
 
       await moveTicketPhase(key, newPhase)
+      await refresh()
     } catch (moveError) {
       if (useBentoStore.getState().tickets[key]?.phase === newPhase) {
         upsertTicket(original)
