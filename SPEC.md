@@ -243,7 +243,7 @@ The rule lives in one module, `src/lib/kanban-order.ts`. It holds pure functions
 
 | Method | Route | Behaviour |
 |---|---|---|
-| GET | `/api/kanban/projects` | Lists the folders under `projects/` (excluding `sessions`) with a generated name, acronym and colour, the ticket count per phase and the total. |
+| GET | `/api/kanban/projects` | Lists the folders under `projects/` (excluding `sessions`) with a generated name, acronym and colour, the ticket count per phase and the total. The list comes in the order of the overview — see *The order of the projects*. |
 | GET | `/api/kanban/tickets?project=&phase=` | Lists the tickets of one project, optionally one phase, newest first, each with its content hash. |
 | POST | `/api/kanban/tickets` | Creates a ticket with `{project, title, phase}`. Picks the acronym from existing files (or from the project name), takes the next free number, and writes a template file. Refuses to overwrite. |
 | GET | `/api/kanban/ticket/[project]/[id]` | Returns one ticket with its hash. |
@@ -251,7 +251,26 @@ The rule lives in one module, `src/lib/kanban-order.ts`. It holds pure functions
 | POST | `/api/kanban/ticket/[project]/[id]/content` | Writes a ticket's markdown after a hash check; a mismatch gives 409. |
 | POST | `/api/kanban/ticket/[project]/[id]/phase` | Moves a ticket to another phase: appends a row to its Phase History table, writes the rank of the target lane into the ticket and moves the file to the new phase folder. Refuses if a file with that name already exists in the target phase (409). |
 | POST | `/api/kanban/ticket/[project]/[id]/order` | Writes the rank of a ticket into its lane. The body carries the index the card takes in the lane, counted from the top. The route writes the rank between the two neighbours and commits the file of the card — one file, one commit. Refuses the two terminal lanes (400), they are ordered by their date. |
+| POST | `/api/kanban/project/[slug]/order` | Writes the order of a project into the frontmatter of its `project.md`. The body carries the index the project takes in the list, counted from the top. The route reads the projects from the repository, writes the order between the two neighbours and commits the file of the project — one file, one commit. |
 | GET | `/api/kanban/stats?project=` | Returns totals, counts per phase, task completion, priority counts and the average task completion percentage. |
+
+#### The order of the projects
+
+The order of the projects on the overview lives in the frontmatter of `projects/<slug>/project.md` as `order: <number>`. The direction is the one of the lanes: the larger number sits higher, the higher is the earlier in the reading order of the grid (left to right, top to bottom).
+
+| The project | The key it is sorted by |
+|---|---|
+| has an `order` in its frontmatter that is a number | that number |
+| has no `order` (or a broken one) | a derived key: `-(its place among the projects without an order)` — the alphabetically first such project gets `-1`, the next `-2` |
+
+The projects that carry an order come first, the projects without one keep their alphabetical place behind them. A broken order never breaks the overview, and two projects with the same order are tie-broken by their slug.
+
+- **A drag** gives the moved project the number between its two neighbours (the numbers are floats, so `19.5` fits between 19 and 20). One file, one commit — the `project.md` of the moved project.
+- **A new project** gets the smallest key of the list minus one: it lands at the end of the list, in the write that creates its `project.md`.
+- **The order is kept** when the metadata of a project is written: `projectFileContent` writes only `name`, `type` and `repo`, every other key of the frontmatter stays as it is — the `order` key survives every write, also the edit in the document editor.
+- **The number thins out**: when the gap between two neighbours falls below a thousandth, the orders of the list are rewritten as clean numbers in one commit.
+
+The rule lives in one module, `src/lib/project-order.ts`. It holds pure functions without node imports, so the server route and the browser use the same rule.
 
 ### 6.4 The board
 
@@ -339,7 +358,7 @@ The rules the gate holds:
 | `/docs/[...path]` | Document editor: rendered markdown, an edit mode, Save and Cancel, a **Mark Done** button, a **Delete** button that removes the open file after a warning dialog, and a back link labelled with the top-level folder. |
 | `/skills` | Folder navigation over the `skills/` folder; **New Skill** creates a markdown file. |
 | `/research` | Folder navigation over the `research/` folder, with a search box; **New Folder** and **New File** create items under `research/`. |
-| `/projects` | One card per project with colour, name, ticket counts per phase and total. |
+| `/projects` | One card per project with colour, name, ticket counts per phase and total. The cards come in the order of the overview and can be dragged: the handle on the card starts the drag, the card is dropped on another card and takes its place in the reading order of the grid — before the card it was dropped on when the pointer is in the left half of it or above its centre, after it otherwise. The app calls the order endpoint and reads the list again, so the order survives a reload. |
 | `/projects/[project]` | The kanban board for one project. |
 | `/projects/[project]/ticket/[id]` | Ticket detail and editor. |
 | `/file-explorer` | The file explorer: the workspace root with folders and files as cards. A folder entry opens its own view when it has one. |
@@ -388,6 +407,8 @@ A file without frontmatter renders as before. An empty frontmatter renders as be
 The editor is untouched: it shows the file as it is, frontmatter included, and saving writes it back byte for byte. Only the read view parses the frontmatter.
 
 The title of a document comes from the `name` or the `title` field of its frontmatter. The first `# ` heading and the file name are the fallbacks.
+
+The `project.md` of a project is a markdown file like any other: its frontmatter holds the metadata of the project. The app owns `name`, `type` and `repo` there and keeps the keys it does not own — the `order` of the project on the overview survives every write of the metadata, and the editor writes the file back byte for byte, so it survives that, too.
 
 ### 9.7 Themes
 
