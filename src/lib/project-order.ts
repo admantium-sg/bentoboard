@@ -98,6 +98,26 @@ function clampIndex(index: number, length: number): number {
   return Math.max(0, Math.min(Math.floor(index), length))
 }
 
+/** A card of the grid, as a rectangle on the screen. */
+export interface CardRect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/**
+ * Does the dragged card land before the card it was dropped on?
+ *
+ * The grid is read left to right and top to bottom: the card lands before the
+ * target when the pointer is in the left half of it or above its centre, after
+ * the target otherwise.
+ */
+export function landsBefore(pointer: { x: number; y: number }, target: CardRect): boolean {
+  if (pointer.x < target.left + target.width / 2) return true
+  return pointer.y < target.top + target.height / 2
+}
+
 /**
  * The order a project gets when it is dropped at the given index of the list.
  *

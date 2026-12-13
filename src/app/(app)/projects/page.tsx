@@ -1,17 +1,19 @@
 'use client'
 
-import { useMemo, useState, useEffect } from 'react'
+import { useMemo, useState, useEffect, useCallback } from 'react'
 import { useBentoStore } from '@/lib/store'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
-import Link from 'next/link'
-import { ArrowRight, FolderOpen, Layers, Pencil, Plus } from 'lucide-react'
-import { projectTypeLabel } from '@/lib/project-meta'
+import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
+import { DndContext, DragEndEvent, DragOverlay, DragStartEvent, closestCenter, useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
+import { FolderOpen, Plus } from 'lucide-react'
 import { BOARD_ROOT } from '@/lib/board'
+import { landsBefore } from '@/lib/project-order'
+import { ProjectCard, type ProjectCardData } from '@/components/projects/ProjectCard'
 
 /** The boards of the workspace. */
-type ProjectInfo = { slug: string; name: string; acronym: string; color: string; type: string | null; repo: string | null; ticketCounts: Record<string, number>; totalTickets: number }
+type ProjectInfo = ProjectCardData
 
 /** The types a project can carry. Any other value renders too, trimmed to three characters. */
 const PROJECT_TYPES = [
@@ -20,17 +22,30 @@ const PROJECT_TYPES = [
   { value: 'arc', label: 'arc — archived' },
 ]
 
-/** The colours of a type chip. */
-function typeChipStyle(type: string): { background: string; color: string } {
-  if (type === 'dev') return { background: 'var(--accent-muted)', color: 'var(--accent-text)' }
-  return { background: 'var(--glass-bg-flat)', color: 'var(--text-muted)' }
-}
-
 async function loadProjects(): Promise<ProjectInfo[]> {
   const res = await fetch('/api/kanban/projects')
   if (!res.ok) throw new Error('Failed to fetch projects')
   const data = await res.json()
   return (data.projects || []) as ProjectInfo[]
+}
+
+/**
+ * Does the dragged card land before the card it was dropped on?
+ *
+ * The pointer is the middle of the dragged card. The card lands before the
+ * target when the pointer is in the left half of it or above its centre —
+ * the reading order of the grid is left to right and top to bottom. It lands
+ * after the target otherwise.
+ */
+function isBeforeTarget(event: DragEndEvent): boolean {
+  const over = event.over
+  const activeRect = event.active.rect.current.translated
+  if (!over || !activeRect) return true
+
+  return landsBefore(
+    { x: activeRect.left + activeRect.width / 2, y: activeRect.top + activeRect.height / 2 },
+    over.rect
+  )
 }
 
 export default function ProjectsPage() {
@@ -42,6 +57,21 @@ export default function ProjectsPage() {
   const [newProjectRepo, setNewProjectRepo] = useState('')
   const [isCreating, setIsCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  const [activeSlug, setActiveSlug] = useState<string | null>(null)
+  const { error, showError, dismissError } = useErrorPopup()
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
+
+  /** The project that is dragged right now. */
+  const activeProject = useMemo(
+    () => projects.find((project) => project.slug === activeSlug) ?? null,
+    [projects, activeSlug]
+  )
+
+  /** Read the list of the boards again — the order comes from the repository. */
+  const refresh = useCallback(async () => {
+    const list = await loadProjects()
+    useBentoStore.getState().setProjects(list)
+  }, [])
 
   useEffect(() => {
     async function fetchProjects() {
@@ -95,6 +125,54 @@ export default function ProjectsPage() {
       setCreateError(error instanceof Error ? error.message : 'The project could not be created')
     } finally {
       setIsCreating(false)
+    }
+  }
+
+  function handleDragStart(event: DragStartEvent) {
+    const slug = event.active.data.current?.slug
+    if (typeof slug === 'string') setActiveSlug(slug)
+  }
+
+  /**
+   * Put a card at a chosen place of the grid.
+   *
+   * The grid is read left to right and top to bottom: a card that is dropped
+   * on another card takes its place, before the card it was dropped on when
+   * the pointer is in the left half of it or above its centre, after it
+   * otherwise.
+   */
+  async function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event
+    setActiveSlug(null)
+    if (!over) return
+
+    const slug = active.data.current?.slug
+    const overSlug = over.data.current?.slug
+    if (typeof slug !== 'string' || typeof overSlug !== 'string') return
+    if (slug === overSlug) return
+
+    // The list without the card that is moved.
+    const rest = projects.filter((project) => project.slug !== slug)
+    const overIndex = rest.findIndex((project) => project.slug === overSlug)
+    if (overIndex < 0) return
+
+    const targetIndex = isBeforeTarget(event) ? overIndex : overIndex + 1
+
+    try {
+      const res = await fetch(`/api/kanban/project/${slug}/order`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ index: targetIndex }),
+      })
+      if (!res.ok) {
+        showError(`Could not reorder ${slug}`)
+        return
+      }
+      // The order is read again, so the cards keep their place after a reload.
+      await refresh()
+    } catch (error) {
+      console.error('Failed to reorder the projects:', error)
+      showError(`Could not reorder ${slug}`)
     }
   }
 
@@ -247,158 +325,44 @@ export default function ProjectsPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {projects.map((project) => {
-          const ticketCount = project.totalTickets || 0
-          const inProgress = (project.ticketCounts?.['in-progress'] || 0)
-          const blocked = (project.ticketCounts?.['blocked'] || 0)
-          const done = (project.ticketCounts?.['done'] || 0)
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+      >
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {projects.map((project) => (
+            <ProjectCard
+              key={project.slug}
+              project={project}
+              selected={selectedProject === project.slug}
+              onSelect={setSelectedProject}
+            />
+          ))}
+        </div>
 
-          // The type is a label; a value longer than three characters is trimmed.
-          const typeLabel = projectTypeLabel(project.type)
-          const isArchived = typeLabel === 'arc'
-
-          return (
-            <div key={project.slug} className="group">
-              <div
-                className={`
-                  glass-card p-5 transition-all duration-200
-                  ${selectedProject === project.slug ? 'border-2 border-[var(--accent)]' : 'border border-[var(--border)]'}
-                  ${isArchived ? 'opacity-70' : ''}
-                `}
-              >
-                {/* Header */}
-                <div className="flex items-center justify-between mb-3 gap-2">
-                  <Link
-                    href={`/projects/${project.slug}`}
-                    onClick={() => setSelectedProject(project.slug)}
-                    className="flex items-center gap-3 min-w-0 flex-1"
-                  >
-                    <div className="relative">
-                      <div
-                        className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-                        style={{ backgroundColor: project.color }}
-                      >
-                        <span className="text-lg">📋</span>
-                      </div>
-                      {/* Stack icon badge */}
-                      <div
-                        className="absolute -top-1 -right-1 w-5 h-5 rounded-md flex items-center justify-center"
-                        style={{ background: 'var(--accent)' }}
-                      >
-                        <Layers size={12} className="text-white" strokeWidth={2.5} />
-                      </div>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-[16px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-                        {project.name}
-                      </h3>
-                      <p
-                        className="text-[12px] font-mono truncate"
-                        style={{ color: 'var(--text-muted)' }}
-                        title={project.slug}
-                      >
-                        {project.slug}
-                      </p>
-                    </div>
-                  </Link>
-                  {/* The right column: the type chip, and below it the edit button */}
-                  <div className="flex flex-col items-end justify-between gap-1 flex-shrink-0 self-stretch">
-                    {typeLabel !== null && (
-                      <span
-                        className="px-2 py-0.5 rounded-md text-[11px] font-medium flex-shrink-0"
-                        style={typeChipStyle(typeLabel)}
-                      >
-                        {typeLabel}
-                      </span>
-                    )}
-                    <Link
-                      href={`/docs/${BOARD_ROOT}/${encodeURIComponent(project.slug)}/project.md`}
-                      className="inline-flex items-center justify-center rounded-lg p-1 transition-colors hover:text-[var(--text-primary)] hover:bg-[var(--nav-item-hover)] flex-shrink-0"
-                      style={{ color: 'var(--text-muted)' }}
-                      title={`Edit the metadata of ${project.name}`}
-                      aria-label={`Edit the metadata of ${project.name}`}
-                    >
-                      <Pencil size={13} />
-                    </Link>
-                  </div>
-                </div>
-
-                {/* The repository of a dev project, above the ticket count */}
-                {project.repo && (
-                  <p
-                    className="text-[11px] font-mono truncate mb-2"
-                    style={{ color: 'var(--text-muted)' }}
-                    title={project.repo}
-                  >
-                    {project.repo}
-                  </p>
-                )}
-
-                {/* Stats */}
-                <Link
-                  href={`/projects/${project.slug}`}
-                  onClick={() => setSelectedProject(project.slug)}
-                  className="flex items-center gap-4 text-[12px]"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <span>{ticketCount} tickets</span>
-                  <span>•</span>
-                  {inProgress > 0 && (
-                    <span className="flex items-center gap-1" style={{ color: 'var(--warning)' }}>
-                      <span>{inProgress} in progress</span>
-                    </span>
-                  )}
-                  {blocked > 0 && (
-                    <span className="flex items-center gap-1" style={{ color: 'var(--danger)' }}>
-                      <span>{blocked} blocked</span>
-                    </span>
-                  )}
-                  {done > 0 && (
-                    <span style={{ color: 'var(--success)' }}>
-                      {done} done
-                    </span>
-                  )}
-                </Link>
-
-                {/* Footer */}
-                <div className="flex items-center justify-between mt-3 pt-3 gap-2" style={{ borderTop: '1px solid var(--divider)' }}>
-                  {/* The pills are a word cloud: they wrap, every row fills the width,
-                      and the text of a pill never breaks. */}
-                  <div className="flex flex-wrap gap-2 flex-1 min-w-0">
-                    {project.ticketCounts && Object.entries(project.ticketCounts).map(([phase, count]) => {
-                      const isHigh = count > 10
-                      return (
-                        <span
-                          key={phase}
-                          className="px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap flex-grow"
-                          style={{
-                            background: isHigh ? 'var(--accent-muted)' : 'transparent',
-                            color: isHigh ? 'var(--accent-text)' : 'var(--text-muted)',
-                          }}
-                        >
-                          {count} {phase}
-                        </span>
-                      )
-                    })}
-                  </div>
-                  <div className="flex items-center gap-3 flex-shrink-0">
-                    <Link
-                      href={`/projects/${project.slug}`}
-                      onClick={() => setSelectedProject(project.slug)}
-                      aria-label="Open the board"
-                    >
-                      <ArrowRight size={16} className="flex-shrink-0 group-hover:translate-x-1 transition-transform" style={{ color: 'var(--text-muted)' }} />
-                    </Link>
-                  </div>
-                </div>
+        <DragOverlay>
+          {activeProject ? (
+            <div
+              className="glass-card p-4 opacity-90 cursor-grabbing"
+              style={{ transform: 'rotate(3deg)', minWidth: 220 }}
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {activeProject.name}
+                </span>
+                <span className="text-[12px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                  {activeProject.slug}
+                </span>
               </div>
             </div>
-          )
-        })}
-      </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
 
       {newProjectDialog}
+      <ErrorPopup error={error} onDismiss={dismissError} />
     </div>
   )
 }

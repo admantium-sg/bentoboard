@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   effectiveOrderKey,
   effectiveOrderKeys,
+  landsBefore,
   neighbourGap,
   nextProjectOrder,
   normalizeProjectOrder,
@@ -155,6 +156,22 @@ describe('the key of a new project', () => {
 
   it('is one for the first project of an empty list', () => {
     expect(nextProjectOrder([])).toBe(1)
+  })
+})
+
+describe('the reading order of the grid', () => {
+  const target = { left: 100, top: 100, width: 200, height: 120 }
+
+  it('lands before the target when the pointer is in its left half', () => {
+    expect(landsBefore({ x: 150, y: 200 }, target)).toBe(true)
+  })
+
+  it('lands before the target when the pointer is above its centre', () => {
+    expect(landsBefore({ x: 250, y: 120 }, target)).toBe(true)
+  })
+
+  it('lands after the target when the pointer is right of it and below its centre', () => {
+    expect(landsBefore({ x: 250, y: 200 }, target)).toBe(false)
   })
 })
 
