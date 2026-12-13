@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -76,7 +76,7 @@ function postOrderRequest(slug: string, body: unknown): NextRequest {
 }
 
 /** The order of every project of the list, in the order of the list. */
-async function listedOrder(repoDir: string): Promise<string[]> {
+async function listedOrder(): Promise<string[]> {
   const response = await projectsRoute.GET(getRequest())
   const body = await response.json()
   return body.projects.map((project: { slug: string }) => project.slug)
@@ -144,7 +144,7 @@ describe('the order of the projects', () => {
     // the new project carries an order
     expect(orderOf(repoDir, 'bravo')).toBe('0')
     // the list is in the alphabetical order, the projects without an order
-    expect(await listedOrder(repoDir)).toEqual(['alpha', 'bravo'])
+    expect(await listedOrder()).toEqual(['alpha', 'bravo'])
   })
 
   it('writes the order of a moved project into its project file', async () => {
@@ -173,7 +173,7 @@ describe('the order of the projects', () => {
     // the order is in the frontmatter of the project
     expect(orderOf(repoDir, 'charlie')).not.toBe(null)
     // the list has the new order
-    expect(await listedOrder(repoDir)).toEqual(['charlie', 'alpha', 'bravo'])
+    expect(await listedOrder()).toEqual(['charlie', 'alpha', 'bravo'])
 
     // one file, one commit
     const changed = await runGit(repo, ['show', '--name-only', '--format=', 'HEAD'])
@@ -204,7 +204,7 @@ describe('the order of the projects', () => {
     })
 
     expect(orderOf(repoDir, 'alpha')).toBe(before)
-    expect(await listedOrder(repoDir)).toEqual(['bravo', 'alpha'])
+    expect(await listedOrder()).toEqual(['bravo', 'alpha'])
   })
 
   it('refuses an unknown project', async () => {
