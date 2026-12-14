@@ -190,9 +190,11 @@ Writes to the same workspace go through one queue, so two requests never fight o
 
 | Method | Route | Behaviour |
 |---|---|---|
-| GET | `/api/docs/list` | Lists `.md` and `.txt` documents with their title, category (first path segment), project (parent folder) and the time of the repository's last commit. `?category=name` filters by top-level folder. |
+| GET | `/api/docs/list` | Lists the `.md` and `.txt` documents of the workspace with their title, category (the workspace folder they live in), project (parent folder) and the time of the repository's last commit. `?category=name` filters by that folder. |
 | GET | `/api/docs/[...path]` | Returns a document's content, SHA-256 hash, title (first `# ` heading, else the file name) and the time of the repository's last commit. |
 | POST | `/api/docs/[...path]` | Writes a document. `expectedHash` is optional: for a new file it may be omitted, for an existing file it is required and a mismatch gives 409. |
+
+The documents of the app live in the four folders of the workspace: `bentoboard/projects`, `bentoboard/research`, `bentoboard/inbox` and `bentoboard/skills`. Only those folders are walked, listed and edited: a path outside of them is refused with 403. The files of the user stay untouched, and the size of the document list follows the size of the workspace, not the size of the repository.
 
 Documents are read from the repository, not from the working copy on disk, so a document that only exists in a commit is opened like any other.
 

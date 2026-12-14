@@ -4,6 +4,7 @@ import path from 'path'
 
 import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { writeDocument } from '@/lib/docs-write'
+import { isDocumentPath } from '@/lib/document-scope'
 import { lastCommitTime, headFile, readBlob, type GitRepo } from '@/lib/git/repo'
 import { readJsonObject, sha256 } from '@/lib/security'
 import { gitPathFor, realInside, unsafePathStatus } from '@/lib/path-guard'
@@ -22,6 +23,8 @@ function docPathFrom(params: unknown): string | null {
  * GET /api/docs/[...path]
  *
  * The content comes from the repository, not from the working copy on disk.
+ * Only the documents of the workspace are served — a file of the user is not
+ * a document of BentoBoard.
  */
 export async function GET(
   request: NextRequest,
@@ -36,6 +39,10 @@ export async function GET(
     const repo: GitRepo = workspace.repo
     const fullPath = realInside(workspaceRoot, docPath)
     const gitPath = gitPathFor(workspaceRoot, fullPath)
+
+    if (!isDocumentPath(gitPath)) {
+      return NextResponse.json({ error: 'Document is outside the workspace', path: docPath }, { status: 403 })
+    }
 
     const file = await headFile(repo, gitPath)
     if (file === null) {
@@ -78,6 +85,9 @@ export async function GET(
  * Write doc content after an expected-hash conflict check.
  * POST /api/docs/[...path]
  * Body: { content, expectedHash? }
+ *
+ * Only the documents of the workspace are written — the files of the user are
+ * not documents of BentoBoard.
  */
 export async function POST(
   request: NextRequest,
@@ -101,6 +111,10 @@ export async function POST(
     const repo: GitRepo = workspace.repo
     const fullPath = realInside(workspaceRoot, docPath)
     const gitPath = gitPathFor(workspaceRoot, fullPath)
+
+    if (!isDocumentPath(gitPath)) {
+      return NextResponse.json({ error: 'Document is outside the workspace', path: docPath }, { status: 403 })
+    }
 
     try {
       const expectedHash = typeof body.expectedHash === 'string' ? body.expectedHash : undefined

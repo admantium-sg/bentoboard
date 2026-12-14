@@ -21,21 +21,40 @@ function treeResponse(): Response {
     count: 3,
     tree: [
       {
-        name: 'projects',
-        path: 'projects',
+        name: 'bentoboard',
+        path: 'bentoboard',
         type: 'directory',
         children: [
           {
-            name: 'bentoboard',
-            path: 'projects/bentoboard',
+            name: 'projects',
+            path: 'bentoboard/projects',
             type: 'directory',
             children: [
-              { name: 'BENTO-001-first.md', path: 'projects/bentoboard/BENTO-001-first.md', type: 'file', size: 120 },
+              {
+                name: 'bentoboard',
+                path: 'bentoboard/projects/bentoboard',
+                type: 'directory',
+                children: [
+                  {
+                    name: 'BENTO-001-first.md',
+                    path: 'bentoboard/projects/bentoboard/BENTO-001-first.md',
+                    type: 'file',
+                    size: 120,
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            name: 'research',
+            path: 'bentoboard/research',
+            type: 'directory',
+            children: [
+              { name: 'findings.md', path: 'bentoboard/research/findings.md', type: 'file', size: 30 },
             ],
           },
         ],
       },
-      { name: 'research', path: 'research', type: 'directory', children: [] },
       { name: 'README.md', path: 'README.md', type: 'file', size: 42 },
     ],
   }), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -138,7 +157,9 @@ describe('the file list: selecting rows', () => {
     const { default: FileListPage } = await import('../app/(app)/file-list/page')
     render(createElement(FileListPage))
 
-    fireEvent.click(await screen.findByText('README.md'))
+    // the name of a folder opens it, without selecting the row
+    fireEvent.click(await screen.findByText('research'))
+    fireEvent.click(await screen.findByText('findings.md'))
 
     expect(screen.queryByText('1 selected')).toBeNull()
   })
@@ -172,7 +193,7 @@ describe('the file list: deleting a selection', () => {
 
     fireEvent.click(confirmButton())
 
-    await waitFor(() => expect(deletedPaths(request)).toEqual(['README.md', 'research']))
+    await waitFor(() => expect(deletedPaths(request)).toEqual(['README.md', 'bentoboard/research']))
   })
 
   it('deletes nothing when the question is cancelled', async () => {

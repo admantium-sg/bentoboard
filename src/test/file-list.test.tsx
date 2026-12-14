@@ -15,21 +15,40 @@ function treeResponse(): Response {
     count: 5,
     tree: [
       {
-        name: 'projects',
-        path: 'projects',
+        name: 'bentoboard',
+        path: 'bentoboard',
         type: 'directory',
         children: [
           {
-            name: 'bentoboard',
-            path: 'projects/bentoboard',
+            name: 'projects',
+            path: 'bentoboard/projects',
             type: 'directory',
             children: [
-              { name: 'BENTO-001-first.md', path: 'projects/bentoboard/BENTO-001-first.md', type: 'file', size: 120 },
+              {
+                name: 'bentoboard',
+                path: 'bentoboard/projects/bentoboard',
+                type: 'directory',
+                children: [
+                  {
+                    name: 'BENTO-001-first.md',
+                    path: 'bentoboard/projects/bentoboard/BENTO-001-first.md',
+                    type: 'file',
+                    size: 120,
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            name: 'research',
+            path: 'bentoboard/research',
+            type: 'directory',
+            children: [
+              { name: 'findings.md', path: 'bentoboard/research/findings.md', type: 'file', size: 30 },
             ],
           },
         ],
       },
-      { name: 'research', path: 'research', type: 'directory', children: [] },
       { name: 'README.md', path: 'README.md', type: 'file', size: 42, modifiedAt: '2026-12-02T18:13:00Z' },
       { name: 'config.xml', path: 'config.xml', type: 'file', size: 64 },
       { name: 'done.md', path: 'done.md', type: 'file', size: 24, done: true, modifiedAt: '2026-12-01T18:13:00Z' },
@@ -52,8 +71,8 @@ describe('file list', () => {
     expect(await screen.findByText('projects')).toBeTruthy()
     expect(screen.getByText('research')).toBeTruthy()
     expect(screen.getByText('README.md')).toBeTruthy()
-    // the folders of the root are open, so the board shows its own folder
-    expect(screen.getByText('bentoboard')).toBeTruthy()
+    // the folders of the root are open, so the workspace shows its own folders
+    expect(screen.getAllByText('bentoboard').length).toBeGreaterThan(0)
   })
 
   it('opens a folder of the tree on a click', async () => {
@@ -62,23 +81,40 @@ describe('file list', () => {
     const { default: FileListPage } = await import('../app/(app)/file-list/page')
     render(createElement(FileListPage))
 
-    const folder = await screen.findByText('bentoboard')
+    const projects = await screen.findByText('projects')
     expect(screen.queryByText('BENTO-001-first.md')).toBeNull()
 
-    fireEvent.click(folder)
+    fireEvent.click(projects)
+
+    // the project folder of the board holds the ticket
+    await waitFor(() => expect(screen.getAllByText('bentoboard').length).toBe(2))
+    fireEvent.click(screen.getAllByText('bentoboard')[1])
 
     await waitFor(() => expect(screen.getByText('BENTO-001-first.md')).toBeTruthy())
   })
 
-  it('links a file to the document editor', async () => {
+  it('links a document of the workspace to the document editor', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => treeResponse()))
 
     const { default: FileListPage } = await import('../app/(app)/file-list/page')
     render(createElement(FileListPage))
 
+    fireEvent.click(await screen.findByText('research'))
+
     await waitFor(() => {
-      expect(screen.getByRole('link', { name: 'README.md' }).getAttribute('href')).toBe('/docs/README.md')
+      expect(screen.getByRole('link', { name: 'findings.md' }).getAttribute('href'))
+        .toBe('/docs/bentoboard/research/findings.md')
     })
+  })
+
+  it('does not link a file of the user to the document editor', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => treeResponse()))
+
+    const { default: FileListPage } = await import('../app/(app)/file-list/page')
+    render(createElement(FileListPage))
+
+    expect(await screen.findByText('README.md')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'README.md' })).toBeNull()
   })
 
   it('counts the folders and the files of the tree', async () => {
@@ -87,8 +123,8 @@ describe('file list', () => {
     const { default: FileListPage } = await import('../app/(app)/file-list/page')
     render(createElement(FileListPage))
 
-    expect(await screen.findByText('3 folders')).toBeTruthy()
-    expect(screen.getByText('4 files')).toBeTruthy()
+    expect(await screen.findByText('4 folders')).toBeTruthy()
+    expect(screen.getByText('5 files')).toBeTruthy()
   })
 
   it('shows a checkmark and a lighter row for a done file', async () => {

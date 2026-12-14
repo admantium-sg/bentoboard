@@ -18,7 +18,7 @@ describe('file explorer root page', () => {
       if (String(input) !== '/api/fs/ls?path=') throw new Error(`Unexpected fetch to ${String(input)}`)
       return new Response(JSON.stringify({
         entries: [
-          { name: 'projects', path: 'projects', type: 'directory' },
+          { name: 'bentoboard', path: 'bentoboard', type: 'directory' },
           { name: 'note.md', path: 'note.md', type: 'file' },
         ],
       }), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -28,9 +28,11 @@ describe('file explorer root page', () => {
     const { default: FileExplorerIndexPage } = await import('../app/(app)/file-explorer/page')
     render(createElement(FileExplorerIndexPage))
 
-    expect(await screen.findByRole('link', { name: 'Projects' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Projects' }).getAttribute('href')).toBe('/file-explorer/projects')
-    expect((await screen.findByRole('link', { name: 'note.md' })).getAttribute('href')).toBe('/docs/note.md')
+    expect(await screen.findByRole('link', { name: 'Bentoboard' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Bentoboard' }).getAttribute('href')).toBe('/file-explorer/bentoboard')
+    // a file of the user is no document of BentoBoard, so it has no link
+    expect(await screen.findByText('note.md')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'note.md' })).toBeNull()
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/fs/ls?path=', expect.anything()))
   })
 
