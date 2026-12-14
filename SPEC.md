@@ -400,6 +400,8 @@ The way back after the delete is the route of the browser the user came from. Th
 
 The warning is placed in the window, not in the place it is written down. The `Dialog` renders into a portal on `document.body`: an ancestor with a `backdrop-filter` — every card of the app has one — creates a containing block for `position: fixed`, and a dialog inside such a card would sit in the middle of the card instead of the middle of the window. In a list that is longer than the window it would land below the fold.
 
+**The folder views refresh themselves.** The inbox, the file list, the skills tree and the research tree load their folder again when the window regains focus and every 30 seconds while the page is visible. A tab in the background does not poll, and the request that is running is aborted when the view is closed. Only one request runs at a time, and a response that is older than the list on the screen is dropped, so a slow request cannot overwrite a newer list. The list is replaced in place: the folders the user opened stay open, because the rows keep their path as their key, and the scroll position stays where it was. A refresh that fails keeps the list on the screen and is tried again with the next one.
+
 ### 9.6 The frontmatter of a markdown file
 
 A markdown file may open with a YAML frontmatter: the block between two `---` fences at the top of the file. It holds the metadata of the file — the name and the description of a skill — and is not part of the document.
