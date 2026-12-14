@@ -7,6 +7,7 @@ import { ArrowDownWideNarrow, ChevronDown, ChevronRight, Check, FileText, Folder
 import { DeleteDialog } from '@/components/files/DeleteDialog'
 import { formatTimestamp } from '@/lib/format-date'
 import { countTree, filterTree, sortTreeByTimestamp, type TreeNode } from '@/lib/file-tree'
+import { isDocumentPath } from '@/lib/document-scope'
 import { pathHref } from '@/lib/path-href'
 import { deletePaths, cn } from '@/lib/utils'
 
@@ -173,7 +174,7 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
                 <Check size={14} strokeWidth={2} style={{ color: 'var(--success)' }} />
               </span>
             )}
-            {isDocument(node.path) ? (
+            {isDocument(node.path) && isDocumentPath(repoPath(node.path)) ? (
               <Link
                 href={pathHref('/docs', repoPath(node.path))}
                 className="truncate hover:underline"

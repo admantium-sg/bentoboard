@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FileText, FolderOpen } from 'lucide-react'
+import { isDocumentPath } from '@/lib/document-scope'
 import { folderHref, folderLabel } from '@/lib/workspace-links'
 import { useExplorerPath } from '@/lib/use-explorer-path'
 
@@ -76,9 +77,37 @@ export default function FileExplorerIndexPage() {
       {!isLoading && error === null && entries.length > 0 && (
         <div className="space-y-2">
           {entries.map((entry) => {
-            const href = entry.type === 'file' && entry.name.endsWith('.md')
-              ? `/docs/${entry.path}`
-              : folderHref(entry.path)
+            const isFolder = entry.type === 'directory'
+            // A document of the workspace opens in the editor. A file of the user
+            // is no document of BentoBoard, so it stays plain text.
+            const isDocument = !isFolder && isDocumentPath(entry.path)
+            const href = isFolder
+              ? folderHref(entry.path)
+              : isDocument
+                ? `/docs/${entry.path}`
+                : null
+
+            const content = (
+              <>
+                {isFolder
+                  ? <FolderOpen size={18} style={{ color: 'var(--accent)' }} />
+                  : <FileText size={18} style={{ color: 'var(--text-muted)' }} />}
+                <span className="text-[14px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                  {isFolder ? folderLabel(entry.name) : entry.name}
+                </span>
+              </>
+            )
+
+            if (href === null) {
+              return (
+                <div
+                  key={entry.path}
+                  className="glass-card p-4 flex items-center gap-3"
+                >
+                  {content}
+                </div>
+              )
+            }
 
             return (
               <Link
@@ -86,12 +115,7 @@ export default function FileExplorerIndexPage() {
                 href={href}
                 className="glass-card p-4 flex items-center gap-3 hover:opacity-80 transition-opacity"
               >
-                {entry.type === 'directory'
-                  ? <FolderOpen size={18} style={{ color: 'var(--accent)' }} />
-                  : <FileText size={18} style={{ color: 'var(--text-muted)' }} />}
-                <span className="text-[14px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                  {entry.type === 'directory' ? folderLabel(entry.name) : entry.name}
-                </span>
+                {content}
               </Link>
             )
           })}

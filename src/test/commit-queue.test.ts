@@ -37,6 +37,7 @@ function deferred<T = void>() {
 
 const TOKEN = 'glpat-task8-secret-token-654'
 const SEED_NOTE = '# Seed\n'
+const SEED_INBOX_NOTE = '# Seed Inbox\n'
 
 let root: string
 let activeRepoDir: string
@@ -62,7 +63,9 @@ async function cloneFixture(name: string): Promise<{ repo: GitRepo; repoDir: str
   await git(['init', '--bare', '--initial-branch=main', remoteDir], root)
   await git(['init', '--initial-branch=main'], seedDir)
   await writeFile(path.join(seedDir, 'note.md'), SEED_NOTE)
-  await git(['add', '--', 'note.md'], seedDir)
+  await mkdir(path.join(seedDir, 'bentoboard/inbox'), { recursive: true })
+  await writeFile(path.join(seedDir, 'bentoboard/inbox/note.md'), SEED_INBOX_NOTE)
+  await git(['add', '--', '.'], seedDir)
   await git(
     ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'chore: seed'],
     seedDir
@@ -393,25 +396,37 @@ describe('mutating routes in GitHub mode', () => {
     activeRepoDir = repoDir
     await materialize(repo)
 
-    await writeFile(path.join(repoDir, 'note.md'), '# Local edit\n')
-    const edited = await docsRoute.GET(getRequest('/api/docs/note.md'), {
-      params: Promise.resolve({ path: ['note.md'] }),
+    await writeFile(path.join(repoDir, 'bentoboard/inbox/note.md'), '# Local edit\n')
+    const edited = await docsRoute.GET(getRequest('/api/docs/bentoboard/inbox/note.md'), {
+      params: Promise.resolve({ path: ['bentoboard', 'inbox', 'note.md'] }),
     })
     const editedBody = await edited.json()
 
     expect(edited.status).toBe(200)
-    expect(editedBody.content).toBe(SEED_NOTE)
-    expect(await readFile(path.join(repoDir, 'note.md'), 'utf8')).toBe('# Local edit\n')
+    expect(editedBody.content).toBe(SEED_INBOX_NOTE)
+    expect(await readFile(path.join(repoDir, 'bentoboard/inbox/note.md'), 'utf8')).toBe('# Local edit\n')
 
-    fs.rmSync(path.join(repoDir, 'note.md'))
-    const committed = await docsRoute.GET(getRequest('/api/docs/note.md'), {
-      params: Promise.resolve({ path: ['note.md'] }),
+    fs.rmSync(path.join(repoDir, 'bentoboard/inbox/note.md'))
+    const committed = await docsRoute.GET(getRequest('/api/docs/bentoboard/inbox/note.md'), {
+      params: Promise.resolve({ path: ['bentoboard', 'inbox', 'note.md'] }),
     })
     const committedBody = await committed.json()
 
     expect(committed.status).toBe(200)
-    expect(committedBody.content).toBe(SEED_NOTE)
-    expect(fs.existsSync(path.join(repoDir, 'note.md'))).toBe(false)
+    expect(committedBody.content).toBe(SEED_INBOX_NOTE)
+    expect(fs.existsSync(path.join(repoDir, 'bentoboard/inbox/note.md'))).toBe(false)
+  })
+
+  it('refuses a file of the user as a document', async () => {
+    const { repo, repoDir } = await cloneFixture('route-outside')
+    activeRepoDir = repoDir
+    await materialize(repo)
+
+    const response = await docsRoute.GET(getRequest('/api/docs/note.md'), {
+      params: Promise.resolve({ path: ['note.md'] }),
+    })
+
+    expect(response.status).toBe(403)
   })
 
   it('restores only the touched path when a write fails after changing it', async () => {

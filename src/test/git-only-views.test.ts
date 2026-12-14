@@ -47,6 +47,14 @@ function apiRequest(url: string): NextRequest {
   })
 }
 
+function bodyRequest(url: string, body: unknown): NextRequest {
+  return new NextRequest(`http://localhost${url}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: 'bb_session=token' },
+    body: JSON.stringify(body),
+  })
+}
+
 beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), 'bentoboard-git-only-'))
   repoDir = path.join(root, 'repo')
@@ -63,6 +71,9 @@ beforeAll(async () => {
 
   const files: Record<string, string> = {
     'note.md': '# Committed\n',
+    'README.md': '# Readme\n',
+    'CHANGELOG.md': '# Changelog\n',
+    'CONTRIBUTING.md': '# Contributing\n',
     'bentoboard/projects/demo/backlog/DEMO-001-one.md': '# DEMO-001 One\n',
     'bentoboard/research/topic/paper.md': '# Paper\n',
     'bentoboard/skills/code-brainstorm/SKILL.md':
@@ -164,9 +175,54 @@ describe('the repository is the only source of truth', () => {
     expect(paths).not.toContain('scratch.md')
   })
 
+  it('does not list a file of the user as a document', async () => {
+    const response = await docsListRoute.GET(apiRequest('/api/docs/list'))
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as { docs: Array<{ path: string }> }
+    const paths = data.docs.map((doc) => doc.path)
+    expect(paths).not.toContain('note.md')
+    expect(paths).not.toContain('README.md')
+  })
+
+  it('lists the documents of the workspace, and only those', async () => {
+    const response = await docsListRoute.GET(apiRequest('/api/docs/list'))
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as { docs: Array<{ path: string }> }
+    // the size of the list follows the workspace, not the size of the repository
+    expect(data.docs.map((doc) => doc.path).sort()).toEqual([
+      'bentoboard/projects/demo/backlog/DEMO-001-one.md',
+      'bentoboard/research/topic/paper.md',
+      'bentoboard/skills/code-brainstorm/SKILL.md',
+    ])
+  })
+
+  it('refuses to open a file of the user as a document', async () => {
+    const response = await docsRoute.GET(apiRequest('/api/docs/note.md'), {
+      params: Promise.resolve({ path: ['note.md'] }),
+    })
+    expect(response.status).toBe(403)
+  })
+
+  it('refuses to write a file of the user as a document', async () => {
+    const response = await docsRoute.POST(
+      bodyRequest('/api/docs/note.md', { content: '# Changed\n' }),
+      { params: Promise.resolve({ path: ['note.md'] }) }
+    )
+    expect(response.status).toBe(403)
+  })
+
   it('refuses to open a document that is only on disk', async () => {
     const response = await docsRoute.GET(apiRequest('/api/docs/scratch.md'), {
       params: Promise.resolve({ path: ['scratch.md'] }),
+    })
+    expect(response.status).toBe(403)
+  })
+
+  it('refuses to open a document of the workspace that is only on disk', async () => {
+    const response = await docsRoute.GET(apiRequest('/api/docs/bentoboard/research/topic/uncommitted.md'), {
+      params: Promise.resolve({ path: ['bentoboard', 'research', 'topic', 'uncommitted.md'] }),
     })
     expect(response.status).toBe(404)
   })
@@ -213,12 +269,17 @@ describe('the repository is the only source of truth', () => {
     expect(readResponse.status).toBe(200)
     const readData = (await readResponse.json()) as { content: string }
     expect(readData.content).toBe('# Committed\n')
+  })
 
-    const docResponse = await docsRoute.GET(apiRequest('/api/docs/note.md'), {
-      params: Promise.resolve({ path: ['note.md'] }),
+  it('serves a document of the workspace after it was removed from the working copy', async () => {
+    await writeFile(path.join(repoDir, 'bentoboard/research/topic/paper.md'), '# Local edit\n')
+    await rm(path.join(repoDir, 'bentoboard/research/topic/paper.md'), { force: true })
+
+    const docResponse = await docsRoute.GET(apiRequest('/api/docs/bentoboard/research/topic/paper.md'), {
+      params: Promise.resolve({ path: ['bentoboard', 'research', 'topic', 'paper.md'] }),
     })
     expect(docResponse.status).toBe(200)
     const docData = (await docResponse.json()) as { content: string }
-    expect(docData.content).toBe('# Committed\n')
+    expect(docData.content).toBe('# Paper\n')
   })
 })
