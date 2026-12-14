@@ -34,7 +34,7 @@ export default function FileExplorerIndexPage() {
 
     async function fetchRoot() {
       try {
-        const response = await fetch('/api/fs/ls?path=', { signal: controller.signal })
+        const response = await fetch('/api/fs/file-explorer?path=', { signal: controller.signal })
         if (!response.ok) throw new Error('Failed to load workspace')
         const payload: unknown = await response.json()
         if (typeof payload !== 'object' || payload === null || !('entries' in payload) || !Array.isArray(payload.entries)) {

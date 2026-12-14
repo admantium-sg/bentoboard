@@ -13,8 +13,10 @@ import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/work
 
 /**
  * Create a new file without overwriting an existing one.
- * POST /api/fs/create
+ * POST /api/fs/file
  * Body: { path, content? }
+ *
+ * The File Explorer and the Research view create their files here.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -72,7 +74,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof HttpError) {
       return httpErrorResponse(error)
     }
-    console.error('Error in /api/fs/create:', error)
+    console.error('Error in /api/fs/file:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

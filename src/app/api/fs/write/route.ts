@@ -12,9 +12,12 @@ import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/pa
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 
 /**
- * Write file content atomically after an expected-hash conflict check.
+ * Write the content of a file atomically after an expected-hash conflict check.
  * POST /api/fs/write
  * Body: { path, content, expectedHash }
+ *
+ * The low-level write behind the file operations; the document editor writes
+ * its documents through the documents API.
  */
 export async function POST(request: NextRequest) {
   try {

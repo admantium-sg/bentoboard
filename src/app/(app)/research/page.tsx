@@ -65,7 +65,7 @@ export default function ResearchPage() {
       const content = newFileContent || `# ${fileName}\n\n`
       const fullContent = content.startsWith('# ') ? content : `# ${fileName}\n\n${content}`
 
-      const res = await fetch('/api/fs/create', {
+      const res = await fetch('/api/fs/file', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: filePath, content: fullContent }),

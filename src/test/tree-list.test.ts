@@ -54,8 +54,8 @@ let root: string
 let repoDir: string
 let savedStateDir: string | undefined
 let docsRoute: typeof import('../app/api/docs/list/route')
-let lsRoute: typeof import('../app/api/fs/ls/route')
-let treeRoute: typeof import('../app/api/fs/tree/route')
+let explorerRoute: typeof import('../app/api/fs/file-explorer/route')
+let listRoute: typeof import('../app/api/fs/file-list/route')
 let projectsRoute: typeof import('../app/api/kanban/projects/route')
 
 async function git(args: string[], cwd: string): Promise<string> {
@@ -112,8 +112,8 @@ beforeAll(async () => {
 
   docsRoute = await import('../app/api/docs/list/route')
   projectsRoute = await import('../app/api/kanban/projects/route')
-  lsRoute = await import('../app/api/fs/ls/route')
-  treeRoute = await import('../app/api/fs/tree/route')
+  explorerRoute = await import('../app/api/fs/file-explorer/route')
+  listRoute = await import('../app/api/fs/file-list/route')
 })
 
 afterAll(async () => {
@@ -186,7 +186,7 @@ describe('object-store listings', () => {
   it('lists the four workspace directories without reading blob contents', async () => {
     vi.mocked(repoModule.readBlob).mockClear()
 
-    const response = await lsRoute.GET(apiRequest('/api/fs/ls?path='))
+    const response = await explorerRoute.GET(apiRequest('/api/fs/file-explorer?path='))
     expect(response.status).toBe(200)
 
     const data = (await response.json()) as { entries: LsEntry[] }
@@ -199,7 +199,7 @@ describe('object-store listings', () => {
   it('returns the whole repository tree, rooted at the repository root', async () => {
     vi.mocked(repoModule.readBlob).mockClear()
 
-    const response = await treeRoute.GET(apiRequest('/api/fs/tree?path='))
+    const response = await listRoute.GET(apiRequest('/api/fs/file-list?path='))
     expect(response.status).toBe(200)
 
     const data = (await response.json()) as { path: string; tree: TreeNode[] }
@@ -223,7 +223,7 @@ describe('object-store listings', () => {
   })
 
   it('returns the tree of one folder of the repository', async () => {
-    const response = await treeRoute.GET(apiRequest('/api/fs/tree?path=bentoboard/projects'))
+    const response = await listRoute.GET(apiRequest('/api/fs/file-list?path=bentoboard/projects'))
     expect(response.status).toBe(200)
 
     const data = (await response.json()) as { path: string; tree: Array<{ name: string }> }

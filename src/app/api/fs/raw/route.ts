@@ -8,7 +8,7 @@ import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
 /**
- * The bytes of a file of the repository.
+ * The bytes of a file of the repository — the document editor shows them.
  * GET /api/fs/raw?path=<path>
  *
  * The content comes from the repository, not from the working copy on disk. It is

@@ -229,7 +229,7 @@ describe('file list', () => {
 
     // the tree is loaded again after the delete
     await waitFor(() => {
-      const trees = fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/fs/tree'))
+      const trees = fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/fs/file-list'))
       expect(trees.length).toBeGreaterThan(1)
     })
   })

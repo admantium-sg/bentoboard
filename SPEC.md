@@ -173,13 +173,15 @@ A rejected path gives 400, or 403 for a symlink escape.
 
 ### 4.2 Endpoints
 
+The routes are named after the view they serve: `file-explorer` is the File Explorer, `file-list` is the File List, the Inbox, the Skills and the Research view. The file operations (`read`, `write`, `file`, `mkdir`, `delete`) are shared by the views, and `images` and `raw` belong to the document editor.
+
 | Method | Route | Behaviour |
 |---|---|---|
-| GET | `/api/fs/ls?path=` | Lists one directory. Hidden entries (dot-files, `.git`, `node_modules`) and symlinks are skipped. Directories come before files, each group sorted by name. A `.json` file returns its own metadata. |
-| GET | `/api/fs/tree?path=` | Returns the tree below a path: every folder and file, nested. The tree starts at the repository root and holds every folder of the repository; no folder is treated specially. Hidden entries are skipped. |
+| GET | `/api/fs/file-explorer?path=` | Lists one directory — the data of the File Explorer. Hidden entries (dot-files, `.git`, `node_modules`) and symlinks are skipped. Directories come before files, each group sorted by name. A `.json` file returns its own metadata. |
+| GET | `/api/fs/file-list?path=` | Returns the tree below a path: every folder and file, nested — the data of the File List, the Inbox, the Skills and the Research view. The tree starts at the repository root and holds every folder of the repository; no folder is treated specially. Hidden entries are skipped. |
 | GET | `/api/fs/read?path=` | Returns a file's content, its SHA-256 hash, size and modification time. Files over 5 MB are refused. |
 | POST | `/api/fs/write` | Writes `{path, content, expectedHash}`. Writes to a temp file and renames it over the target. If the current file's hash differs from `expectedHash`, the write is refused with 409 and the current hash is returned. |
-| POST | `/api/fs/create` | Creates `{path, content?}`. Refuses to overwrite: an existing file gives 409. Content over 5 MB is refused. |
+| POST | `/api/fs/file` | Creates `{path, content?}`. Refuses to overwrite: an existing file gives 409. Content over 5 MB is refused. |
 | POST | `/api/fs/mkdir` | Creates a directory. An existing path gives 409. |
 | DELETE | `/api/fs/delete` | Deletes a file or a directory and everything under it. The workspace root cannot be deleted. |
 Writes to the same workspace go through one queue, so two requests never fight over its git index. Each write is also committed with a message naming the path, and published right away (section 2.5).

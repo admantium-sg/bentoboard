@@ -23,8 +23,8 @@ let root: string
 let repoDir: string
 let savedStateDir: string | undefined
 
-let lsRoute: typeof import('../app/api/fs/ls/route')
-let treeRoute: typeof import('../app/api/fs/tree/route')
+let explorerRoute: typeof import('../app/api/fs/file-explorer/route')
+let listRoute: typeof import('../app/api/fs/file-list/route')
 let readRoute: typeof import('../app/api/fs/read/route')
 let docsListRoute: typeof import('../app/api/docs/list/route')
 let docsRoute: typeof import('../app/api/docs/[...path]/route')
@@ -107,8 +107,8 @@ beforeAll(async () => {
   await mkdir(path.join(repoDir, 'bentoboard/projects/demo/backlog'), { recursive: true })
   await writeFile(path.join(repoDir, 'bentoboard/projects/demo/backlog/DEMO-002-two.md'), '# DEMO-002 Two\n')
 
-  lsRoute = await import('../app/api/fs/ls/route')
-  treeRoute = await import('../app/api/fs/tree/route')
+  explorerRoute = await import('../app/api/fs/file-explorer/route')
+  listRoute = await import('../app/api/fs/file-list/route')
   readRoute = await import('../app/api/fs/read/route')
   docsListRoute = await import('../app/api/docs/list/route')
   docsRoute = await import('../app/api/docs/[...path]/route')
@@ -139,7 +139,7 @@ beforeEach(() => {
 
 describe('the repository is the only source of truth', () => {
   it('does not list a file that is only on disk', async () => {
-    const response = await lsRoute.GET(apiRequest('/api/fs/ls?path='))
+    const response = await explorerRoute.GET(apiRequest('/api/fs/file-explorer?path='))
     expect(response.status).toBe(200)
 
     const data = (await response.json()) as { entries: Array<{ path: string }> }
@@ -149,7 +149,7 @@ describe('the repository is the only source of truth', () => {
   })
 
   it('does not show a file that is only on disk in the tree', async () => {
-    const response = await treeRoute.GET(apiRequest('/api/fs/tree?path='))
+    const response = await listRoute.GET(apiRequest('/api/fs/file-list?path='))
     expect(response.status).toBe(200)
 
     const data = (await response.json()) as { tree: TreeNode[] }
@@ -261,7 +261,7 @@ describe('the repository is the only source of truth', () => {
     await writeFile(path.join(repoDir, 'note.md'), '# Committed\n')
     await rm(path.join(repoDir, 'note.md'), { force: true })
 
-    const listResponse = await lsRoute.GET(apiRequest('/api/fs/ls?path='))
+    const listResponse = await explorerRoute.GET(apiRequest('/api/fs/file-explorer?path='))
     const listData = (await listResponse.json()) as { entries: Array<{ path: string }> }
     expect(listData.entries.map((entry) => entry.path)).toContain('note.md')
 

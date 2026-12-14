@@ -74,8 +74,11 @@ async function listGitPath(
 }
 
 /**
- * List directory contents.
- * GET /api/fs/ls?path=/relative/path
+ * List one folder of the repository — the data of the File Explorer.
+ * GET /api/fs/file-explorer?path=/relative/path
+ *
+ * The File Explorer shows one level at a time; the File List has its own
+ * route with the whole tree.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -103,7 +106,7 @@ export async function GET(request: NextRequest) {
     if (error instanceof HttpError) {
       return httpErrorResponse(error)
     }
-    console.error('Error in /api/fs/ls:', error)
+    console.error('Error in /api/fs/file-explorer:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

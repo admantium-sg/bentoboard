@@ -15,7 +15,7 @@ describe('file explorer root page', () => {
 
   it('lists the workspace root returned by the listing API', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input) !== '/api/fs/ls?path=') throw new Error(`Unexpected fetch to ${String(input)}`)
+      if (String(input) !== '/api/fs/file-explorer?path=') throw new Error(`Unexpected fetch to ${String(input)}`)
       return new Response(JSON.stringify({
         entries: [
           { name: 'bentoboard', path: 'bentoboard', type: 'directory' },
@@ -33,12 +33,12 @@ describe('file explorer root page', () => {
     // a file of the user is no document of BentoBoard, so it has no link
     expect(await screen.findByText('note.md')).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'note.md' })).toBeNull()
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/fs/ls?path=', expect.anything()))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/fs/file-explorer?path=', expect.anything()))
   })
 
   it('keeps a click on a workspace folder inside the file explorer', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input) !== '/api/fs/ls?path=') throw new Error(`Unexpected fetch to ${String(input)}`)
+      if (String(input) !== '/api/fs/file-explorer?path=') throw new Error(`Unexpected fetch to ${String(input)}`)
       return new Response(JSON.stringify({
         entries: [
           { name: 'research', path: 'research', type: 'directory' },
