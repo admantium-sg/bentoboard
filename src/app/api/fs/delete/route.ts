@@ -11,7 +11,8 @@ import { gitPathFor, realInside, resolveInside, unsafePathStatus } from '@/lib/p
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 
 /**
- * Delete a file or directory.
+ * Delete a file or a directory — the File List, the File Explorer and the
+ * document editor use it.
  * DELETE /api/fs/delete
  * Body: { path }
  */

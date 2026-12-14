@@ -145,7 +145,7 @@ describe('file explorer: deleting a folder', () => {
     await waitFor(() => expect(deletedPaths(request)).toEqual(['projects']))
     // the tree is loaded again, so the folder is gone
     await waitFor(() => {
-      const treeCalls = request.mock.calls.filter((call) => String(call[0]).includes('/api/fs/tree'))
+      const treeCalls = request.mock.calls.filter((call) => String(call[0]).includes('/api/fs/file-list'))
       expect(treeCalls.length).toBeGreaterThan(1)
     })
   })

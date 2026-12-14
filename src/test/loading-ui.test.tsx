@@ -61,7 +61,7 @@ function pendingWorkspaceFetch(): typeof fetch {
       return Promise.resolve(jsonResponse({ stage: 'done', project: 'alice/site' }))
     }
     if (url.includes('/api/git/status')) return Promise.resolve(jsonResponse({}, 401))
-    if (url.includes('/api/fs/ls?path=')) return new Promise<Response>(() => {})
+    if (url.includes('/api/fs/file-explorer?path=')) return new Promise<Response>(() => {})
     throw new Error(`Unexpected fetch to ${url}`)
   })
 }
@@ -156,7 +156,7 @@ describe('workspace loading screen', () => {
         return Promise.resolve(jsonResponse({ stage: 'done', project: 'alice/site' }))
       }
       if (url.includes('/api/git/status')) return Promise.resolve(jsonResponse({}, 401))
-      if (url.includes('/api/fs/ls?path=')) {
+      if (url.includes('/api/fs/file-explorer?path=')) {
         return Promise.resolve(jsonResponse({
           entries: WORKSPACE_FOLDERS.map((path) => ({ path, type: 'directory' })),
         }))
@@ -177,7 +177,7 @@ describe('workspace loading screen', () => {
       const url = String(input)
       if (url.includes('/api/github/connect/status')) return jsonResponse({ stage: 'idle' })
       if (url.includes('/api/git/status')) return jsonResponse({}, 401)
-      if (url.includes('/api/fs/ls?path=')) {
+      if (url.includes('/api/fs/file-explorer?path=')) {
         return jsonResponse({
           entries: WORKSPACE_FOLDERS.map((path) => ({ path, type: 'directory' })),
         })

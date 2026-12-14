@@ -14,7 +14,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
     async function loadWorkspace() {
       try {
-        const res = await fetch('/api/fs/ls?path=', { signal: controller.signal })
+        const res = await fetch('/api/fs/file-explorer?path=', { signal: controller.signal })
         if (!res.ok) return
         if (!controller.signal.aborted) setWorkspaceReady(true)
       } catch (error) {

@@ -31,7 +31,7 @@ export function useFolderTree(root: string): FolderTreeState {
     const controller = new AbortController()
 
     const load = () => {
-      fetch(`/api/fs/tree?path=${root}`, { signal: controller.signal })
+      fetch(`/api/fs/file-list?path=${root}`, { signal: controller.signal })
         .then((response) => {
           if (!response.ok) throw new Error(`Failed to load ${root === '' ? 'the repository' : root}`)
           return response.json()

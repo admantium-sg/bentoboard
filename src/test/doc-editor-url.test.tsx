@@ -102,7 +102,7 @@ describe('document editor URLs', () => {
   it('encodes special characters in document links', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.startsWith('/api/fs/tree')) {
+      if (url.startsWith('/api/fs/file-list')) {
         return jsonResponse({
           path: 'inbox',
           tree: [{ name: 'what?why#note.md', path: 'what?why#note.md', type: 'file' }],

@@ -106,7 +106,7 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
 
     async function validateWorkspace() {
       try {
-        const response = await fetch('/api/fs/ls?path=', { signal: controller.signal })
+        const response = await fetch('/api/fs/file-explorer?path=', { signal: controller.signal })
         let payload: unknown = null
         try {
           payload = await response.json()

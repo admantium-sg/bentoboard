@@ -43,7 +43,7 @@ let root: string
 let activeRepoDir: string
 let savedStateDir: string | undefined
 let writeRoute: typeof import('../app/api/fs/write/route')
-let createRoute: typeof import('../app/api/fs/create/route')
+let fileRoute: typeof import('../app/api/fs/file/route')
 let mkdirRoute: typeof import('../app/api/fs/mkdir/route')
 let deleteRoute: typeof import('../app/api/fs/delete/route')
 let docsRoute: typeof import('../app/api/docs/[...path]/route')
@@ -116,7 +116,7 @@ beforeAll(async () => {
   process.env.BENTOBOARD_STATE_DIR = path.join(root, 'state')
 
   writeRoute = await import('../app/api/fs/write/route')
-  createRoute = await import('../app/api/fs/create/route')
+  fileRoute = await import('../app/api/fs/file/route')
   mkdirRoute = await import('../app/api/fs/mkdir/route')
   deleteRoute = await import('../app/api/fs/delete/route')
   docsRoute = await import('../app/api/docs/[...path]/route')
@@ -246,7 +246,7 @@ describe('mutating routes in GitHub mode', () => {
     activeRepoDir = repoDir
     await materialize(repo)
 
-    const created = await createRoute.POST(bodyRequest('/api/fs/create', 'POST', {
+    const created = await fileRoute.POST(bodyRequest('/api/fs/file', 'POST', {
       path: 'inbox/new.md',
       content: '# New\n',
     }))
@@ -353,14 +353,14 @@ describe('mutating routes in GitHub mode', () => {
     activeRepoDir = repoDir
     await materialize(repo)
 
-    const winner = await createRoute.POST(bodyRequest('/api/fs/create', 'POST', {
+    const winner = await fileRoute.POST(bodyRequest('/api/fs/file', 'POST', {
       path: 'race.md',
       content: '# Winner\n',
     }))
     expect(winner.status).toBe(200)
 
     const target = path.join(repoDir, 'race.md')
-    const loser = await createRoute.POST(bodyRequest('/api/fs/create', 'POST', {
+    const loser = await fileRoute.POST(bodyRequest('/api/fs/file', 'POST', {
       path: 'race.md',
       content: '# Loser\n',
     }))

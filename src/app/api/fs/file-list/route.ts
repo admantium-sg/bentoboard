@@ -39,8 +39,11 @@ function fileIsDone(workspaceRoot: string, gitPath: string): boolean {
 }
 
 /**
- * List the file tree of the repository.
- * GET /api/fs/tree?path=/relative/path
+ * List the file tree of the repository — the data of the File List.
+ * GET /api/fs/file-list?path=/relative/path
+ *
+ * The File List, the Inbox, the Skills and the Research view read their
+ * folders from this tree.
  *
  * The tree starts at the repository root and holds every folder of the
  * repository. No folder is treated specially.
@@ -93,7 +96,7 @@ export async function GET(request: NextRequest) {
     if (error instanceof HttpError) {
       return httpErrorResponse(error)
     }
-    console.error('Error in /api/fs/tree:', error)
+    console.error('Error in /api/fs/file-list:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

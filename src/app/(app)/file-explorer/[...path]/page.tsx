@@ -93,7 +93,7 @@ export default function FileExplorerPage() {
       setIsLoading(true)
       setError(null)
       try {
-        const res = await fetch(`/api/fs/ls?path=${encodeURIComponent(workspacePath)}`)
+        const res = await fetch(`/api/fs/file-explorer?path=${encodeURIComponent(workspacePath)}`)
         if (!res.ok) {
           const data = await res.json()
           setError(data.error || 'Failed to load directory')
@@ -195,7 +195,7 @@ export default function FileExplorerPage() {
       setIsFolderDialogOpen(false)
       setNewFolderName('')
       // Refresh the directory
-      const listRes = await fetch(`/api/fs/ls?path=${encodeURIComponent(workspacePath)}`)
+      const listRes = await fetch(`/api/fs/file-explorer?path=${encodeURIComponent(workspacePath)}`)
       if (listRes.ok) {
         const data = await listRes.json()
         setNodes(data.entries || [])
@@ -218,7 +218,7 @@ export default function FileExplorerPage() {
       const content = newFileContent || `# ${fileName}\n\n`
       const fullContent = content.startsWith('# ') ? content : `# ${fileName}\n\n${content}`
 
-      const res = await fetch('/api/fs/create', {
+      const res = await fetch('/api/fs/file', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: filePath, content: fullContent }),
@@ -258,7 +258,7 @@ export default function FileExplorerPage() {
       setItemToDelete(null)
       clearSelection()
       // Refresh the directory
-      const listRes = await fetch(`/api/fs/ls?path=${encodeURIComponent(workspacePath)}`)
+      const listRes = await fetch(`/api/fs/file-explorer?path=${encodeURIComponent(workspacePath)}`)
       if (listRes.ok) {
         const data = await listRes.json()
         setNodes(data.entries || [])

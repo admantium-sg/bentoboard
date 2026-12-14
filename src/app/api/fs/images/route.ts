@@ -20,7 +20,7 @@ import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/pa
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 
 /**
- * The images of a document.
+ * The images of a document — the document editor lists, uploads and deletes them.
  *
  * GET /api/fs/images?document=<path>          — the images of the document
  * POST /api/fs/images                         — an image is uploaded
