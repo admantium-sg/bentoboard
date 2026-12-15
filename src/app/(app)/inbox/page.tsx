@@ -9,10 +9,12 @@ import { Dialog } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { SortToggle } from '@/components/files/SortToggle'
+import { ImagePicker } from '@/components/files/ImagePicker'
 import { formatTimestamp } from '@/lib/format-date'
 import { pathHref } from '@/lib/path-href'
 import { INBOX_ROOT } from '@/lib/board'
 import { sortFilesByTimestamp } from '@/lib/file-tree'
+import { refusedImages, uploadImage } from '@/lib/image-upload'
 import { readInboxSort, writeInboxSort, type InboxSort } from '@/lib/inbox-sort'
 import { useFolderTree } from '@/lib/use-folder-tree'
 import { useExplorerPath } from '@/lib/use-explorer-path'
@@ -38,6 +40,8 @@ export default function InboxPage() {
   const [newFileContent, setNewFileContent] = useState('')
   const [isCreating, setIsCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  const [newFileFiles, setNewFileFiles] = useState<File[]>([])
+  const [createMessage, setCreateMessage] = useState<string | null>(null)
   // The order lives in a cookie: the list is loaded again every 30 s and the
   // order of the user has to survive it. The rows are built on the client, so
   // the order of the cookie causes no mismatch of the markup.
@@ -76,9 +80,34 @@ export default function InboxPage() {
         throw new Error((data as { error?: string }).error ?? 'Failed to create file')
       }
 
+      // The attachments of the new note go into the assets folder of the note.
+      const refused = refusedImages(newFileFiles)
+      let failure: string | null = null
+      if (refused.length > 0) {
+        failure = `Only PNG and JPEG images are supported: ${refused.join(', ')}`
+      }
+      let stored = 0
+      for (const file of newFileFiles) {
+        try {
+          await uploadImage(docPath, file)
+          stored += 1
+        } catch (cause) {
+          failure = cause instanceof Error ? cause.message : 'Failed to upload the image'
+        }
+      }
+      if (stored > 0) {
+        setCreateMessage(`${stored} image${stored === 1 ? '' : 's'} attached`)
+      }
+      if (failure !== null) {
+        // The dialog stays open: the user sees why the images are missing.
+        setCreateError(failure)
+        return
+      }
+
       setIsDialogOpen(false)
       setNewFileTitle('')
       setNewFileContent('')
+      setNewFileFiles([])
       reload()
     } catch (cause) {
       setCreateError(cause instanceof Error ? cause.message : 'Failed to create file')
@@ -120,6 +149,12 @@ export default function InboxPage() {
         <div role="alert" className="mb-4 p-3 rounded-lg text-[13px]" style={{ background: 'var(--danger)', color: 'white' }}>
           {error}
         </div>
+      )}
+
+      {createMessage !== null && (
+        <p role="status" className="mb-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+          {createMessage}
+        </p>
       )}
 
       {files.length === 0 ? (
@@ -207,6 +242,12 @@ export default function InboxPage() {
               placeholder="Start writing..."
               className="input-glass w-full min-h-[150px] px-3 py-2 text-[13px] font-mono"
             />
+          </div>
+          <div>
+            <label className="block text-[13px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+              Attachments (optional)
+            </label>
+            <ImagePicker files={newFileFiles} onChange={setNewFileFiles} />
           </div>
           {createError !== null && (
             <div role="alert" className="p-3 rounded-lg text-[13px]" style={{ background: 'var(--danger)', color: 'white' }}>

@@ -10,6 +10,8 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { JsonViewer } from '@/components/ui/JsonViewer'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
+import { ImagePicker } from '@/components/files/ImagePicker'
+import { refusedImages, uploadImage } from '@/lib/image-upload'
 import { deletePaths, formatRelativeTime } from '@/lib/utils'
 import { useExplorerPath } from '@/lib/use-explorer-path'
 import { FileText, FolderOpen, ChevronRight, FolderPlus, FilePlus, Trash2, X, Circle, Check, RotateCcw } from 'lucide-react'
@@ -40,12 +42,14 @@ export default function FileExplorerPage() {
   const [nodes, setNodes] = useState<FileNode[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [isFolderDialogOpen, setIsFolderDialogOpen] = useState(false)
   const [isFileDialogOpen, setIsFileDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
   const [newFileName, setNewFileName] = useState('')
   const [newFileContent, setNewFileContent] = useState('')
+  const [newFileFiles, setNewFileFiles] = useState<File[]>([])
   const [isCreating, setIsCreating] = useState(false)
   const [itemToDelete, setItemToDelete] = useState<DeleteTarget | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -229,9 +233,29 @@ export default function FileExplorerPage() {
         throw new Error(data.error || 'Failed to create file')
       }
 
+      // The attachments of the new file go into the assets folder of the file.
+      const refused = refusedImages(newFileFiles)
+      let failure: string | null = null
+      if (refused.length > 0) {
+        failure = `Only PNG and JPEG images are supported: ${refused.join(', ')}`
+      }
+      for (const file of newFileFiles) {
+        try {
+          await uploadImage(filePath, file)
+        } catch (cause) {
+          failure = cause instanceof Error ? cause.message : 'Failed to upload the image'
+        }
+      }
+      if (failure !== null) {
+        // The dialog stays open: the user sees why the images are missing.
+        setNotice(failure)
+        return
+      }
+
       setIsFileDialogOpen(false)
       setNewFileName('')
       setNewFileContent('')
+      setNewFileFiles([])
       // Navigate to the new file
       router.push(`/docs/${filePath}`)
     } catch (err) {
@@ -311,6 +335,11 @@ export default function FileExplorerPage() {
 
   return (
     <div className="animate-fade-in max-w-5xl">
+      {notice !== null && !isFileDialogOpen && (
+        <p role="status" className="mb-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+          {notice}
+        </p>
+      )}
       <PageHeader
         title={folderName}
         description={`${nodes.length} items`}
@@ -590,6 +619,17 @@ export default function FileExplorerPage() {
               className="input-glass w-full min-h-[150px] px-3 py-2 text-[13px] font-mono"
             />
           </div>
+          <div>
+            <label className="block text-[13px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+              Attachments (optional)
+            </label>
+            <ImagePicker files={newFileFiles} onChange={setNewFileFiles} />
+          </div>
+          {notice !== null && (
+            <p role="status" className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              {notice}
+            </p>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="ghost" size="sm" onClick={() => setIsFileDialogOpen(false)}>
               Cancel
