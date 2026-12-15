@@ -30,7 +30,7 @@ let docsListRoute: typeof import('../app/api/docs/list/route')
 let docsRoute: typeof import('../app/api/docs/[...path]/route')
 let ticketsRoute: typeof import('../app/api/kanban/tickets/route')
 
-async function git(args: string[], cwd: string, env?: NodeJS.ProcessEnv): Promise<string> {
+async function git(args: string[], cwd: string, env?: Record<string, string>): Promise<string> {
   const { stdout } = await execFileAsync('git', args, {
     cwd,
     encoding: 'utf8',
@@ -172,7 +172,7 @@ describe('the repository is the only source of truth', () => {
     const dates = new Map<string, string>()
     const walk = (nodes: TreeNode[]): void => {
       for (const node of nodes) {
-        if (node.modifiedAt !== undefined) dates.set(node.path, node.modifiedAt)
+        if (node.modifiedAt !== undefined && node.path !== undefined) dates.set(node.path, node.modifiedAt)
         walk(node.children ?? [])
       }
     }
