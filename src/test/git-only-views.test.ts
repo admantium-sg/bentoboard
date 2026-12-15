@@ -30,14 +30,20 @@ let docsListRoute: typeof import('../app/api/docs/list/route')
 let docsRoute: typeof import('../app/api/docs/[...path]/route')
 let ticketsRoute: typeof import('../app/api/kanban/tickets/route')
 
-async function git(args: string[], cwd: string): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
+async function git(args: string[], cwd: string, env?: NodeJS.ProcessEnv): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    ...(env === undefined ? {} : { env: { ...process.env, ...env } }),
+  })
   return stdout
 }
 
 /** A node of the tree of the repository. */
 interface TreeNode {
   name: string
+  path?: string
+  modifiedAt?: string
   children?: TreeNode[]
 }
 
@@ -88,7 +94,16 @@ beforeAll(async () => {
   await git(['add', '--', '.'], seedDir)
   await git(
     ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'chore: seed'],
-    seedDir
+    seedDir,
+    { GIT_AUTHOR_DATE: '2026-01-01T00:00:00+00:00', GIT_COMMITTER_DATE: '2026-01-01T00:00:00+00:00' }
+  )
+  // a second commit, so the files of the repository have different dates
+  await writeFile(path.join(seedDir, 'later.md'), '# Later\n')
+  await git(['add', '--', 'later.md'], seedDir)
+  await git(
+    ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'docs: add a file'],
+    seedDir,
+    { GIT_AUTHOR_DATE: '2026-02-01T00:00:00+00:00', GIT_COMMITTER_DATE: '2026-02-01T00:00:00+00:00' }
   )
   await git(['remote', 'add', 'origin', `file://${remoteDir}`], seedDir)
   await git(['push', 'origin', 'main'], seedDir)
@@ -138,6 +153,35 @@ beforeEach(() => {
 })
 
 describe('the repository is the only source of truth', () => {
+  it('shows the date of the last change of a file, not the date of the last commit', async () => {
+    const response = await explorerRoute.GET(apiRequest('/api/fs/file-explorer?path='))
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as { entries: Array<{ path: string; modifiedAt: string }> }
+    const dates = new Map(data.entries.map((entry) => [entry.path, entry.modifiedAt]))
+    // the file of the second commit is newer than the file of the first one
+    expect(dates.get('later.md')).toBe('2026-02-01T00:00:00.000Z')
+    expect(dates.get('note.md')).toBe('2026-01-01T00:00:00.000Z')
+  })
+
+  it('shows the date of the last change of a file in the tree', async () => {
+    const response = await listRoute.GET(apiRequest('/api/fs/file-list?path='))
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as { tree: TreeNode[] }
+    const dates = new Map<string, string>()
+    const walk = (nodes: TreeNode[]): void => {
+      for (const node of nodes) {
+        if (node.modifiedAt !== undefined) dates.set(node.path, node.modifiedAt)
+        walk(node.children ?? [])
+      }
+    }
+    walk(data.tree)
+
+    expect(dates.get('later.md')).toBe('2026-02-01T00:00:00.000Z')
+    expect(dates.get('note.md')).toBe('2026-01-01T00:00:00.000Z')
+  })
+
   it('does not list a file that is only on disk', async () => {
     const response = await explorerRoute.GET(apiRequest('/api/fs/file-explorer?path='))
     expect(response.status).toBe(200)
