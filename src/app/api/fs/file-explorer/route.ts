@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 import path from 'path'
 
-import { baseGitEnv, listTree, runGit, type GitRepo, type TreeEntry } from '@/lib/git/repo'
+import { baseGitEnv, lastCommitDates, listTree, runGit, type GitRepo, type TreeEntry } from '@/lib/git/repo'
 import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
@@ -40,13 +40,16 @@ async function listGitEntries(
   repo: GitRepo,
   treeish: string,
   prefix: string,
-  modifiedAt: string
+  dates: Map<string, string>,
+  fallback: string
 ): Promise<FileNode[]> {
   const nodes: FileNode[] = []
   for (const entry of await listTree(repo, treeish, '')) {
     if (hiddenEntry(entry.path) || entry.mode === '120000') continue
     const entryPath = prefix === '' ? entry.path : `${prefix}/${entry.path}`
-    nodes.push(toNode(entry, entryPath, modifiedAt))
+    // The date of the entry is the date of its last change — the same source
+    // as the file list uses, so the two views tell the same story.
+    nodes.push(toNode(entry, entryPath, dates.get(entryPath) ?? fallback))
   }
   return sortNodes(nodes)
 }
@@ -56,9 +59,10 @@ async function listGitPath(
   relativePath: string
 ): Promise<{ file?: FileNode; entries?: FileNode[] } | null> {
   const modifiedAt = (await runGit(repo, ['log', '-1', '--format=%cI'])).trim()
+  const dates = await lastCommitDates(repo, '')
 
   if (relativePath === '') {
-    return { entries: await listGitEntries(repo, 'HEAD', '', modifiedAt) }
+    return { entries: await listGitEntries(repo, 'HEAD', '', dates, modifiedAt) }
   }
 
   const matches = await listTree(repo, 'HEAD', relativePath)
@@ -66,11 +70,11 @@ async function listGitPath(
   if (target === undefined) return null
 
   if (target.type === 'blob') {
-    return { file: toNode(target, relativePath, modifiedAt) }
+    return { file: toNode(target, relativePath, dates.get(relativePath) ?? modifiedAt) }
   }
   if (target.type !== 'tree') return null
 
-  return { entries: await listGitEntries(repo, target.oid, target.path, modifiedAt) }
+  return { entries: await listGitEntries(repo, target.oid, target.path, dates, modifiedAt) }
 }
 
 /**
