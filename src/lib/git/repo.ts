@@ -140,6 +140,18 @@ export async function runGit(repo: GitRepo, args: string[]): Promise<string> {
   }
 }
 
+/**
+ * Clone the repository of a workspace.
+ *
+ * The clone holds the whole history of the branch: the app reads the last
+ * change of every file out of it (the dates of the file list, BENTO-119), and
+ * a shallow clone shows only the tip commit — the tip looks like a commit
+ * that added every file, so every file gets the date of the tip.
+ *
+ * The history is downloaded by the first push anyway (`git fetch --unshallow`),
+ * so the deep clone does not cost more in total — it only moves the work to
+ * the connect.
+ */
 export async function cloneProject(input: {
   dir: string
   remoteUrl: string
@@ -151,8 +163,6 @@ export async function cloneProject(input: {
   await chmod(parent, DIR_MODE).catch(() => {})
   await runGit({ dir: parent, env: makeGitEnv(input.token, 'x-access-token', parent) }, [
     'clone',
-    '--depth',
-    '1',
     '--single-branch',
     '--no-checkout',
     '--branch',

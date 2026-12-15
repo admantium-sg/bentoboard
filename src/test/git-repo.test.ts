@@ -149,11 +149,57 @@ describe('makeGitEnv', () => {
 })
 
 describe('git repository wrapper', () => {
-  it('clones one commit and leaves the working tree empty', async () => {
+  it('clones the whole history and leaves the working tree empty', async () => {
     const { repo, repoDir } = await cloneFixture('clone-empty')
 
     expect(await readdir(repoDir)).toEqual(['.git'])
+    expect((await runGit(repo, ['rev-parse', '--is-shallow-repository'])).trim()).toBe('false')
+  })
+
+  it('clones the commits of the branch, not only the tip', async () => {
+    const name = 'clone-history'
+    const remoteDir = path.join(root, `${name}.git`)
+    const seedDir = path.join(root, `${name}-seed`)
+    const repoDir = path.join(root, `${name}-clone`)
+    await mkdir(seedDir, { recursive: true })
+    await git(['init', '--bare', '--initial-branch=main', remoteDir], root)
+    await git(['init', '--initial-branch=main'], seedDir)
+    await writeFile(path.join(seedDir, 'note.md'), SEED_NOTE)
+    await git(['add', '--', 'note.md'], seedDir)
+    await git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'chore: seed'], seedDir)
+    await writeFile(path.join(seedDir, 'later.md'), '# Later\n')
+    await git(['add', '--', 'later.md'], seedDir)
+    await git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'docs: add a file'], seedDir)
+    await git(['remote', 'add', 'origin', `file://${remoteDir}`], seedDir)
+    await git(['push', 'origin', 'main'], seedDir)
+
+    await cloneProject({ dir: repoDir, remoteUrl: `file://${remoteDir}`, branch: 'main', token: TOKEN })
+
+    const repo: GitRepo = { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', stateDir) }
+    expect((await runGit(repo, ['rev-parse', '--is-shallow-repository'])).trim()).toBe('false')
+    expect((await runGit(repo, ['rev-list', '--count', 'HEAD'])).trim()).toBe('2')
+    // the file of the first commit keeps its own commit — a shallow clone would
+    // only know the tip
+    expect((await runGit(repo, ['log', '--format=%s', '--', 'note.md'])).trim()).toBe('chore: seed')
+  })
+
+  it('pushes a repository that was cloned shallow by an older version', async () => {
+    const { repo, repoDir, remoteDir } = await cloneFixture('clone-shallow')
+    // an older version of the app cloned the repository shallow
+    await git(['fetch', '--depth', '1', 'origin', 'main'], repoDir)
+    await git(['reset', '--hard', 'FETCH_HEAD'], repoDir)
     expect((await runGit(repo, ['rev-parse', '--is-shallow-repository'])).trim()).toBe('true')
+
+    await writeFile(path.join(repoDir, 'local.md'), '# Local\n')
+    await git(['add', '--', 'local.md'], repoDir)
+    await git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'docs: local change'], repoDir)
+    await pushBranch(repo, 'main')
+
+    expect((await git(['rev-parse', 'main'], remoteDir)).trim()).toBe(
+      (await runGit(repo, ['rev-parse', 'HEAD'])).trim()
+    )
+    // the push filled the history of the shallow clone
+    expect((await runGit(repo, ['rev-parse', '--is-shallow-repository'])).trim()).toBe('false')
   })
 
   it('lists tree entries without materializing files', async () => {
