@@ -54,6 +54,19 @@ function toNodes(dir: MutableDir): TreeNode[] {
 }
 
 /**
+ * The time of a timestamp in milliseconds.
+ *
+ * The dates of the commits carry the offset of the machine that made them,
+ * so they are compared as points in time and not as text. A date that
+ * cannot be read has no time and the file comes last.
+ */
+function timestampValue(timestamp: string | undefined): number | null {
+  if (timestamp === undefined || timestamp === '') return null
+  const time = Date.parse(timestamp)
+  return Number.isNaN(time) ? null : time
+}
+
+/**
  * Sort the files of every folder by their last change, newest first.
  * Folders keep their position; files without a timestamp come last.
  */
@@ -66,12 +79,12 @@ export function sortTreeByTimestamp(nodes: TreeNode[]): TreeNode[] {
   const files = sorted
       .filter((child) => child.type === 'file')
       .sort((a, b) => {
-        const aTime = a.modifiedAt ?? ''
-        const bTime = b.modifiedAt ?? ''
-        if (aTime === '' || bTime === '') {
-          return aTime === bTime ? a.name.localeCompare(b.name) : aTime === '' ? 1 : -1
+        const aTime = timestampValue(a.modifiedAt)
+        const bTime = timestampValue(b.modifiedAt)
+        if (aTime === null || bTime === null) {
+          return aTime === bTime ? a.name.localeCompare(b.name) : aTime === null ? 1 : -1
         }
-        return bTime.localeCompare(aTime) || a.name.localeCompare(b.name)
+        return bTime - aTime || a.name.localeCompare(b.name)
       })
 
   return [...folders, ...files]

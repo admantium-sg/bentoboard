@@ -10,20 +10,6 @@ import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
 /**
- * The modification time of a file in the working copy.
- *
- * The fallback for a file that was never committed: a git tree holds no
- * time of its own, so the file system is the only source left.
- */
-function fileModifiedAt(workspaceRoot: string, gitPath: string): string | undefined {
-  try {
-    return fs.statSync(path.join(workspaceRoot, gitPath)).mtime.toISOString()
-  } catch {
-    return undefined
-  }
-}
-
-/**
  * Is the file done?
  *
  * The marker lives in the frontmatter of the file. Only a markdown file can carry
@@ -74,7 +60,10 @@ export async function GET(request: NextRequest) {
         continue
       }
       if (entry.type !== 'blob') continue
-      const modifiedAt = dates.get(entry.path) ?? fileModifiedAt(workspaceRoot, entry.path)
+      // The date of the file comes out of the history of the repository —
+      // the same source for every file. The time of the working copy is not
+      // a fallback: a fresh clone gives every file the same time.
+      const modifiedAt = dates.get(entry.path)
       const done = fileIsDone(workspaceRoot, entry.path)
       items.push({
         path: entryPath,

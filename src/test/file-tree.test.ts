@@ -19,6 +19,28 @@ describe('sortTreeByTimestamp', () => {
     // the input stays untouched, so toggling back renders the name order again
     expect(tree[1].name).toBe('never.md')
   })
+
+  it('orders by the real time, not by the text of the date', () => {
+    // 09:03:35+01:00 is 08:03:35 UTC, 09:00:00+00:00 is 09:00:00 UTC —
+    // the second one is the newer commit, although its text is the smaller one.
+    const tree = buildTree([
+      { path: 'offset.md', type: 'file', modifiedAt: '2026-12-13T09:03:35+01:00' },
+      { path: 'utc.md', type: 'file', modifiedAt: '2026-12-13T09:00:00+00:00' },
+    ])
+
+    const sorted = sortTreeByTimestamp(tree)
+    expect(sorted.map((node) => node.name)).toEqual(['utc.md', 'offset.md'])
+  })
+
+  it('puts a file with a date that cannot be read behind the others', () => {
+    const tree = buildTree([
+      { path: 'broken.md', type: 'file', modifiedAt: 'not a date' },
+      { path: 'new.md', type: 'file', modifiedAt: '2026-12-01T00:00:00Z' },
+    ])
+
+    const sorted = sortTreeByTimestamp(tree)
+    expect(sorted.map((node) => node.name)).toEqual(['new.md', 'broken.md'])
+  })
 })
 
 describe('buildTree', () => {
