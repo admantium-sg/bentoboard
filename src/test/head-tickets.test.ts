@@ -147,7 +147,6 @@ describe('projects reads without a checkout', () => {
       await git(['remote', 'add', 'origin', `file://${remoteDir}`], seedDir)
       await git(['push', 'origin', 'main'], seedDir)
       await cloneProject({ dir: cloneDir, remoteUrl: `file://${remoteDir}`, branch: 'main', token: TOKEN })
-      await git(['fetch', '--unshallow'], cloneDir)
 
       const files = await ticketFiles(cloneDir, 'bentoboard/projects/demo')
       expect(files.map((file) => file.modifiedAt).sort()).toEqual([
