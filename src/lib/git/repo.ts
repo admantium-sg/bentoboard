@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import {
   chmodSync,
@@ -248,6 +248,57 @@ export async function readBlobBytes(repo: GitRepo, oid: string): Promise<Buffer>
     maxBuffer: 64 * 1024 * 1024,
   })
   return result.stdout
+}
+
+/**
+ * Run a git process that reads its input from the standard input.
+ *
+ * `git cat-file --batch` answers with the content of every blob it was asked
+ * for, in one process.
+ */
+function runGitWithInput(repo: GitRepo, args: string[], input: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn('git', args, { cwd: repo.dir, env: repo.env as NodeJS.ProcessEnv })
+    const chunks: Buffer[] = []
+    child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk))
+    child.stderr.on('data', () => {})
+    child.on('error', reject)
+    child.on('close', (code) => {
+      if (code !== 0) {
+        reject(new Error(`git failed: git ${args[0] ?? ''} exited with ${code}`))
+        return
+      }
+      // The bytes are read as they are: the content of a blob can be binary.
+      resolve(Buffer.concat(chunks).toString('binary'))
+    })
+    child.stdin.end(input)
+  })
+}
+
+/**
+ * Read several blobs at once.
+ *
+ * One process reads all of them: the file list of the board holds hundreds of
+ * files, and a process per file is slow.
+ */
+export async function readBlobs(repo: GitRepo, oids: string[]): Promise<Map<string, Buffer>> {
+  const contents = new Map<string, Buffer>()
+  const unique = [...new Set(oids)]
+  if (unique.length === 0) return contents
+
+  const output = await runGitWithInput(repo, ['cat-file', '--batch'], `${unique.join('\n')}\n`)
+
+  // The answer of every blob: "<oid> <type> <size>\n<content>\n"
+  let offset = 0
+  for (const oid of unique) {
+    const newline = output.indexOf('\n', offset)
+    if (newline === -1) break
+    const size = Number(output.slice(offset, newline).split(' ')[2])
+    if (!Number.isFinite(size)) break
+    contents.set(oid, Buffer.from(output.slice(newline + 1, newline + 1 + size), 'binary'))
+    offset = newline + 1 + size + 1
+  }
+  return contents
 }
 
 /**
