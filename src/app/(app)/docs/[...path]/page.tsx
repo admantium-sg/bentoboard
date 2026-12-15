@@ -1,15 +1,17 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
 import { useBentoStore } from '@/lib/store'
 
 import { Button } from '@/components/ui/Button'
 import { DeleteDialog } from '@/components/files/DeleteDialog'
+import { ImagePicker } from '@/components/files/ImagePicker'
+import { Dialog } from '@/components/ui/Dialog'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
 import { MarkdownView } from '@/components/markdown/MarkdownView'
-import { ChevronLeft, Check, RotateCcw, Trash2 } from 'lucide-react'
+import { ChevronLeft, Check, Image as ImageIcon, RotateCcw, Trash2 } from 'lucide-react'
 import { pathHref } from '@/lib/path-href'
 import { categoryOfPath } from '@/lib/board'
 import { encodePathSegments, pathFromRoute } from '@/lib/path-decode'
@@ -17,21 +19,12 @@ import { deletePaths } from '@/lib/utils'
 import { lastExplorerPath } from '@/lib/explorer-path'
 import { isDoneContent, markDoneContent, markOpenContent } from '@/lib/done-marker'
 import { imageAnchor, imageExtension } from '@/lib/image-assets'
+import { refusedImages, uploadImage } from '@/lib/image-upload'
 
 interface DocumentImage {
   path: string
   name: string
   size: number
-}
-
-/** The bytes of a file as base64, in chunks that do not blow the stack. */
-async function toBase64(file: File): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  let binary = ''
-  for (let offset = 0; offset < bytes.length; offset += 8192) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192))
-  }
-  return btoa(binary)
 }
 
 /** The text with the insertion at the given place. */
@@ -61,8 +54,13 @@ export default function DocEditorPage() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [images, setImages] = useState<DocumentImage[]>([])
   const [isUploading, setIsUploading] = useState(false)
+  const [uploading, setUploading] = useState<{ name: string; index: number; total: number } | null>(null)
+  const [uploadMessage, setUploadMessage] = useState<string | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [deletingImage, setDeletingImage] = useState<string | null>(null)
+  const [isAttachmentsOpen, setIsAttachmentsOpen] = useState(false)
+  // The cursor of the textarea: an image that is dropped goes where the user writes.
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     if (!path) return
@@ -127,46 +125,66 @@ export default function DocEditorPage() {
     return () => controller.abort()
   }, [path])
 
-  /** An image is dropped on the editor: it is stored and the anchor is inserted. */
-  async function handleDrop(event: React.DragEvent<HTMLTextAreaElement>) {
-    event.preventDefault()
-    setIsDragging(false)
+  /** The images are stored and the anchors are put into the text. */
+  async function storeImages(files: File[]) {
     if (!path) return
-    const files = Array.from(event.dataTransfer?.files ?? [])
-    if (files.length === 0) return
 
-    let index = event.currentTarget.selectionStart ?? content.length
+    const refused = refusedImages(files)
+    if (refused.length > 0) {
+      showError(`Only PNG and JPEG images are supported: ${refused.join(', ')}`)
+    }
+    const images = files.filter((file) => imageExtension(file.name) !== null)
+    if (images.length === 0) return
+
+    let cursor = textareaRef.current?.selectionStart ?? content.length
     let text = content
+    let stored = 0
     setIsUploading(true)
+    setUploadMessage(null)
     try {
-      for (const file of files) {
-        if (imageExtension(file.name) === null) {
-          showError(`Only PNG and JPEG images are supported: ${file.name}`)
-          continue
-        }
-        const base64 = await toBase64(file)
-        const res = await fetch('/api/fs/images', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ document: path, name: file.name, content: base64 }),
-        })
-        if (!res.ok) {
-          const data = await res.json().catch(() => null)
-          const reason = data && typeof data.error === 'string' ? data.error : null
-          throw new Error(reason ?? `Failed to upload the image (${res.status})`)
-        }
-        const data = await res.json()
-        const anchor = imageAnchor(file.name.replace(/\.[^.]+$/, ''), String(data.link ?? ''))
-        text = insertAt(text, index, anchor)
-        index += anchor.length
+      for (const [index, file] of images.entries()) {
+        setUploading({ name: file.name, index: index + 1, total: images.length })
+        const link = await uploadImage(path, file)
+        const anchor = imageAnchor(file.name.replace(/\.[^.]+$/, ''), link)
+        text = insertAt(text, cursor, anchor)
+        cursor += anchor.length
+        stored += 1
       }
       setContent(text)
+      // The anchor has to be seen: the editor shows the text with the image in it.
+      setIsEditing(true)
       await refreshImages()
+      setUploadMessage(`${stored} image${stored === 1 ? '' : 's'} stored`)
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Failed to upload the image')
     } finally {
       setIsUploading(false)
+      setUploading(null)
     }
+  }
+
+  /** A file is dragged over the page: the drop zone shows itself. */
+  function handlePageDragOver(event: React.DragEvent<HTMLDivElement>) {
+    const types = Array.from(event.dataTransfer?.types ?? [])
+    if (!types.includes('Files')) return
+    event.preventDefault()
+    setIsDragging(true)
+  }
+
+  function handlePageDragLeave(event: React.DragEvent<HTMLDivElement>) {
+    // The pointer goes into a child of the page: the zone stays open.
+    const target = event.relatedTarget
+    if (target !== null && event.currentTarget.contains(target as Node)) return
+    setIsDragging(false)
+  }
+
+  /** An image is dropped anywhere on the page: it is stored. */
+  function handlePageDrop(event: React.DragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    setIsDragging(false)
+    const files = Array.from(event.dataTransfer?.files ?? [])
+    if (files.length === 0) return
+    void storeImages(files)
   }
 
   /** An image is deleted: the file and every reference to it go away. */
@@ -346,7 +364,23 @@ export default function DocEditorPage() {
   }
 
   return (
-    <div className="animate-fade-in max-w-5xl">
+    <div
+      className="animate-fade-in max-w-5xl relative"
+      onDragOver={handlePageDragOver}
+      onDragLeave={handlePageDragLeave}
+      onDrop={handlePageDrop}
+    >
+      {/* The drop zone: an image goes into the document, wherever it is dropped. */}
+      {isDragging && (
+        <div
+          className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none rounded-xl"
+          style={{ background: 'var(--glass-bg)', border: '2px dashed var(--accent)' }}
+        >
+          <p className="text-[14px]" style={{ color: 'var(--text-primary)' }}>
+            Drop the image here
+          </p>
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <button
@@ -358,6 +392,22 @@ export default function DocEditorPage() {
         </button>
 
         <div className="flex items-center gap-2">
+          <ImagePicker
+            files={[]}
+            onChange={(files) => {
+              void storeImages(files)
+            }}
+            label="Add image"
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<ImageIcon size={14} />}
+            onClick={() => setIsAttachmentsOpen(true)}
+            title="The images of this document"
+          >
+            Images ({images.length})
+          </Button>
           <Button
             variant="ghost"
             size="sm"
@@ -406,6 +456,15 @@ export default function DocEditorPage() {
           )}
         </div>
       </div>
+
+      {/* The state of the upload */}
+      {(isUploading || uploadMessage !== null) && (
+        <p role="status" className="mb-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+          {isUploading
+            ? `Storing ${uploading?.name ?? 'the image'}… (${uploading?.index ?? 1} of ${uploading?.total ?? 1})`
+            : uploadMessage}
+        </p>
+      )}
 
       {/* Path */}
       <div className="mb-4">
@@ -456,23 +515,13 @@ export default function DocEditorPage() {
       {isEditing ? (
         <div className="space-y-4">
           <textarea
+            ref={textareaRef}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            onDragOver={(e) => {
-              e.preventDefault()
-              setIsDragging(true)
-            }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={handleDrop}
             className="input-glass w-full min-h-[500px] font-mono text-[13px] leading-relaxed p-4"
             style={isDragging ? { borderColor: 'var(--accent)' } : undefined}
             placeholder="Enter markdown content..."
           />
-          {isUploading && (
-            <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-              The image is being stored…
-            </p>
-          )}
           <div
             className="glass-card p-4 text-[13px]"
             style={{ color: 'var(--text-muted)' }}
@@ -488,6 +537,48 @@ export default function DocEditorPage() {
         </div>
       )}
       <ErrorPopup error={error} onDismiss={dismissError} />
+      <Dialog
+        isOpen={isAttachmentsOpen}
+        onClose={() => setIsAttachmentsOpen(false)}
+        title="Attachments"
+        description="The images of this document"
+      >
+        {images.length === 0 ? (
+          <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
+            The document has no images.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {images.map((image) => (
+              <li key={image.path} className="flex items-center gap-3">
+                <Image
+                  src={`/api/fs/raw?path=${encodeURIComponent(image.path)}`}
+                  alt={image.name}
+                  width={48}
+                  height={48}
+                  unoptimized
+                  className="rounded object-cover"
+                  style={{ border: '1px solid var(--border-subtle)' }}
+                />
+                <span className="flex-1 text-[13px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                  {image.name}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<Trash2 size={14} />}
+                  onClick={() => handleDeleteImage(image)}
+                  disabled={deletingImage === image.path}
+                  aria-label={`Delete ${image.name}`}
+                  title="Delete the image"
+                >
+                  Delete
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Dialog>
       <DeleteDialog
         isOpen={isDeleteDialogOpen}
         onClose={() => setIsDeleteDialogOpen(false)}
