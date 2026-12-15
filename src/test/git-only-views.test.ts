@@ -44,6 +44,7 @@ interface TreeNode {
   name: string
   path?: string
   modifiedAt?: string
+  done?: boolean
   children?: TreeNode[]
 }
 
@@ -77,6 +78,7 @@ beforeAll(async () => {
 
   const files: Record<string, string> = {
     'note.md': '# Committed\n',
+    'done.md': '---\nstatus: done\n---\n\n# Done\n',
     'README.md': '# Readme\n',
     'CHANGELOG.md': '# Changelog\n',
     'CONTRIBUTING.md': '# Contributing\n',
@@ -117,6 +119,9 @@ beforeAll(async () => {
 
   // Files that exist only in the working copy, without a commit.
   await writeFile(path.join(repoDir, 'scratch.md'), '# Scratch\n')
+  // The working copy of a committed file carries the marker of a done file —
+  // the commit does not. The marker of the repository is the one that counts.
+  await writeFile(path.join(repoDir, 'note.md'), '---\nstatus: done\n---\n\n# Committed\n')
   await mkdir(path.join(repoDir, 'bentoboard/research/topic'), { recursive: true })
   await writeFile(path.join(repoDir, 'bentoboard/research/topic/uncommitted.md'), '# Uncommitted\n')
   await mkdir(path.join(repoDir, 'bentoboard/projects/demo/backlog'), { recursive: true })
@@ -180,6 +185,41 @@ describe('the repository is the only source of truth', () => {
 
     expect(dates.get('later.md')).toBe('2026-02-01T00:00:00.000Z')
     expect(dates.get('note.md')).toBe('2026-01-01T00:00:00.000Z')
+  })
+
+  it('shows the marker of the committed file', async () => {
+    const response = await listRoute.GET(apiRequest('/api/fs/file-list?path='))
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as { tree: TreeNode[] }
+    const markers = new Map<string, boolean>()
+    const walk = (nodes: TreeNode[]): void => {
+      for (const node of nodes) {
+        if (node.path !== undefined) markers.set(node.path, node.done === true)
+        walk(node.children ?? [])
+      }
+    }
+    walk(data.tree)
+
+    expect(markers.get('done.md')).toBe(true)
+  })
+
+  it('does not show the marker of the working copy', async () => {
+    const response = await listRoute.GET(apiRequest('/api/fs/file-list?path='))
+    expect(response.status).toBe(200)
+
+    const data = (await response.json()) as { tree: TreeNode[] }
+    const markers = new Map<string, boolean>()
+    const walk = (nodes: TreeNode[]): void => {
+      for (const node of nodes) {
+        if (node.path !== undefined) markers.set(node.path, node.done === true)
+        walk(node.children ?? [])
+      }
+    }
+    walk(data.tree)
+
+    // The working copy of the file says `status: done`, the commit does not.
+    expect(markers.get('note.md')).toBe(false)
   })
 
   it('does not list a file that is only on disk', async () => {
