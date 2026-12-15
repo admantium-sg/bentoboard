@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
-import fs from 'fs'
 import path from 'path'
 
 import { buildTree, type TreeEntryInput } from '@/lib/file-tree'
 import { isDoneContent } from '@/lib/done-marker'
-import { baseGitEnv, lastCommitDates, listTreeRecursiveWithDirs, type GitRepo } from '@/lib/git/repo'
+import {
+  baseGitEnv,
+  lastCommitDates,
+  listTreeRecursiveWithDirs,
+  readBlobs,
+  type GitRepo,
+} from '@/lib/git/repo'
 import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
@@ -15,13 +20,9 @@ import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspa
  * The marker lives in the frontmatter of the file. Only a markdown file can carry
  * one, so the other files are never read.
  */
-function fileIsDone(workspaceRoot: string, gitPath: string): boolean {
-  if (!gitPath.toLowerCase().endsWith('.md')) return false
-  try {
-    return isDoneContent(fs.readFileSync(path.join(workspaceRoot, gitPath), 'utf-8'))
-  } catch {
-    return false
-  }
+function fileIsDone(content: string | undefined): boolean {
+  if (content === undefined) return false
+  return isDoneContent(content)
 }
 
 /**
@@ -48,6 +49,20 @@ export async function GET(request: NextRequest) {
 
     const entries = await listTreeRecursiveWithDirs(repo, 'HEAD', gitPath)
     const dates = await lastCommitDates(repo, gitPath).catch(() => new Map<string, string>())
+
+    // The done marker is read out of HEAD, like the tree and the dates: the
+    // working copy is the staging area, the repository is the truth. The
+    // content of every markdown file is read in one go.
+    const markdownOids = entries
+      .filter(
+        (entry) =>
+          entry.type === 'blob' &&
+          entry.mode !== '120000' &&
+          entry.path.toLowerCase().endsWith('.md')
+      )
+      .map((entry) => entry.oid)
+    const contents = await readBlobs(repo, markdownOids)
+
     const items: TreeEntryInput[] = []
     for (const entry of entries) {
       if (entry.mode === '120000') continue
@@ -64,7 +79,7 @@ export async function GET(request: NextRequest) {
       // the same source for every file. The time of the working copy is not
       // a fallback: a fresh clone gives every file the same time.
       const modifiedAt = dates.get(entry.path)
-      const done = fileIsDone(workspaceRoot, entry.path)
+      const done = fileIsDone(contents.get(entry.oid)?.toString('utf-8'))
       items.push({
         path: entryPath,
         type: 'file',
