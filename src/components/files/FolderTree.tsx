@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDownWideNarrow, ChevronDown, ChevronRight, Check, FileText, Folder, FolderOpen, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Check, FileText, Folder, FolderOpen, Trash2 } from 'lucide-react'
 
 import { DeleteDialog } from '@/components/files/DeleteDialog'
+import { SortToggle } from '@/components/files/SortToggle'
 import { formatTimestamp } from '@/lib/format-date'
 import { countTree, filterTree, sortTreeByTimestamp, type TreeNode } from '@/lib/file-tree'
 import { isDocumentPath } from '@/lib/document-scope'
@@ -281,16 +282,12 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
             {`${selected.length} selected`}
           </span>
         )}
-        <button
-          type="button"
-          onClick={() => setSortByTimestamp((previous) => !previous)}
-          aria-pressed={sortByTimestamp}
-          className="ml-auto p-1 rounded-lg transition-opacity opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-[var(--nav-item-hover)]"
-          title={sortByTimestamp ? 'Sort files by name' : 'Sort files by modification time'}
-          aria-label={sortByTimestamp ? 'Sort files by name' : 'Sort files by modification time'}
-        >
-          <ArrowDownWideNarrow size={14} style={{ color: sortByTimestamp ? 'var(--accent-text)' : 'var(--text-muted)' }} />
-        </button>
+        <SortToggle
+          active={sortByTimestamp}
+          onToggle={() => setSortByTimestamp((previous) => !previous)}
+          visible={false}
+          className="ml-auto"
+        />
       </div>
       {deleteError !== null && (
         <p role="alert" className="px-3 py-2 text-[12px]" style={{ color: 'var(--text-danger, #f87171)' }}>

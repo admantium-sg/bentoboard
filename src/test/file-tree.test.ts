@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildTree, countTree, filterTree, flattenFiles, sortTreeByTimestamp } from '../lib/file-tree'
+import { buildTree, countTree, filterTree, flattenFiles, sortFilesByTimestamp, sortTreeByTimestamp } from '../lib/file-tree'
 
 describe('sortTreeByTimestamp', () => {
   it('orders the files of every folder by time, newest first, and keeps folders in place', () => {
@@ -40,6 +40,30 @@ describe('sortTreeByTimestamp', () => {
 
     const sorted = sortTreeByTimestamp(tree)
     expect(sorted.map((node) => node.name)).toEqual(['new.md', 'broken.md'])
+  })
+})
+
+describe('sortFilesByTimestamp', () => {
+  it('orders a flat list of files by time, newest first, and keeps the input untouched', () => {
+    const files = flattenFiles(buildTree([
+      { path: 'ideas/old.md', type: 'file', modifiedAt: '2026-01-01T00:00:00Z' },
+      { path: 'new.md', type: 'file', modifiedAt: '2026-12-01T00:00:00Z' },
+      { path: 'never.md', type: 'file' },
+    ]))
+
+    const sorted = sortFilesByTimestamp(files)
+    expect(sorted.map((file) => file.name)).toEqual(['new.md', 'old.md', 'never.md'])
+    // the input stays untouched, so toggling back renders the name order again
+    expect(files.map((file) => file.name)).toEqual(['old.md', 'never.md', 'new.md'])
+  })
+
+  it('orders by the real time, not by the text of the date', () => {
+    const files = flattenFiles(buildTree([
+      { path: 'offset.md', type: 'file', modifiedAt: '2026-12-13T09:03:35+01:00' },
+      { path: 'utc.md', type: 'file', modifiedAt: '2026-12-13T09:00:00+00:00' },
+    ]))
+
+    expect(sortFilesByTimestamp(files).map((file) => file.name)).toEqual(['utc.md', 'offset.md'])
   })
 })
 
