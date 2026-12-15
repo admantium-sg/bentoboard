@@ -1,4 +1,10 @@
-import type { KanbanTicket, KanbanCardSize, PhaseHistoryEntry } from './types'
+import type {
+  KanbanTicket,
+  KanbanCardSize,
+  PhaseHistoryEntry,
+  TicketTask,
+  AcceptanceCriterion,
+} from './types'
 
 /**
  * The sizes of a card on the board, in the order of the selector.
@@ -66,6 +72,34 @@ export function creationDate(ticket: KanbanTicket): { date: string; title: strin
   if (oldest) return { date: dayOf(oldest.date), title: oldest.date }
   if (ticket.modifiedAt) return { date: dayOf(ticket.modifiedAt), title: ticket.modifiedAt }
   return null
+}
+
+/**
+ * The order of the tasks on a card: the open ones first, the finished ones below.
+ *
+ * The tasks of a ticket are written top down and are ticked off in that order,
+ * so the finished ones sit at the top of the file. A card that takes the first
+ * lines of the file would show the history of the ticket and hide the work
+ * that is still to do.
+ *
+ * The order of the file is kept inside each group — the open tasks keep the
+ * order of the file, the finished ones too. Only the card uses this order:
+ * the ticket file, the parsers and the ticket page keep the order of the file.
+ */
+export function cardTaskOrder(tasks: TicketTask[]): TicketTask[] {
+  return [...tasks.filter((task) => !task.checked), ...tasks.filter((task) => task.checked)]
+}
+
+/**
+ * The order of the acceptance criteria on a card: the open ones first.
+ *
+ * The same rule as `cardTaskOrder` — the criteria have the same shape.
+ */
+export function cardCriteriaOrder(criteria: AcceptanceCriterion[]): AcceptanceCriterion[] {
+  return [
+    ...criteria.filter((criterion) => !criterion.checked),
+    ...criteria.filter((criterion) => criterion.checked),
+  ]
 }
 
 /**

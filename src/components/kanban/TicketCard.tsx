@@ -5,7 +5,7 @@ import Link from 'next/link'
 import type { KanbanTicket } from '@/lib/types'
 import { GripVertical } from 'lucide-react'
 import { useBentoStore } from '@/lib/store'
-import { creationDate, newestPhaseEntry } from '@/lib/kanban-card'
+import { creationDate, newestPhaseEntry, cardTaskOrder, cardCriteriaOrder } from '@/lib/kanban-card'
 import { newestPhaseEntries } from '@/lib/kanban-order'
 
 interface TicketCardProps {
@@ -162,7 +162,7 @@ export function TicketCard({ ticket }: TicketCardProps) {
               </div>
               {cardSize === 'full' && (
                 <div className="space-y-1">
-                  {ticket.tasks.slice(0, 5).map((task, idx) => (
+                  {cardTaskOrder(ticket.tasks).slice(0, 5).map((task, idx) => (
                     <div key={idx} className="flex items-start gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
                       <span style={{ color: task.checked ? 'var(--success)' : 'var(--text-muted)' }}>
                         {task.checked ? '✓' : '○'}
@@ -216,7 +216,7 @@ export function TicketCard({ ticket }: TicketCardProps) {
                 />
               </div>
               <div className="space-y-1">
-                {ticket.acceptanceCriteria.slice(0, 3).map((ac, idx) => {
+                {cardCriteriaOrder(ticket.acceptanceCriteria).slice(0, 3).map((ac, idx) => {
                   return (
                     <div key={idx} className="flex items-start gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
                       <span style={{ color: ac.checked ? 'var(--success)' : 'var(--text-muted)' }}>
