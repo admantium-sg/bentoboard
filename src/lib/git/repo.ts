@@ -260,41 +260,121 @@ export async function lastCommitTime(repo: GitRepo): Promise<string> {
   return (await runGit(repo, ['log', '-1', '--format=%cI'])).trim()
 }
 
-/** How many commits the date lookup walks back at most. */
-const LAST_COMMIT_LIMIT = 500
-
 /**
  * The date of the last commit that touched a path.
  *
- * One `git log` run for the whole folder: the output holds the commit date
- * and the paths that commit changed. The log is newest first, so the first
- * hit for a path is its last change. The keys are the paths of the
- * repository root, the values are ISO dates.
+ * The whole history is read: one `git log` pass holds the commit date and
+ * the paths of every commit, so every file gets the date of its last
+ * change. The log is newest first, so the first hit for a path is its last
+ * change. The keys are the paths of the repository root, the values are
+ * ISO dates in UTC.
  *
- * The history walk is limited to the last commits. A file that was changed
- * earlier has no entry and needs a fallback.
+ * The history of a repository with a long past is expensive to read, so the
+ * map is kept in memory and is only extended with the commits that came
+ * after the last read.
  */
 export async function lastCommitDates(
   repo: GitRepo,
-  gitPath: string,
-  limit: number = LAST_COMMIT_LIMIT
+  gitPath: string
 ): Promise<Map<string, string>> {
-  const args = ['log', `-n${limit}`, '--format=%x00%cI', '--name-only']
-  if (gitPath !== '') args.push('--', gitPath)
-  const output = await runGit(repo, args)
+  const all = await historyDates(repo)
+  if (gitPath === '') return all
+
+  const prefix = `${gitPath}/`
+  const dates = new Map<string, string>()
+  for (const [path, date] of all) {
+    if (path === gitPath || path.startsWith(prefix)) dates.set(path, date)
+  }
+  return dates
+}
+
+/** The dates of the history of a repository, with the commit they were read at. */
+interface HistoryDates {
+  head: string
+  dates: Map<string, string>
+}
+
+/** The history of every repository that was read, by the directory of the clone. */
+const historyCache = new Map<string, HistoryDates>()
+
+/**
+ * The date of the last change of every file of the repository.
+ *
+ * The map is cached per clone and is extended with the commits that came
+ * after the last read — a repository that is pushed to every few minutes
+ * costs one pass over its history, not one pass per request.
+ */
+async function historyDates(repo: GitRepo): Promise<Map<string, string>> {
+  const head = (await runGit(repo, ['rev-parse', 'HEAD'])).trim()
+  const cached = historyCache.get(repo.dir)
+  if (cached !== undefined && cached.head === head) return cached.dates
 
   const dates = new Map<string, string>()
+  if (cached !== undefined && (await isAncestor(repo, cached.head, head))) {
+    // The commits that came after the last read are the newest ones, so they
+    // win over the date that is already in the map.
+    for (const [path, date] of cached.dates) dates.set(path, date)
+    await readHistory(repo, [`${cached.head}..${head}`], dates)
+  } else {
+    await readHistory(repo, [], dates)
+  }
+
+  historyCache.set(repo.dir, { head, dates })
+  return dates
+}
+
+/**
+ * Read the history of the repository into the map.
+ *
+ * The log is newest first, so the first hit for a path is its last change.
+ * A path that is already in the map is overwritten — the commits of this
+ * walk are newer than the ones that were read before.
+ */
+async function readHistory(
+  repo: GitRepo,
+  range: string[],
+  dates: Map<string, string>
+): Promise<void> {
+  const output = await runGit(repo, ['log', '--format=%x00%cI', '--name-only', ...range])
+
+  const seen = new Set<string>()
   for (const record of output.split('\0')) {
     const lines = record.split('\n')
     const date = lines[0]?.trim()
     if (date === undefined || date === '') continue
+    const iso = toUtcIso(date)
     for (const line of lines.slice(1)) {
       const filePath = line.trim()
       if (filePath === '') continue
-      if (!dates.has(filePath)) dates.set(filePath, date)
+      if (seen.has(filePath)) continue
+      seen.add(filePath)
+      dates.set(filePath, iso)
     }
   }
-  return dates
+}
+
+/**
+ * The date of a commit in UTC.
+ *
+ * The commit date carries the offset of the machine that made the commit:
+ * `2026-12-13T09:03:35+01:00` is 08:03 UTC. Two dates in the same format can
+ * only be compared as points in time, so the offset is taken away once and
+ * the browser and the server read the same string.
+ */
+function toUtcIso(date: string): string {
+  const time = Date.parse(date)
+  if (Number.isNaN(time)) return date
+  return new Date(time).toISOString()
+}
+
+/** Whether the first commit is an ancestor of the second one. */
+async function isAncestor(repo: GitRepo, older: string, newer: string): Promise<boolean> {
+  try {
+    await runGit(repo, ['merge-base', '--is-ancestor', older, newer])
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Whether a path holds anything in HEAD. */

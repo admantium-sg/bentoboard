@@ -191,8 +191,35 @@ describe('git repository wrapper', () => {
 
     const dates = await lastCommitDates(repo, '')
 
-    expect(dates.get('note.md')).toBe((await git(['show', '-s', '--format=%cI', 'HEAD'], repoDir)).trim())
-    expect(dates.get('shared.md')).toBe((await git(['show', '-s', '--format=%cI', 'HEAD^'], repoDir)).trim())
+    // The dates are in UTC, so the browser and the server read the same string.
+    expect(dates.get('note.md')).toBe(new Date((await git(['show', '-s', '--format=%cI', 'HEAD'], repoDir)).trim()).toISOString())
+    expect(dates.get('shared.md')).toBe(new Date((await git(['show', '-s', '--format=%cI', 'HEAD^'], repoDir)).trim()).toISOString())
+  })
+
+  it('takes the date of a file from the history, not from the working copy', async () => {
+    const { repo, repoDir } = await cloneFixture('last-dates-history')
+    await materialize(repo)
+    await writeFile(path.join(repoDir, 'note.md'), 'changed in the working copy\n')
+    const committed = new Date((await git(['show', '-s', '--format=%cI', 'HEAD'], repoDir)).trim()).toISOString()
+
+    const dates = await lastCommitDates(repo, '')
+
+    expect(dates.get('note.md')).toBe(committed)
+  })
+
+  it('keeps the dates up to date when a commit comes in', async () => {
+    const { repo, repoDir } = await cloneFixture('last-dates-new-commit')
+    await materialize(repo)
+    const before = await lastCommitDates(repo, '')
+
+    await writeFile(path.join(repoDir, 'later.md'), 'later\n')
+    await git(['add', '--', 'later.md'], repoDir)
+    await git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'docs: add a file'], repoDir)
+
+    const after = await lastCommitDates(repo, '')
+
+    expect(after.get('later.md')).toBe(new Date((await git(['show', '-s', '--format=%cI', 'HEAD'], repoDir)).trim()).toISOString())
+    expect(after.get('note.md')).toBe(before.get('note.md'))
   })
 
   it('limits the date lookup to the commits of a folder', async () => {
