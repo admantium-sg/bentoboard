@@ -113,6 +113,22 @@ describe('the images of a document', () => {
     expect(listed.images.map((image: { path: string }) => image.path)).toEqual(['note.assets/photo.png'])
   })
 
+  it('are read from HEAD, not from the working copy', async () => {
+    await cloneFixture('image-head')
+
+    // The image is in the working copy, but it was never committed.
+    await mkdir(path.join(repoDir, 'note.assets'), { recursive: true })
+    await writeFile(path.join(repoDir, 'note.assets', 'ghost.png'), Buffer.from(PNG, 'base64'))
+
+    const list = await imagesRoute.GET(
+      new NextRequest('http://localhost/api/fs/images?document=note.md', {
+        headers: { cookie: 'bb_session=token' },
+      })
+    )
+    const listed = await list.json()
+    expect(listed.images).toEqual([])
+  })
+
   it('refuse a file that is not an image and write nothing', async () => {
     await cloneFixture('image-refused')
 
