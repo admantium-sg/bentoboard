@@ -5,7 +5,7 @@ import path from 'path'
 
 import { commitAndPublish } from '@/lib/git/publish'
 import { runSerialized } from '@/lib/git/queue'
-import { headFile, readBlob, runGit, type GitRepo } from '@/lib/git/repo'
+import { headFile, listTree, readBlob, runGit, type GitRepo } from '@/lib/git/repo'
 import {
   assetsFolderFor,
   imageExtension,
@@ -34,18 +34,20 @@ function relative(root: string, fullPath: string): string {
   return path.relative(root, fullPath).split(path.sep).join('/')
 }
 
-/** The images that are in the folder of a document. */
-function imagesIn(root: string, folder: string): Array<{ path: string; name: string; size: number }> {
-  const full = path.join(root, folder)
-  if (!fs.existsSync(full)) return []
-  return fs
-    .readdirSync(full)
-    .filter((name) => isImagePath(name))
-    .sort()
-    .map((name) => {
-      const stats = fs.statSync(path.join(full, name))
-      return { path: relative(root, path.join(full, name)), name, size: stats.size }
-    })
+/** The images that are in the folder of a document — the folder of `HEAD`. */
+async function imagesIn(repo: GitRepo, folder: string): Promise<Array<{ path: string; name: string; size: number }>> {
+  // The folder is a tree of `HEAD`: its content is listed by the id of the tree.
+  const trees = await listTree(repo, 'HEAD', folder)
+  const tree = trees.find((entry) => entry.type === 'tree')
+  if (tree === undefined) return []
+  const entries = await listTree(repo, tree.oid, '')
+  return entries
+    .filter((entry) => entry.type === 'blob' && isImagePath(entry.path))
+    .map((entry) => ({
+      path: `${tree.path}/${entry.path}`,
+      name: path.basename(entry.path),
+      size: entry.size,
+    }))
 }
 
 export async function GET(request: NextRequest) {
@@ -59,7 +61,8 @@ export async function GET(request: NextRequest) {
     realInside(workspaceRoot, documentPath)
 
     const folder = assetsFolderFor(documentPath)
-    return NextResponse.json({ folder, images: imagesIn(workspaceRoot, folder) })
+    const gitFolder = gitPathFor(workspaceRoot, path.join(workspaceRoot, folder))
+    return NextResponse.json({ folder, images: await imagesIn(workspace.repo, gitFolder) })
   } catch (error) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })

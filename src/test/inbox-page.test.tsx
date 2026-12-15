@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 function treeResponse(): Response {
@@ -32,6 +32,56 @@ describe('inbox page', () => {
     vi.unstubAllGlobals()
     // the order of the inbox lives in a cookie, it must not leak into the next test
     document.cookie = 'bentoboard:inbox-sort=; path=/; max-age=0'
+  })
+
+  it('takes the attachments of a new note', async () => {
+    const calls: Array<{ url: string; method: string; body: unknown }> = []
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : null })
+      if (url === '/api/fs/images') {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            path: 'bentoboard/inbox/idea.assets/photo.png',
+            name: 'photo.png',
+            link: 'idea.assets/photo.png',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      if (method === 'POST') {
+        return new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return treeResponse()
+    }))
+
+    const { default: InboxPage } = await import('../app/(app)/inbox/page')
+    render(createElement(InboxPage))
+    await screen.findByText('first.md')
+
+    fireEvent.click(screen.getByRole('button', { name: /New File/ }))
+    const dialog = await screen.findByRole('dialog')
+
+    const input = within(dialog).getByLabelText('Add image')
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'photo.png', { type: 'image/png' })
+    fireEvent.change(input, { target: { files: [file] } })
+    // the picked image is shown in the dialog
+    expect(within(dialog).getByText('photo.png')).toBeTruthy()
+
+    fireEvent.change(within(dialog).getByPlaceholderText('My new item'), { target: { value: 'Idea' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => {
+      const post = calls.find((call) => call.url === '/api/fs/images' && call.method === 'POST')
+      expect(post).toBeTruthy()
+      expect((post?.body as { document: string }).document).toBe('bentoboard/inbox/idea.md')
+      expect((post?.body as { name: string }).name).toBe('photo.png')
+    })
   })
 
   it('shows the files of the inbox as a flat list', async () => {
