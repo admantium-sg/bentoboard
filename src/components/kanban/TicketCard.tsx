@@ -105,10 +105,13 @@ export function TicketCard({ ticket }: TicketCardProps) {
             </div>
           </div>
 
-          {/* Title */}
+          {/* Title — the card keeps its width: the title is clamped, the full text is in the tooltip. */}
           <h3
-            className="text-[14px] font-semibold leading-snug flex-1 mb-2"
+            className={`text-[14px] font-semibold leading-snug flex-1 mb-2 break-words ${
+              cardSize === 'full' ? 'line-clamp-2' : 'line-clamp-1'
+            }`}
             style={titleStyle}
+            title={ticket.title}
           >
             {ticket.title}
           </h3>
@@ -116,10 +119,11 @@ export function TicketCard({ ticket }: TicketCardProps) {
           {/* Description — the compact card shows three lines, the full card four. */}
           {ticket.description && cardSize !== 'ultra-slim' && (
             <p
-              className={`text-[13px] leading-relaxed mb-3 ${
+              className={`text-[13px] leading-relaxed mb-3 break-words ${
                 cardSize === 'compact' ? 'line-clamp-3' : 'line-clamp-4'
               }`}
               style={{ color: 'var(--text-secondary)', opacity: isCancelled ? 0.6 : 1 }}
+              title={ticket.description}
             >
               {ticket.description}
             </p>
@@ -163,11 +167,16 @@ export function TicketCard({ ticket }: TicketCardProps) {
               {cardSize === 'full' && (
                 <div className="space-y-1">
                   {cardTaskOrder(ticket.tasks).slice(0, 5).map((task, idx) => (
-                    <div key={idx} className="flex items-start gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-                      <span style={{ color: task.checked ? 'var(--success)' : 'var(--text-muted)' }}>
+                    <div key={idx} className="flex items-start gap-2 text-[12px] min-w-0" style={{ color: 'var(--text-secondary)' }}>
+                      <span className="shrink-0" style={{ color: task.checked ? 'var(--success)' : 'var(--text-muted)' }}>
                         {task.checked ? '✓' : '○'}
                       </span>
-                      <span className={task.checked ? 'line-through' : ''}>{task.text}</span>
+                      <span
+                        className={`min-w-0 flex-1 break-words line-clamp-2 ${task.checked ? 'line-through' : ''}`}
+                        title={task.text}
+                      >
+                        {task.text}
+                      </span>
                     </div>
                   ))}
                   {totalTasks > 5 && (
@@ -218,11 +227,16 @@ export function TicketCard({ ticket }: TicketCardProps) {
               <div className="space-y-1">
                 {cardCriteriaOrder(ticket.acceptanceCriteria).slice(0, 3).map((ac, idx) => {
                   return (
-                    <div key={idx} className="flex items-start gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-                      <span style={{ color: ac.checked ? 'var(--success)' : 'var(--text-muted)' }}>
+                    <div key={idx} className="flex items-start gap-2 text-[12px] min-w-0" style={{ color: 'var(--text-secondary)' }}>
+                      <span className="shrink-0" style={{ color: ac.checked ? 'var(--success)' : 'var(--text-muted)' }}>
                         {ac.checked ? '✓' : '○'}
                       </span>
-                      <span className={ac.checked ? 'line-through' : ''}>{ac.text}</span>
+                      <span
+                        className={`min-w-0 flex-1 break-words line-clamp-2 ${ac.checked ? 'line-through' : ''}`}
+                        title={ac.text}
+                      >
+                        {ac.text}
+                      </span>
                     </div>
                   )
                 })}
@@ -243,9 +257,11 @@ export function TicketCard({ ticket }: TicketCardProps) {
               </span>
               <div className="space-y-1">
                 {ticket.questions.slice(0, 3).map((q, idx) => (
-                  <div key={idx} className="text-[12px] flex items-start gap-2" style={{ color: 'var(--text-secondary)' }}>
-                    <span>?</span>
-                    <span>{q}</span>
+                  <div key={idx} className="text-[12px] flex items-start gap-2 min-w-0" style={{ color: 'var(--text-secondary)' }}>
+                    <span className="shrink-0">?</span>
+                    <span className="min-w-0 flex-1 break-words line-clamp-2" title={q}>
+                      {q}
+                    </span>
                   </div>
                 ))}
                 {ticket.questions.length > 3 && (
@@ -266,20 +282,24 @@ export function TicketCard({ ticket }: TicketCardProps) {
               <div className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
                 {cardSize === 'compact' ? (
                   newest && (
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">{newest.phase}</span>
-                      <span>→</span>
-                      <span>{newest.date}</span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-medium shrink-0">{newest.phase}</span>
+                      <span className="shrink-0">→</span>
+                      <span className="shrink-0">{newest.date}</span>
                     </div>
                   )
                 ) : (
                   <>
                     {recent.map((h, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
-                        <span className="font-medium">{h.phase}</span>
-                        <span>→</span>
-                        <span>{h.date}</span>
-                        {h.notes && <span className="text-[10px] opacity-70">({h.notes})</span>}
+                      <div key={idx} className="flex items-center gap-2 min-w-0">
+                        <span className="font-medium shrink-0">{h.phase}</span>
+                        <span className="shrink-0">→</span>
+                        <span className="shrink-0">{h.date}</span>
+                        {h.notes && (
+                          <span className="text-[10px] opacity-70 min-w-0 truncate" title={h.notes}>
+                            ({h.notes})
+                          </span>
+                        )}
                       </div>
                     ))}
                     {ticket.phaseHistory.length > recent.length && (
