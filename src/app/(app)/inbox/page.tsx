@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { FileText, Check, Plus } from 'lucide-react'
 
@@ -8,9 +8,12 @@ import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { SortToggle } from '@/components/files/SortToggle'
 import { formatTimestamp } from '@/lib/format-date'
 import { pathHref } from '@/lib/path-href'
 import { INBOX_ROOT } from '@/lib/board'
+import { sortFilesByTimestamp } from '@/lib/file-tree'
+import { readInboxSort, writeInboxSort, type InboxSort } from '@/lib/inbox-sort'
 import { useFolderTree } from '@/lib/use-folder-tree'
 import { useExplorerPath } from '@/lib/use-explorer-path'
 
@@ -35,6 +38,21 @@ export default function InboxPage() {
   const [newFileContent, setNewFileContent] = useState('')
   const [isCreating, setIsCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  // The order lives in a cookie: the list is loaded again every 30 s and the
+  // order of the user has to survive it. The rows are built on the client, so
+  // the order of the cookie causes no mismatch of the markup.
+  const [sort, setSort] = useState<InboxSort>(readInboxSort)
+
+  const ordered = useMemo(
+    () => (sort === 'date' ? sortFilesByTimestamp(files) : files),
+    [files, sort]
+  )
+
+  function toggleSort(): void {
+    const next: InboxSort = sort === 'name' ? 'date' : 'name'
+    setSort(next)
+    writeInboxSort(next)
+  }
 
   async function handleCreateFile() {
     if (!newFileTitle.trim()) return
@@ -113,9 +131,10 @@ export default function InboxPage() {
         <div className="glass-card p-2">
           <div className="flex items-center gap-3 px-3 py-2 text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
             <span>{files.length} files</span>
+            <SortToggle active={sort === 'date'} onToggle={toggleSort} className="ml-auto" />
           </div>
           <div className="border-t" style={{ borderColor: 'var(--divider)' }}>
-            {files.map((file) => (
+            {ordered.map((file) => (
               <div
                 key={file.path}
                 className="flex items-center gap-2 py-2 px-3 hover:bg-[var(--nav-item-hover)] rounded-lg transition-colors"

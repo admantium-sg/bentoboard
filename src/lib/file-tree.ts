@@ -205,6 +205,21 @@ export function flattenFiles(nodes: TreeNode[]): FlatFile[] {
   return files
 }
 
+/**
+ * Sort a flat list of files by their last change, newest first.
+ * Files without a timestamp come last.
+ */
+export function sortFilesByTimestamp(files: FlatFile[]): FlatFile[] {
+  return [...files].sort((a, b) => {
+    const aTime = timestampValue(a.modifiedAt)
+    const bTime = timestampValue(b.modifiedAt)
+    if (aTime === null || bTime === null) {
+      return aTime === bTime ? a.name.localeCompare(b.name) : aTime === null ? 1 : -1
+    }
+    return bTime - aTime || a.name.localeCompare(b.name)
+  })
+}
+
 /** Count the files and folders of a tree. */
 export function countTree(nodes: TreeNode[]): { files: number; folders: number } {
   let files = 0
