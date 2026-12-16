@@ -11,6 +11,7 @@ The live app runs at [bentoboard.admantium.com](https://bentoboard.admantium.com
 ## Features
 
 - Edit the files of a connected GitHub repository, with markdown rendering, frontmatter and hard line breaks
+- Clickable task lists: a click on the box of a `- [ ]` item writes the file and commits the change
 - Drag-and-drop kanban boards with one folder per status
 - Multi-select file list
 - Views for projects, inbox, research, skills, workspace folders, status and settings

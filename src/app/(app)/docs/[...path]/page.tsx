@@ -18,6 +18,7 @@ import { encodePathSegments, pathFromRoute } from '@/lib/path-decode'
 import { deletePaths } from '@/lib/utils'
 import { lastExplorerPath } from '@/lib/explorer-path'
 import { isDoneContent, markDoneContent, markOpenContent } from '@/lib/done-marker'
+import { toggleTaskLine } from '@/lib/task-list'
 import { imageAnchor, imageExtension } from '@/lib/image-assets'
 import { refusedImages, uploadImage } from '@/lib/image-upload'
 
@@ -59,6 +60,8 @@ export default function DocEditorPage() {
   const [isDragging, setIsDragging] = useState(false)
   const [deletingImage, setDeletingImage] = useState<string | null>(null)
   const [isAttachmentsOpen, setIsAttachmentsOpen] = useState(false)
+  // A counter that makes the document load again: a conflict reloads the file from the repository.
+  const [reloadToken, setReloadToken] = useState(0)
   // The cursor of the textarea: an image that is dropped goes where the user writes.
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -93,7 +96,7 @@ export default function DocEditorPage() {
 
     fetchDoc()
     return () => controller.abort()
-  }, [path, encodedPath, showError])
+  }, [path, encodedPath, showError, reloadToken])
 
   /** The images of the document: every image in the folder next to it. */
   async function refreshImages() {
@@ -331,6 +334,52 @@ export default function DocEditorPage() {
     setIsEditing(false)
   }
 
+  /**
+   * A checkbox of the task list is clicked: the line of the task is flipped and
+   * the file is written through the normal document path — the change is a commit.
+   */
+  async function handleToggleTask(line: number) {
+    if (!path) return
+    const next = toggleTaskLine(content, line)
+    if (next === null) return
+
+    setIsSaving(true)
+    try {
+      const res = await fetch(`/api/docs/${encodedPath}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: next, expectedHash }),
+      })
+
+      if (res.status === 409) {
+        const data = await res.json().catch(() => ({}))
+        showError(data.message || 'Document changed since you started editing')
+        // The file in the repository is newer. The view follows it — the change is
+        // not written over it.
+        setReloadToken((token) => token + 1)
+        return
+      }
+      if (!res.ok) throw new Error('Failed to save')
+
+      const data = await res.json().catch(() => ({}))
+      setContent(next)
+      setOriginalContent(next)
+      if (typeof data.hash === 'string') setExpectedHash(data.hash)
+      upsertDoc({
+        path,
+        title,
+        content: next,
+        category: baseCategory,
+        project: pathSegments.length > 1 ? pathSegments[1] : 'general',
+        modifiedAt: new Date().toISOString(),
+      })
+    } catch (saveError) {
+      showError(saveError instanceof Error ? saveError.message : 'Failed to save')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   /** The folder the file lives in; the file view returns there after the delete. */
   const parentPath = pathSegments.slice(0, -1).join('/')
 
@@ -532,7 +581,7 @@ export default function DocEditorPage() {
       ) : (
         <div className="glass-card p-6">
           <div className="prose-bentoboard">
-            <MarkdownView content={content} />
+            <MarkdownView content={content} onToggleTask={(line) => void handleToggleTask(line)} />
           </div>
         </div>
       )}
