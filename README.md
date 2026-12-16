@@ -15,6 +15,7 @@ The live app runs at [bentoboard.admantium.com](https://bentoboard.admantium.com
 - Drag-and-drop kanban boards with one folder per status
 - Multi-select file list
 - Views for projects, inbox, research, skills, workspace folders, status and settings
+- The metadata of a ticket lives in its frontmatter (`order`, `priority`, `type`); the `## Metadata` section stays as the fallback
 - New projects scaffolded from the overview
 - Commit and push on every change
 

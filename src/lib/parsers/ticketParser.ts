@@ -1,5 +1,6 @@
 import type { AcceptanceCriterion, KanbanTicket, KanbanPhase } from '@/lib/types'
 import { isPhase } from '@/lib/phases'
+import { splitFrontmatter } from '@/lib/frontmatter'
 
 export interface ParseResult {
   ticket?: KanbanTicket
@@ -24,6 +25,28 @@ export interface TicketName {
 
 const TICKET_NAME = /^([A-Z]+)-(\d+)(?:-(.*))?$/
 const SYMBOL = /^([⏳⏸❌])-(.*)$/
+
+/**
+ * The keys of the frontmatter that the app reads out of a ticket.
+ *
+ * The frontmatter wins over the `## Metadata` section: the section is the
+ * fallback for a repository that was not migrated, it is read only for what
+ * the frontmatter does not carry.
+ */
+const FRONTMATTER_KEYS = ['order', 'priority', 'type'] as const
+
+/**
+ * The value of a frontmatter field as a string.
+ * A field without a value gives `null` — an empty field fills nothing.
+ */
+function frontmatterValue(value: unknown): string | null {
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    return trimmed === '' ? null : trimmed
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  return null
+}
 
 /**
  * Read a ticket id, acronym and number from a file name.
@@ -89,7 +112,10 @@ export function parseTicketMarkdown(
   context: TicketContext = {}
 ): ParseResult {
   try {
-    const lines = content.split('\n')
+    // The frontmatter is cut out before the title is read: a YAML comment
+    // inside the block must not become the title of the ticket.
+    const { fields, body } = splitFrontmatter(content)
+    const lines = body.split('\n')
     const meta = parseTicketName(filePath.split('/').pop() ?? '')
     let title = meta?.slugTitle ?? ''
     let section: Section = 'other'
@@ -173,6 +199,19 @@ export function parseTicketMarkdown(
         default:
           break
       }
+    }
+
+    // The frontmatter wins over the section: the key of the section is
+    // replaced, so the rank, the priority and the type have one source.
+    for (const key of FRONTMATTER_KEYS) {
+      const field = fields?.find((candidate) => candidate.key.trim().toLowerCase() === key)
+      if (field === undefined) continue
+      const value = frontmatterValue(field.value)
+      if (value === null) continue
+      for (const existing of Object.keys(metadata)) {
+        if (existing.trim().toLowerCase() === key) delete metadata[existing]
+      }
+      metadata[key] = value
     }
 
     const priorityEntry = Object.entries(metadata).find(([key]) => key.toLowerCase() === 'priority')
