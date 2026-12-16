@@ -1,5 +1,6 @@
 import type { KanbanPhase, KanbanTicket, PhaseHistoryEntry } from './types'
 import { PHASES } from './phases'
+import { splitFrontmatter } from './frontmatter'
 
 /**
  * The order of the cards inside a lane.
@@ -312,31 +313,108 @@ const SECTION_HEADING = /^##\s+/
 const ORDER_LINE = /^\s*-\s*order\s*:/i
 
 /**
+ * The key of the rank in the frontmatter of a ticket.
+ * The key of the section is the same word in the writing of the section —
+ * `Order` — the frontmatter writes it lower case, the way the project file
+ * writes its `order:`.
+ */
+export const ORDER_FRONTMATTER_KEY = 'order'
+
+const FRONTMATTER_FENCE = /^---[ \t]*\r?\n/
+const FRONTMATTER_END = /^---[ \t]*(?:\r?\n|$)/m
+
+/**
+ * The lines of the `## Metadata` section of a file: the heading and the lines
+ * up to the next section. A file without the section gives `null`.
+ */
+function metadataSection(lines: string[]): { heading: number; end: number } | null {
+  for (let i = 0; i < lines.length; i++) {
+    if (!METADATA_HEADING.test(lines[i]?.trim() ?? '')) continue
+    let end = lines.length
+    for (let j = i + 1; j < lines.length; j++) {
+      if (SECTION_HEADING.test(lines[j] ?? '')) {
+        end = j
+        break
+      }
+    }
+    return { heading: i, end }
+  }
+  return null
+}
+
+/**
+ * Write the rank into the frontmatter of a ticket.
+ *
+ * The key is created when it is missing (it goes to the top of the block, the
+ * order of the keys is `order`, `priority`, `type`), an existing `order` key
+ * is overwritten and never duplicated. The other lines of the block and the
+ * body stay as they are — the block is edited, not rewritten.
+ *
+ * A file without a frontmatter gives `null`.
+ */
+function setOrderInFrontmatter(content: string, order: number): string | null {
+  const opening = FRONTMATTER_FENCE.exec(content)
+  if (opening === null) return null
+  const rest = content.slice(opening[0].length)
+  const closing = FRONTMATTER_END.exec(rest)
+  if (closing === null) return null
+
+  const raw = rest.slice(0, closing.index).replace(/\r?\n$/, '')
+  const lines = raw === '' ? [] : raw.split('\n')
+  const value = `${ORDER_FRONTMATTER_KEY}: ${formatOrder(order)}`
+
+  let written = false
+  const next = lines.map((line) => {
+    if (!/^\s*order\s*:/i.test(line)) return line
+    written = true
+    return value
+  })
+  if (!written) next.unshift(value)
+
+  const head = content.slice(0, opening[0].length)
+  const tail = rest.slice(closing.index)
+  return `${head}${next.join('\n')}\n${tail}`
+}
+
+/**
+ * Remove the `Order` line from the `## Metadata` section.
+ * The rank has one source: the frontmatter.
+ */
+function removeOrderLine(content: string): string {
+  const lines = content.split('\n')
+  const section = metadataSection(lines)
+  if (section === null) return content
+  for (let i = section.heading + 1; i < section.end; i++) {
+    if (!ORDER_LINE.test(lines[i] ?? '')) continue
+    lines.splice(i, 1)
+    break
+  }
+  return lines.join('\n')
+}
+
+/**
  * Write the rank into the `## Metadata` section of a ticket.
  *
- * The section is created when it is missing, the existing `Order` line is
- * overwritten (never duplicated) and the other metadata lines are kept.
+ * A file with a frontmatter gets the rank there — the line of the section goes
+ * away, the rank has one source. A file without a frontmatter gets the rank
+ * in the section: the section is created when it is missing, the existing
+ * `Order` line is overwritten (never duplicated) and the other metadata lines
+ * are kept.
  */
 export function setOrderInMetadata(content: string, order: number): string {
   const value = formatOrder(order)
   const lines = content.split('\n')
 
-  let headingIndex = -1
-  for (let i = 0; i < lines.length; i++) {
-    if (METADATA_HEADING.test(lines[i]?.trim() ?? '')) {
-      headingIndex = i
-      break
-    }
+  const withFrontmatter = setOrderInFrontmatter(content, order)
+  if (withFrontmatter !== null) {
+    // The rank lives in the frontmatter: the line of the section goes.
+    return removeOrderLine(withFrontmatter)
   }
 
-  if (headingIndex >= 0) {
-    let end = lines.length
-    for (let i = headingIndex + 1; i < lines.length; i++) {
-      if (SECTION_HEADING.test(lines[i] ?? '')) {
-        end = i
-        break
-      }
-    }
+  const found = metadataSection(lines)
+  if (found !== null) {
+    const headingIndex = found.heading
+    const end = found.end
     for (let i = headingIndex + 1; i < end; i++) {
       if (ORDER_LINE.test(lines[i] ?? '')) {
         lines[i] = `- ${ORDER_METADATA_KEY}: ${value}`
@@ -370,9 +448,21 @@ export function setOrderInMetadata(content: string, order: number): string {
 
 /**
  * The rank a ticket file carries, read from its markdown.
- * A file without the line gives `null`.
+ *
+ * The frontmatter is read first, the `## Metadata` section second: the
+ * frontmatter wins. A file without a frontmatter (or with a broken one) falls
+ * back to the section. A file without either gives `null`.
  */
 export function orderInContent(content: string): number | null {
+  const { fields } = splitFrontmatter(content)
+  if (fields !== null) {
+    for (const field of fields) {
+      if (field.key.trim().toLowerCase() !== ORDER_FRONTMATTER_KEY) continue
+      const parsed = parseRank(field.value)
+      if (parsed !== null) return parsed
+    }
+  }
+
   const lines = content.split('\n')
   let inMetadata = false
   for (const raw of lines) {
