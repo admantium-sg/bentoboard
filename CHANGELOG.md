@@ -25,6 +25,24 @@ The release workflow derives the version from the commits since the last release
 
 - Nothing yet.
 
+## [0.15.0] - 2026-12-17
+
+### Added
+
+- Nothing yet.
+
+### Changed
+
+- Nothing yet.
+
+### Fixed
+
+- Nothing yet.
+
+### Removed
+
+- Nothing yet.
+
 ## [0.14.0] - 2026-12-16
 
 ### Added
