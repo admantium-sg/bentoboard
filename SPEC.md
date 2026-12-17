@@ -455,3 +455,96 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 - the fixes: the connected repository reaches the working tree, a connection without a repository path is refused, two tickets created at once get different numbers, files that are not tickets stay off the board, a phase move keeps the file and escapes the note, and the leave tracker database stays out of the repository.
 
 `npm run lint`, `npm run typecheck` and `npm run build` are clean. CI runs lint, typecheck, tests with a 30% coverage threshold, the navigation spec gate and the build; a second workflow fails on high or critical `npm audit` findings.
+
+---
+
+## 12. The contract of the API
+
+This section is the contract of the HTTP API of BentoBoard. It names every route of the app, the parameters it takes, the shape of its answer and the errors it can answer. The contract is part of the app: it changes in the same pull request as the code it describes, and `src/test/api-contract.test.ts` fails when a route of the app is missing from it or when it names a route that does not exist.
+
+### 12.1 The guarantees
+
+These rules hold for every route of the app:
+
+- **Every read comes from `HEAD`.** The data is read from the git objects of the repository, never from the working copy on disk. A file that exists only in the working copy is invisible to the app.
+- **Every write becomes a commit.** A write lands in the working copy, is committed with a message naming the path and is published to the remote right away (section 2.5). The answer of a write carries the new `hash` of the file.
+- **Every path goes through the path guard.** A path may not be absolute, may not carry a NUL byte and may not climb out of the workspace with `..`. After the resolution the path must still be inside the workspace root, and a symlink that points out of the workspace is refused (section 4.1).
+- **A write into a file that changed answers 409.** The write carries the `expectedHash` of the file it read. If the file changed in the meantime, the write is refused and the current `hash` is returned — the change is never overwritten.
+- **A document outside the workspace answers 403.** Only the four folders of the workspace (`bentoboard/projects`, `bentoboard/research`, `bentoboard/inbox`, `bentoboard/skills`) are documents; the files of the user are not.
+- **The errors have one shape.** An error answers `{ "error": string }`, with `path` or `maxSize` when the route adds them. The status codes are 400 (a bad request or an unsafe path), 401 (no session), 403 (outside the workspace or a symlink escape), 404 (not found), 409 (a conflict — the file changed, the name is taken), 500 (the server failed).
+
+### 12.2 The routes of the authentication and the session
+
+| Method | Route | Parameters | Answer | Errors |
+|---|---|---|---|---|
+| GET | `/api/auth/github` | query `restart` | a redirect (302) to the authorisation of GitHub — the header `Location` holds the URL | 302 to `/?auth=error` when the state cannot be written |
+| GET | `/api/auth/github/callback` | query `code`, `state` | a redirect (302) to the app — the header `Location` holds the URL | 302 to `/?auth=error` when the code or the state is wrong |
+| GET | `/api/me` | — | `{ "user": { "login": string }, "connected": boolean }` | 401 without a session |
+| POST | `/api/logout` | — | `{ "success": boolean, "removed": boolean }` or a redirect (302) | 302 |
+
+### 12.3 The routes of GitHub
+
+| Method | Route | Parameters | Answer | Errors |
+|---|---|---|---|---|
+| GET | `/api/github/repos` | — | `[{ "fullName": string, "private": boolean }]` | 409 without a GitHub authorisation, 502 when GitHub does not answer |
+| GET | `/api/github/connection` | — | `{ "connected": boolean, "repository": string, "branch": string, "status": string }` | 500 |
+| DELETE | `/api/github/connection` | — | `{ "success": boolean, "removed": boolean }` | 409 without a connection, 500 |
+| POST | `/api/github/connect` | body `repoId` | `{ "stage": string, "error"?: string, "project"?: string, "warning"?: string }` | 202 while the job runs, 400 for a bad id, 404 for an unknown repository, 409 when the authorisation is missing or a job already runs, 502 when GitHub does not answer |
+| GET | `/api/github/connect/status` | — | `{ "stage": string, "error"?: string, "project"?: string, "warning"?: string }` | — |
+
+### 12.4 The routes of the filesystem
+
+| Method | Route | Parameters | Answer | Errors |
+|---|---|---|---|---|
+| GET | `/api/fs/file-explorer` | query `path` | `{ "path": string, "entries": [{ "name": string, "type": string }], "count": number }` | 404, 500 |
+| GET | `/api/fs/file-list` | query `path` | `{ "tree": [{ "name": string, "type": string }], "count": number }` | 500 |
+| GET | `/api/fs/read` | query `path` | `{ "path": string, "content": string, "hash": string, "size": number, "modifiedAt": string }` | 400, 404, 500 |
+| POST | `/api/fs/write` | body `path`, `content`, `expectedHash` | `{ "path": string, "hash": string, "size": number, "modifiedAt": string, "message": string }` | 400, 409 when the hash does not match, 500 |
+| POST | `/api/fs/file` | body `path`, `content` | `{ "path": string, "hash": string, "size": number, "modifiedAt": string }` | 400, 409 when the file exists, 500 |
+| POST | `/api/fs/mkdir` | body `path` | `{ "path": string }` | 400, 409 when the path exists, 500 |
+| DELETE | `/api/fs/delete` | body `path` | `{ "success": boolean, "path": string, "type": string }` | 400, 404, 500 |
+| GET | `/api/fs/images` | query `document` | `{ "folder": string, "images": [{ "name": string, "link": string, "size": number }] }` | 400, 500 |
+| POST | `/api/fs/images` | body `document`, `name`, `content` | `{ "success": boolean, "path": string, "name": string, "link": string, "size": number }` | 400, 409, 500 |
+| DELETE | `/api/fs/images` | body `document`, `image` | `{ "success": boolean, "path": string }` | 400, 409, 500 |
+| GET | `/api/fs/raw` | query `path` | the bytes of the file — the header `content-type` holds the type of the file, not JSON | 400, 404, 500 |
+
+### 12.5 The routes of the documents
+
+| Method | Route | Parameters | Answer | Errors |
+|---|---|---|---|---|
+| GET | `/api/docs/list` | query `category` | `{ "docs": [{ "path": string, "title": string, "category": string, "project": string }], "workspace": string, "count": number }` | 500 |
+| GET | `/api/docs/[...path]` | path `path` | `{ "path": string, "content": string, "hash": string, "title": string, "modifiedAt": string }` | 400, 403 outside the workspace, 404, 500 |
+| POST | `/api/docs/[...path]` | path `path`, body `content`, `expectedHash` | `{ "path": string, "hash": string, "size": number, "modifiedAt": string, "message": string }` | 400, 403 outside the workspace, 404, 409 when the hash does not match, 500 |
+
+### 12.6 The routes of the kanban board
+
+| Method | Route | Parameters | Answer | Errors |
+|---|---|---|---|---|
+| GET | `/api/kanban/projects` | — | `{ "projects": [{ "slug": string, "name": string, "acronym": string, "color": string }], "workspace": string }` | 500 |
+| POST | `/api/kanban/projects` | body `name`, `type`, `repo` | `{ "success": boolean, "project": { "slug": string, "name": string }, "workspace": string }` | 400, 409 when the project exists, 500 |
+| GET | `/api/kanban/tickets` | query `project`, `phase` | `{ "project": string, "phase": string, "tickets": [{ "id": string, "title": string, "hash": string }] }` | 400, 500 |
+| POST | `/api/kanban/tickets` | body `project`, `title`, `phase` | `{ "success": boolean, "ticket": { "id": string, "project": string, "path": string, "title": string, "phase": string }, "path": string, "message": string }` | 400, 409 when the file exists, 500 |
+| GET | `/api/kanban/ticket/[project]/[id]` | path `project`, `id` | `{ "id": string, "ticket": { "id": string, "title": string, "description": string, "tasks": [], "acceptanceCriteria": [] } }` | 400, 404, 500 |
+| GET | `/api/kanban/ticket/[project]/[id]/content` | path `project`, `id` | `{ "content": string, "hash": string, "modifiedAt": string }` | 400, 404, 500 |
+| POST | `/api/kanban/ticket/[project]/[id]/content` | body `content`, `expectedHash` | `{ "message": string, "hash": string, "modifiedAt": string }` | 400, 404, 409 when the hash does not match, 500 |
+| POST | `/api/kanban/ticket/[project]/[id]/phase` | body `phase` | `{ "message": string, "fromPhase": string, "toPhase": string, "filePath": string, "modifiedAt": string }` | 400, 404, 409 when the target file exists, 500 |
+| POST | `/api/kanban/ticket/[project]/[id]/order` | body `order` | `{ "changed": boolean }` | 400, 404, 500 |
+| POST | `/api/kanban/project/[slug]/order` | body `order` | `{ "changed": boolean }` | 400, 404, 500 |
+| GET | `/api/kanban/stats` | query `project` | `{ "total": number, "byPhase": {}, "completedTasks": number, "totalTasks": number, "byPriority": {}, "averageTaskCompletion": number }` | 400, 404, 500 |
+
+### 12.7 The routes of the git layer
+
+| Method | Route | Parameters | Answer | Errors |
+|---|---|---|---|---|
+| GET | `/api/git/last-commit` | — | `{ "commit": { "hash": string, "author": string, "date": string, "message": string } }` or `{ "commit": null }` | 500 |
+| GET | `/api/git/status` | — | `{ "repoPath": string, "branch": string, "ahead": number, "lastPushAt": string, "lastResult": string, "conflict"?: string, "error"?: string }` or `null` | — |
+| POST | `/api/git/sync` | — | `{ "status": { "repoPath": string, "branch": string, "ahead": number, "lastResult": string } }` | 409 without a connection, 500 |
+
+### 12.8 The routes of the leave tracker and the status
+
+| Method | Route | Parameters | Answer | Errors |
+|---|---|---|---|---|
+| GET | `/api/leave-tracker/entries` | query `path` | `{ "entry": { "path": string, "done": boolean } }` or `{ "entries": [] }` | 400, 404, 500 |
+| POST | `/api/leave-tracker/entries` | body `action`, `path` | `{ "path": string, "hash": string, "done": boolean }` | 400, 404, 500 |
+| POST | `/api/leave-tracker/scan` | — | `{ "entries": [{ "path": string, "done": boolean }] }` | 500 |
+| GET | `/api/status` | — | `{ "statuses": [{ "agent": string, "state": string, "currentTask": string, "progress": string, "blockers": [] }], "workspace": string, "message"?: string }` | 500 |
