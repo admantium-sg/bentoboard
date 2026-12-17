@@ -31,6 +31,7 @@ interface Route {
 interface ContractRow {
   method: string
   route: string
+  parameters: string
   answer: string
 }
 
@@ -77,9 +78,14 @@ function contractRows(specification: string): ContractRow[] {
     if (cells.length < 6) continue
     const method = cells[1]
     if (!METHODS.includes(method)) continue
-    rows.push({ method, route: cells[2].replace(/`/g, ''), answer: cells[4] })
+    rows.push({ method, route: cells[2], parameters: cells[3], answer: cells[4] })
   }
   return rows
+}
+
+/** The path parameters of a route: `project` and `id` of `/api/kanban/ticket/[project]/[id]`. */
+function pathParameters(route: string): string[] {
+  return [...route.matchAll(/\[(?:\.\.\.)?([^\]]+)\]/g)].map((match) => match[1])
 }
 
 describe('the contract of the API', () => {
@@ -89,7 +95,7 @@ describe('the contract of the API', () => {
     const routes = await routesOfTheApp()
 
     const missing = routes
-      .filter((route) => !rows.some((row) => row.method === route.method && row.route === route.path))
+      .filter((route) => !rows.some((row) => row.method === route.method && row.route === `\`${route.path}\``))
       .map((route) => `${route.method} ${route.path}`)
 
     expect(missing).toEqual([])
@@ -102,12 +108,28 @@ describe('the contract of the API', () => {
 
     const withoutShape = routes
       .filter((route) => {
-        const row = rows.find((candidate) => candidate.method === route.method && candidate.route === route.path)
+        const row = rows.find((candidate) => candidate.method === route.method && candidate.route === `\`${route.path}\``)
         return row === undefined || !/`[^`]+`/.test(row.answer)
       })
       .map((route) => `${route.method} ${route.path}`)
 
     expect(withoutShape).toEqual([])
+  })
+
+  it('names the parameters of every route', async () => {
+    const specification = await readFile(SPEC_FILE, 'utf-8')
+    const rows = contractRows(specification)
+    const routes = await routesOfTheApp()
+
+    const withoutParameters = routes
+      .filter((route) => {
+        const row = rows.find((candidate) => candidate.method === route.method && candidate.route === `\`${route.path}\``)
+        if (row === undefined) return false
+        return pathParameters(route.path).some((parameter) => !row.parameters.includes(`\`${parameter}\``))
+      })
+      .map((route) => `${route.method} ${route.path}`)
+
+    expect(withoutParameters).toEqual([])
   })
 
   it('names no route that the app does not have', async () => {
@@ -116,7 +138,7 @@ describe('the contract of the API', () => {
     const routes = await routesOfTheApp()
 
     const unknown = rows
-      .filter((row) => !routes.some((route) => route.method === row.method && route.path === row.route))
+      .filter((row) => !routes.some((route) => route.method === row.method && route.path === row.route.replace(/`/g, '')))
       .map((row) => `${row.method} ${row.route}`)
 
     expect(unknown).toEqual([])
