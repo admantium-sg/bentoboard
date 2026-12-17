@@ -6,6 +6,7 @@ import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 
 import { splitFrontmatter, type FrontmatterField } from '@/lib/frontmatter'
+import { classifyFrontmatterValue, type FrontmatterPart } from '@/lib/frontmatter-values'
 
 /**
  * The plugins of the markdown pipeline.
@@ -38,8 +39,9 @@ const TaskToggleContext = createContext<((line: number) => void) | null>(null)
 /**
  * The metadata of a markdown file, shown above the document.
  *
- * The fields are a list of key/value rows. A value that is not a string is shown as
- * JSON, so a nested object stays on one line.
+ * The fields are a list of key/value rows. Three shapes get their own rendering — a
+ * date, a link and a tag. Every other field is the value as it is: a string, JSON when
+ * it is not a string, so a nested object stays on one line.
  */
 function MetadataList({ fields }: { fields: FrontmatterField[] }) {
   return (
@@ -47,23 +49,86 @@ function MetadataList({ fields }: { fields: FrontmatterField[] }) {
       {fields.map((field) => (
         <div key={field.key} className="frontmatter-row">
           <dt className="frontmatter-key">{field.key}</dt>
-          <dd className="frontmatter-value">{formatValue(field.value)}</dd>
+          <dd className="frontmatter-value">
+            <MetadataValue field={field} />
+          </dd>
         </div>
       ))}
     </dl>
   )
 }
 
-/** A string stays as it is, everything else becomes JSON. */
-function formatValue(value: unknown): string {
-  if (typeof value === 'string') return value
-  if (value === null || value === undefined) return ''
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-  try {
-    return JSON.stringify(value)
-  } catch {
-    return String(value)
+/**
+ * The value of a field.
+ *
+ * A date shows the parts of the date, a link shows the links of the value, a tag shows
+ * the chips. The other fields keep the rendering of today.
+ */
+function MetadataValue({ field }: { field: FrontmatterField }) {
+  const value = classifyFrontmatterValue(field.key, field.value)
+
+  if (value.kind === 'date') {
+    return (
+      <time className="frontmatter-date" dateTime={value.date}>
+        {value.date}
+      </time>
+    )
   }
+
+  if (value.kind === 'tags') {
+    return (
+      <span className="frontmatter-tags">
+        {value.tags?.map((tag) => (
+          <span key={tag} className="frontmatter-tag">
+            {tag}
+          </span>
+        ))}
+      </span>
+    )
+  }
+
+  if (value.kind === 'links') {
+    return (
+      <span className="frontmatter-links">
+        {value.parts?.map((part: FrontmatterPart, index: number) => (
+          <LinkPart key={`${part.text}-${index}`} part={part} />
+        ))}
+      </span>
+    )
+  }
+
+  return <>{value.text}</>
+}
+
+/**
+ * One piece of a value that carries links.
+ *
+ * A URL opens in a new tab, a path inside the workspace opens the document, a ticket
+ * reference is a reference — the route of a ticket needs its project, the frontmatter
+ * does not carry it.
+ */
+function LinkPart({ part }: { part: FrontmatterPart }) {
+  if (part.kind === 'link' && part.href !== undefined) {
+    return (
+      <a
+        className="frontmatter-link"
+        href={part.href}
+        {...(part.external ? { target: '_blank', rel: 'noreferrer' } : {})}
+      >
+        {part.text}
+      </a>
+    )
+  }
+
+  if (part.kind === 'ticket') {
+    return (
+      <span className="frontmatter-ticket" title={`Ticket ${part.text}`}>
+        {part.text}
+      </span>
+    )
+  }
+
+  return <span className="frontmatter-text">{part.text}</span>
 }
 
 /**

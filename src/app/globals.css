@@ -625,6 +625,50 @@ body {
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
+.frontmatter-date {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.frontmatter-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.frontmatter-tag {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--accent-muted);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+.frontmatter-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+.frontmatter-link {
+  color: var(--accent-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.frontmatter-link:hover {
+  text-decoration: underline;
+}
+.frontmatter-ticket {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  font-family: 'SF Mono', 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.frontmatter-text {
+  overflow-wrap: anywhere;
+}
 .frontmatter-raw {
   margin: 0 0 1.25rem;
 }
