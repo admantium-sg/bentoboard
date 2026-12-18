@@ -16,7 +16,13 @@ import { nextLaneRank, sortTicketsByLane } from '@/lib/kanban-order'
 import { HttpError, httpErrorResponse, workspaceForRequest, workspaceGitForRequest } from '@/lib/workspace-request'
 import type { KanbanPhase, KanbanTicket } from '@/lib/types'
 
-const TICKET_TEMPLATE = `# {TITLE}
+const TICKET_TEMPLATE = `---
+order: {ORDER}
+priority: normal
+type: feature
+---
+
+# {TITLE}
 
 ## Description
 
@@ -27,7 +33,6 @@ const TICKET_TEMPLATE = `# {TITLE}
 - [ ]
 
 ## Metadata
-- Order: {ORDER}
 `
 
 type TicketWithHash = KanbanTicket & { hash: string }

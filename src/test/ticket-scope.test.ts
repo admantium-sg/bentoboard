@@ -15,6 +15,8 @@ import { cloneProject, commitPaths, makeGitEnv, runGit, type GitRepo } from '../
 import { useBentoStore } from '../lib/store'
 import type { KanbanTicket } from '../lib/types'
 import { setWorkspaceLookup } from '../lib/workspace-request'
+import { orderInContent } from '../lib/kanban-order'
+import { parseTicketMarkdown } from '../lib/parsers/ticketParser'
 
 // Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
@@ -270,6 +272,27 @@ describe('project-scoped tickets', () => {
     expect(response.status).toBe(409)
     expect(await readFile(path.join(repoDir, target), 'utf8')).toBe('# Draft\n')
     expect(await commitCount(repo)).toBe(2)
+  })
+
+  it('creates a ticket whose frontmatter the parser reads', async () => {
+    const { repoDir } = await cloneFixture()
+    activeRepoDir = repoDir
+
+    const response = await ticketsRoute.POST(bodyRequest('/api/kanban/tickets', 'POST', {
+      project: 'demo-b',
+      title: 'One',
+    }))
+
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    const content = await readFile(path.join(repoDir, body.ticket.path), 'utf8')
+    expect(content).toMatch(/^---\norder: 1\npriority: normal\ntype: feature\n---/)
+    expect(content).not.toMatch(/^- (?:Order|Priority|Type):/m)
+
+    const parsed = parseTicketMarkdown(content, body.ticket.path, { phase: 'backlog', project: 'demo-b' })
+    expect(parsed.ticket?.metadata).toMatchObject({ order: '1', priority: 'normal', type: 'feature' })
+    expect(parsed.ticket?.priority).toBe('normal')
+    expect(orderInContent(content)).toBe(1)
   })
 
   it('counts only ticket tasks in project stats', async () => {
