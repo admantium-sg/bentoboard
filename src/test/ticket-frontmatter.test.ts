@@ -112,6 +112,86 @@ Text.
   })
 })
 
+describe('ticketParser: the whole frontmatter', () => {
+  const migrated = `---
+order: 136
+priority: medium
+type: "feature / refactoring"
+source: "reported 2026-12-16 with a screenshot — \\"timestamp for files in Inbox show the same date. cant be.\\""
+related: "BENTO-132 (the first migration), \`src/lib/parsers/ticketParser.ts\`"
+applies-to: the board of bentoboard
+---
+
+# BENTO-136 Metadata Section to Frontmatter
+
+## Description
+The section goes away.
+`
+
+  it('reads every key of the frontmatter into the metadata record', () => {
+    const result = parseTicketMarkdown(migrated, '/workspace/BENTO-136-metadata-section-to-frontmatter.md')
+
+    expect(result.ticket?.metadata.order).toBe('136')
+    expect(result.ticket?.metadata.priority).toBe('medium')
+    expect(result.ticket?.metadata.type).toBe('feature / refactoring')
+    expect(result.ticket?.metadata.source).toBe(
+      'reported 2026-12-16 with a screenshot — "timestamp for files in Inbox show the same date. cant be."'
+    )
+    expect(result.ticket?.metadata.related).toBe(
+      'BENTO-132 (the first migration), `src/lib/parsers/ticketParser.ts`'
+    )
+    expect(result.ticket?.metadata['applies-to']).toBe('the board of bentoboard')
+    expect(result.ticket?.priority).toBe('medium')
+  })
+
+  it('lets the frontmatter win over the section for every key', () => {
+    const both = `---
+order: 136
+priority: medium
+source: the frontmatter wins
+---
+
+# BENTO-136 Metadata Section to Frontmatter
+
+## Metadata
+- Priority: low
+- Source: the section loses
+- Related: the section fills what the frontmatter does not carry
+`
+    const result = parseTicketMarkdown(both, '/workspace/BENTO-136-metadata-section-to-frontmatter.md')
+
+    expect(result.ticket?.metadata.priority).toBe('medium')
+    expect(result.ticket?.metadata.source).toBe('the frontmatter wins')
+    expect(result.ticket?.metadata.Related).toBe('the section fills what the frontmatter does not carry')
+    expect(result.ticket?.metadata.Priority).toBeUndefined()
+    expect(result.ticket?.metadata.Source).toBeUndefined()
+    expect(result.ticket?.priority).toBe('medium')
+  })
+
+  it('keeps the section as the fallback for a ticket without a frontmatter', () => {
+    const result = parseTicketMarkdown(withSection, '/workspace/BENTO-093-clickable-checkboxes.md')
+
+    expect(result.ticket?.metadata.Priority).toBe('high')
+    expect(result.ticket?.metadata.Order).toBe('129')
+  })
+
+  it('ignores a key of the frontmatter without a value', () => {
+    const empty = `---
+order: 136
+source:
+---
+
+# BENTO-136 Metadata Section to Frontmatter
+
+## Metadata
+- Source: the section fills the empty key
+`
+    const result = parseTicketMarkdown(empty, '/workspace/BENTO-136-metadata-section-to-frontmatter.md')
+
+    expect(result.ticket?.metadata.Source).toBe('the section fills the empty key')
+  })
+})
+
 describe('kanban-order: the rank in the frontmatter', () => {
   it('reads the rank out of the frontmatter', () => {
     expect(orderInContent(withFrontmatter)).toBe(129)

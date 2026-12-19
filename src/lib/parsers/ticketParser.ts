@@ -27,15 +27,6 @@ const TICKET_NAME = /^([A-Z]+)-(\d+)(?:-(.*))?$/
 const SYMBOL = /^([⏳⏸❌])-(.*)$/
 
 /**
- * The keys of the frontmatter that the app reads out of a ticket.
- *
- * The frontmatter wins over the `## Metadata` section: the section is the
- * fallback for a repository that was not migrated, it is read only for what
- * the frontmatter does not carry.
- */
-const FRONTMATTER_KEYS = ['order', 'priority', 'type'] as const
-
-/**
  * The value of a frontmatter field as a string.
  * A field without a value gives `null` — an empty field fills nothing.
  */
@@ -125,6 +116,7 @@ export function parseTicketMarkdown(
     const questions: string[] = []
     const assumptions: string[] = []
     const metadata: Record<string, string> = {}
+    const sectionMetadata: Record<string, string> = {}
     const phaseHistory: KanbanTicket['phaseHistory'] = []
     const attempts: KanbanTicket['attempts'] = []
 
@@ -173,7 +165,7 @@ export function parseTicketMarkdown(
         }
         case 'metadata': {
           const item = line.match(/^-\s*(.+?):\s*(.+)$/)
-          if (item) metadata[item[1].trim()] = item[2].trim()
+          if (item) sectionMetadata[item[1].trim()] = item[2].trim()
           break
         }
         case 'phase-history': {
@@ -201,17 +193,25 @@ export function parseTicketMarkdown(
       }
     }
 
-    // The frontmatter wins over the section: the key of the section is
-    // replaced, so the rank, the priority and the type have one source.
-    for (const key of FRONTMATTER_KEYS) {
-      const field = fields?.find((candidate) => candidate.key.trim().toLowerCase() === key)
-      if (field === undefined) continue
-      const value = frontmatterValue(field.value)
-      if (value === null) continue
-      for (const existing of Object.keys(metadata)) {
-        if (existing.trim().toLowerCase() === key) delete metadata[existing]
-      }
+    // The frontmatter carries the whole metadata of the ticket: every key of
+    // the block is read. The `## Metadata` section fills what the frontmatter
+    // does not carry — it is the fallback for a repository that was not
+    // migrated. The frontmatter wins: the key of the section is replaced, so
+    // every value has one source.
+    for (const [key, value] of Object.entries(sectionMetadata)) {
       metadata[key] = value
+    }
+    if (fields !== null) {
+      for (const field of fields) {
+        const key = field.key.trim()
+        if (key === '') continue
+        const value = frontmatterValue(field.value)
+        if (value === null) continue
+        for (const existing of Object.keys(metadata)) {
+          if (existing.trim().toLowerCase() === key.toLowerCase()) delete metadata[existing]
+        }
+        metadata[key] = value
+      }
     }
 
     const priorityEntry = Object.entries(metadata).find(([key]) => key.toLowerCase() === 'priority')
