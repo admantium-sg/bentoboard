@@ -12,7 +12,7 @@ import crypto from 'crypto'
 
 import { isDoneContent } from './done-marker'
 import { LEGACY_LEAVE_DB_FILE, LEAVE_DB_FILE } from './board'
-import { baseGitEnv, headFile, lastCommitTime, listTreeRecursive, readBlobBytes, type GitRepo } from './git/repo'
+import { baseGitEnv, headFile, lastCommitTime, listTreeRecursive, readBlobs, type GitRepo } from './git/repo'
 
 const TRACKED_EXTENSIONS = ['.md', '.txt', '.pdf', '.json', '.yaml', '.yml']
 
@@ -123,7 +123,8 @@ async function fileState(workspaceRoot: string, filePath: string): Promise<FileS
   const file = await headFile(repo, filePath)
   if (file === null) return null
 
-  const content = await readBlobBytes(repo, file.oid)
+  const content = (await readBlobs(repo, [file.oid])).get(file.oid)
+  if (content === undefined) return null
   const mtime = Date.parse(await lastCommitTime(repo))
   return {
     md5: computeMd5(content),
@@ -204,9 +205,13 @@ export async function scanWorkspace(workspaceRoot: string): Promise<LeaveEntry[]
 
   const result: LeaveEntry[] = []
 
+  // The content of every tracked file is read in one process, not one per file.
+  const contents = await readBlobs(repo, trackedFiles.map((file) => file.oid))
+
   for (const file of trackedFiles) {
     const existing = entryMap.get(file.path)
-    const content = await readBlobBytes(repo, file.oid)
+    const content = contents.get(file.oid)
+    if (content === undefined) throw new Error(`The blob of ${file.path} is missing in the repository`)
     const currentMd5 = computeMd5(content)
     const now = new Date().toISOString()
     // The marker in the file decides whether the file is done. The database only

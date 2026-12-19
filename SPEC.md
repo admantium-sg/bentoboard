@@ -212,6 +212,8 @@ The eight phases, in board order: `backlog`, `to-do`, `in-progress`, `in-review`
 
 A ticket is a markdown file at `projects/<project>/<phase>/<ACRONYM>-<NNN>-<slug>.md`. The file name gives the ticket id (`DASH-019`), the acronym and the number. An optional symbol (`⏳`, `⏸`, `❌`) may sit between the number and the slug. A file whose name does not follow this pattern is not a ticket and never reaches the board.
 
+The board reads the tickets of a lane and the files of a project in one git process each: the content of every file is asked for at once and not file by file.
+
 The parser reads these sections:
 
 | Heading | Becomes |
@@ -302,7 +304,7 @@ Each entry has a path, a status (`open`, `done`, `modified`), the file's MD5, an
 
 | Method | Route | Behaviour |
 |---|---|---|
-| POST | `/api/leave-tracker/scan` | Walks the repository, hashes every tracked file (`.md`, `.txt`, `.pdf`, `.json`, `.yaml`, `.yml`) and returns the current state of each. A file marked done whose content changed comes back as `modified`. The scan reads the repository (`HEAD`), so it sees a change only after the sync has committed it. The scan database itself stays local and is never committed. |
+| POST | `/api/leave-tracker/scan` | Walks the repository, hashes every tracked file (`.md`, `.txt`, `.pdf`, `.json`, `.yaml`, `.yml`) and returns the current state of each. The content of every tracked file is read in one git process, not one per file. A file marked done whose content changed comes back as `modified`. The scan reads the repository (`HEAD`), so it sees a change only after the sync has committed it. The scan database itself stays local and is never committed. |
 | GET | `/api/leave-tracker/entries?path=` | Returns the entry for one path. |
 | POST | `/api/leave-tracker/entries` | `{action: 'done' \| 'open' \| 'keep-done', path}` changes the status and records the new hash. |
 
