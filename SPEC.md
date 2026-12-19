@@ -214,6 +214,10 @@ A ticket is a markdown file at `projects/<project>/<phase>/<ACRONYM>-<NNN>-<slug
 
 The board reads the tickets of a lane and the files of a project in one git process each: the content of every file is asked for at once and not file by file.
 
+**The metadata of a ticket lives in its frontmatter.** Every key of the block is read into the metadata record of the ticket — the rank (`order`), the priority, the type and the keys a project adds (`source`, `related`, `applies-to`, …). The keys are lower case, the multi word keys are joined with a dash.
+
+The `## Metadata` section is the fallback: a repository of a user is never migrated by the app, so a ticket whose frontmatter does not carry a key keeps showing the value of its section. The frontmatter wins: a key that both carry has the value of the frontmatter, and a key of the frontmatter without a value leaves the value of the section alone. The section is not written any more — a new ticket is created with a frontmatter and nothing else.
+
 The parser reads these sections:
 
 | Heading | Becomes |
@@ -222,7 +226,7 @@ The parser reads these sections:
 | `## Tasks` | task list with checked state |
 | `## Acceptance Criteria` | acceptance criteria with their checked state |
 | `## Questions & Assumption Check` | ticked items become assumptions, unticked become questions |
-| `## Metadata` | key/value pairs; a `priority` key sets the priority |
+| `## Metadata` | key/value pairs; the fallback for a ticket whose frontmatter does not carry the key |
 | `## Phase History` | table rows of phase, date, notes |
 | `## Attempts` | table rows of number, phase, question, attempts, resolution |
 
@@ -230,18 +234,18 @@ The serializer changes in-memory tickets. Route handlers write the markdown file
 
 #### The order of a lane
 
-The vertical order of the cards of a lane is a line of the `## Metadata` section of the ticket: `- Order: <number>`. A larger number sits higher in the lane.
+The vertical order of the cards of a lane is the `order` key of the frontmatter of the ticket: `order: <number>`. A larger number sits higher in the lane.
 
 | The card | The key it is sorted by |
 |---|---|
-| has an `Order` line | that number |
-| has no `Order` line | its ticket number (`DASH-019` → 19) |
+| has an `order` in its frontmatter | that number |
+| has no `order` | its ticket number (`DASH-019` → 19) |
 
 Both keys are numbers in the same space: the ticket number is a project-wide creation sequence, so the tickets that exist today keep their order without a migration and the board looks the same as before. A rank that is not a number is ignored (the ticket number is used), and two cards with the same key are tie-broken by the ticket number and then by the id — a broken or duplicate rank never breaks the board.
 
 The two terminal lanes (`done`, `cancelled`) ignore the rank. They are ordered by the date the card entered the lane: the newest row of the current phase in the `## Phase History` table, read as UTC (`2026-12-13 09:03:35` is `2026-12-13T09:03:35Z`, never local time). A card without such a row falls back to the commit time of its file.
 
-The rank is written into the `## Metadata` section: the section is created when it is missing, an existing `Order` line is overwritten (never duplicated) and the other metadata lines are kept. The rank of a card is visible on the ticket page, which renders the markdown of the file.
+The rank is written into the frontmatter of the ticket: the key is created when it is missing (it goes to the top of the block), an existing `order` key is overwritten (never duplicated) and the other keys of the block stay as they are. A ticket without a frontmatter — a repository that was never migrated — keeps its rank in the `## Metadata` section, where the section is created when it is missing. The rank of a card is visible on the ticket page, which renders the markdown of the file.
 
 The rule lives in one module, `src/lib/kanban-order.ts`. It holds pure functions without node imports, so the server route and the browser use the same rule.
 

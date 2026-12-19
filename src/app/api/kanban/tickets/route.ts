@@ -31,8 +31,6 @@ type: feature
 
 ## Acceptance Criteria
 - [ ]
-
-## Metadata
 `
 
 type TicketWithHash = KanbanTicket & { hash: string }
