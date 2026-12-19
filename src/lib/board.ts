@@ -47,6 +47,14 @@ export const LEAVE_DB_FILE = `${WORKSPACE_DIR}/.leave-db.jsonl`
 /** The file of the leave tracker in a workspace of the old layout. */
 export const LEGACY_LEAVE_DB_FILE = '.leave-db.jsonl'
 
+/** The paths of the app that belong to the app and never to the user's repository. */
+export const APP_OWNED_PATHS = new Set([LEAVE_DB_FILE, LEGACY_LEAVE_DB_FILE])
+
+/** Whether a path is a file of the app that must stay out of the user's repository. */
+export function isAppOwnedPath(filePath: string): boolean {
+  return APP_OWNED_PATHS.has(filePath)
+}
+
 /**
  * The category of a document: the folder it lives in.
  *

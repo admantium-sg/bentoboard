@@ -14,6 +14,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 
+import { isAppOwnedPath } from '../board'
+
 const execFileAsync = promisify(execFile)
 
 const ASKPASS_SCRIPT = `#!/bin/sh
@@ -634,7 +636,7 @@ export async function pushBranchWithRetry(repo: GitRepo, branch: string): Promis
   }
 }
 
-/** The paths that differ from HEAD, untracked files included. */
+/** The paths that differ from HEAD, untracked files included, the files of the app excluded. */
 export async function changedPaths(repo: GitRepo): Promise<string[]> {
   const output = await runGit(repo, [
     'status', '--porcelain', '-z', '--untracked-files=all', '--no-renames',
@@ -643,4 +645,5 @@ export async function changedPaths(repo: GitRepo): Promise<string[]> {
     .split('\0')
     .filter((line) => line !== '')
     .map((line) => line.slice(3))
+    .filter((file) => !isAppOwnedPath(file))
 }

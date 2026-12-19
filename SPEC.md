@@ -296,7 +296,7 @@ Shows the id, phase, symbol, task count, the rendered markdown, and the full pha
 
 ## 7. Leave tracker
 
-A small tracker for "have I dealt with this file yet". State lives in `bentoboard/.leave-db.jsonl` in the folder of the app, one JSON object per line, written through a temp file and a rename. A workspace of the old layout keeps its database in the root of the repository until it is migrated.
+A small tracker for "have I dealt with this file yet". State lives in `bentoboard/.leave-db.jsonl` in the folder of the app, one JSON object per line, written through a temp file and a rename. A workspace of the old layout keeps its database in the root of the repository until it is migrated. The database belongs to the app and never to the user's repository: every path that differs from `HEAD` is filtered by it, so the sync loop and a reset that carries the local work over leave it out of the commit.
 
 Each entry has a path, a status (`open`, `done`, `modified`), the file's MD5, and the timestamps and MD5 recorded when it was marked done.
 

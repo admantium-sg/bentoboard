@@ -1,5 +1,3 @@
-import path from 'node:path'
-
 import { isAuthError, SIGN_IN_EXPIRED } from '../auth/github-token'
 import { resolveGitHubToken } from '../auth/resolve'
 import type { ConnectionRecord } from '../auth/session-store'
@@ -7,6 +5,7 @@ import { runSerialized } from './queue'
 import { publishBranch } from './publish'
 import { resetToRemote } from './reset'
 import {
+  changedPaths,
   commitPaths,
   fetchBranch,
   makeGitEnv,
@@ -21,21 +20,6 @@ import { setSyncStatus, type SyncStatus } from './status'
 
 export type { SyncStatus } from './status'
 export { getSyncStatus } from './status'
-
-/** App bookkeeping that must never end up in the user's repository. */
-const IGNORED_PATHS = new Set(['.leave-db.jsonl'])
-
-/** The paths that differ from the working tree, the files the app did not write. */
-async function changedPaths(repo: GitRepo): Promise<string[]> {
-  const output = await runGit(repo, [
-    'status', '--porcelain', '-z', '--untracked-files=all', '--no-renames',
-  ])
-  return output
-    .split('\0')
-    .filter((line) => line !== '')
-    .map((line) => line.slice(3))
-    .filter((file) => !IGNORED_PATHS.has(path.posix.basename(file)))
-}
 
 async function aheadCount(repo: GitRepo, branch: string): Promise<number> {
   const output = await runGit(repo, ['rev-list', '--count', `origin/${branch}..HEAD`])
