@@ -5,7 +5,7 @@ import { BOARD_ROOT } from '../board'
 import { isPhase } from '../phases'
 import type { KanbanPhase, KanbanTicket } from '../types'
 import { isTicketFilename, parseTicketMarkdown, ticketIdFromFilename } from '../parsers/ticketParser'
-import { baseGitEnv, lastCommitDates, lastCommitTime, listTree, listTreeRecursive, readBlob, runGit, type GitRepo, type TreeEntry } from './repo'
+import { baseGitEnv, lastCommitDates, lastCommitTime, listTree, listTreeRecursive, readBlobs, runGit, type GitRepo, type TreeEntry } from './repo'
 
 export interface TicketFile {
   relativePath: string
@@ -35,14 +35,24 @@ export async function ticketFiles(workspaceRoot: string, relativeDir: string): P
   const prefix = `${relativeDir}/`
   const files: TicketFile[] = []
 
-  for (const entry of await listTreeRecursive(repo, 'HEAD', relativeDir)) {
-    if (entry.type !== 'blob' || entry.mode === '120000' || !entry.path.endsWith('.md')) continue
+  const entries = (await listTreeRecursive(repo, 'HEAD', relativeDir)).filter(
+    (entry) =>
+      entry.type === 'blob' &&
+      entry.mode !== '120000' &&
+      entry.path.endsWith('.md') &&
+      isTicketFilename(path.posix.basename(entry.path.startsWith(prefix) ? entry.path.slice(prefix.length) : entry.path)),
+  )
+  // The content of every ticket is read in one process, not one per ticket.
+  const contents = await readBlobs(repo, entries.map((entry) => entry.oid))
+
+  for (const entry of entries) {
     const relativePath = entry.path.startsWith(prefix) ? entry.path.slice(prefix.length) : entry.path
-    if (!isTicketFilename(path.posix.basename(relativePath))) continue
+    const content = contents.get(entry.oid)
+    if (content === undefined) throw new Error(`The blob of ${entry.path} is missing in the repository`)
     files.push({
       relativePath,
       filename: path.posix.basename(relativePath),
-      content: await readBlob(repo, entry.oid),
+      content: content.toString('utf8'),
       modifiedAt: times.get(entry.path) ?? fallbackTime,
     })
   }
@@ -70,18 +80,27 @@ export async function laneTickets(
   const fallback = await lastCommitTime(repo)
   const tickets: LaneTicket[] = []
 
-  for (const entry of list) {
-    if (entry.type !== 'blob' || entry.mode === '120000') continue
+  const cards = list.filter(
+    (entry) =>
+      entry.type === 'blob' &&
+      entry.mode !== '120000' &&
+      isTicketFilename(path.posix.basename(entry.path)),
+  )
+  // The content of every card is read in one process, not one per card.
+  const contents = await readBlobs(repo, cards.map((entry) => entry.oid))
+
+  for (const entry of cards) {
     const filename = path.posix.basename(entry.path)
-    if (!isTicketFilename(filename)) continue
-    const content = await readBlob(repo, entry.oid)
+    const content = contents.get(entry.oid)
+    if (content === undefined) throw new Error(`The blob of ${entry.path} is missing in the repository`)
     const filePath = path.join(repo.dir, relativeDir, phase, filename)
-    const parsed = parseTicketMarkdown(content, filePath, {
+    const text = content.toString('utf8')
+    const parsed = parseTicketMarkdown(text, filePath, {
       phase,
       project,
       modifiedAt: dates.get(entry.path) ?? fallback,
     })
-    if (parsed.ticket) tickets.push({ ...parsed.ticket, content })
+    if (parsed.ticket) tickets.push({ ...parsed.ticket, content: text })
   }
   return tickets
 }
