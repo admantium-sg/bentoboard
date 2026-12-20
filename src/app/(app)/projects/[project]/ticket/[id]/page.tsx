@@ -9,6 +9,7 @@ import type { KanbanTicket } from '@/lib/types'
 import { ChevronLeft, Check, RotateCcw } from 'lucide-react'
 import Link from 'next/link'
 import { MarkdownView } from '@/components/markdown/MarkdownView'
+import { toggleTaskLine } from '@/lib/task-list'
 
 export default function TicketDetailPage() {
   const params = useParams()
@@ -133,6 +134,45 @@ export default function TicketDetailPage() {
     setIsEditing(false)
   }
 
+  /**
+   * Flip the marker of a task in the file of the ticket.
+   *
+   * The line comes from the markdown view: it is the line of the file. The
+   * file is written with the hash of the read, so a file that changed in the
+   * meantime is not overwritten.
+   */
+  async function handleToggleTask(line: number) {
+    const flipped = toggleTaskLine(markdownContent, line)
+    if (flipped === null) return
+
+    try {
+      const res = await fetch(`/api/kanban/ticket/${project}/${ticketId}/content`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: flipped, expectedHash }),
+      })
+
+      if (res.status === 409) {
+        const data = await res.json().catch(() => ({}))
+        if (typeof data.currentHash === 'string') setExpectedHash(data.currentHash)
+        showError(data.message || 'Ticket changed since it was read')
+        return
+      }
+      if (!res.ok) {
+        showError('Failed to save the task')
+        return
+      }
+
+      const data = await res.json().catch(() => ({}))
+      setMarkdownContent(flipped)
+      setSavedContent(flipped)
+      setExpectedHash(data.hash ?? null)
+      upsertTicket({ ...ticket, modifiedAt: data.modifiedAt || new Date().toISOString() })
+    } catch (toggleError) {
+      showError(toggleError instanceof Error ? toggleError.message : 'Failed to save the task')
+    }
+  }
+
   const taskCount = ticket.tasks?.length || 0
   const completedCount = ticket.tasks?.filter((t) => t.checked).length || 0
   const allTasksComplete = taskCount === 0 || completedCount === taskCount
@@ -215,7 +255,7 @@ export default function TicketDetailPage() {
       ) : (
         <div className="glass-card p-6">
           <div className="prose-bentoboard">
-            <MarkdownView content={markdownContent} />
+            <MarkdownView content={markdownContent} onToggleTask={(line) => void handleToggleTask(line)} />
           </div>
         </div>
       )}

@@ -7,12 +7,63 @@ import { GripVertical } from 'lucide-react'
 import { useBentoStore } from '@/lib/store'
 import { creationDate, newestPhaseEntry, cardTaskOrder, cardCriteriaOrder } from '@/lib/kanban-card'
 import { newestPhaseEntries } from '@/lib/kanban-order'
+import type { TicketTask } from '@/lib/types'
 
 interface TicketCardProps {
   ticket: KanbanTicket
+  /** The click of the marker of a task — the board writes the file. */
+  onToggleTask?: (ticket: KanbanTicket, task: TicketTask) => void
 }
 
-export function TicketCard({ ticket }: TicketCardProps) {
+/**
+ * The marker of a task on the card.
+ *
+ * Without a click it is a picture: the green `✓` or the grey `○`. With a
+ * click it is a control: it carries the state of the task, it has an
+ * accessible name, it works with the mouse and with the keyboard, and a click
+ * flips the task in the file of the ticket. The body of the card is a link, so
+ * the click of the marker stops before the link and before the drag.
+ */
+function TaskMarker({ task, onToggle }: { task: TicketTask; onToggle?: () => void }) {
+  const label = task.checked ? 'Mark the task as open' : 'Mark the task as done'
+  const style = { color: task.checked ? 'var(--success)' : 'var(--text-muted)' }
+
+  if (onToggle === undefined) {
+    return (
+      <span className="shrink-0" style={style}>
+        {task.checked ? '✓' : '○'}
+      </span>
+    )
+  }
+
+  return (
+    <span
+      role="checkbox"
+      aria-checked={task.checked}
+      aria-label={label}
+      tabIndex={0}
+      title={label}
+      className="shrink-0 cursor-pointer select-none"
+      style={style}
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onToggle()
+      }}
+      onPointerDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (event.key !== ' ' && event.key !== 'Enter') return
+        event.preventDefault()
+        event.stopPropagation()
+        onToggle()
+      }}
+    >
+      {task.checked ? '✓' : '○'}
+    </span>
+  )
+}
+
+export function TicketCard({ ticket, onToggleTask }: TicketCardProps) {
   const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
     id: ticket.id,
     data: ticket,
@@ -168,9 +219,10 @@ export function TicketCard({ ticket }: TicketCardProps) {
                 <div className="space-y-1">
                   {cardTaskOrder(ticket.tasks).slice(0, 5).map((task, idx) => (
                     <div key={idx} className="flex items-start gap-2 text-[12px] min-w-0" style={{ color: 'var(--text-secondary)' }}>
-                      <span className="shrink-0" style={{ color: task.checked ? 'var(--success)' : 'var(--text-muted)' }}>
-                        {task.checked ? '✓' : '○'}
-                      </span>
+                      <TaskMarker
+                        task={task}
+                        onToggle={onToggleTask === undefined ? undefined : () => onToggleTask(ticket, task)}
+                      />
                       <span
                         className={`min-w-0 flex-1 break-words line-clamp-2 ${task.checked ? 'line-through' : ''}`}
                         title={task.text}

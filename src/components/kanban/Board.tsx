@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ticketKey, useBentoStore } from '@/lib/store'
 import { PHASES } from '@/lib/phases'
 import { sortLaneTickets } from '@/lib/kanban-order'
-import type { KanbanTicket, KanbanPhase } from '@/lib/types'
+import { toggleTicketTask } from '@/lib/kanban-task-toggle'
+import type { KanbanTicket, KanbanPhase, TicketTask } from '@/lib/types'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
 import { DndContext, DragEndEvent, DragStartEvent, DragOverlay, closestCenter } from '@dnd-kit/core'
 import { Column } from './Column'
@@ -73,6 +74,31 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
   const refresh = useCallback(async () => {
     await loadTickets()
   }, [loadTickets])
+
+  /**
+   * Flip the marker of a task in the file of the ticket.
+   *
+   * The write goes through the normal ticket path: the file is read, the
+   * marker of that one line is flipped and the file is written with the hash
+   * of the read. A file that changed in the meantime is not overwritten — the
+   * conflict is shown and the board is left as it is.
+   */
+  const handleToggleTask = useCallback(
+    async (ticket: KanbanTicket, task: TicketTask) => {
+      try {
+        const result = await toggleTicketTask(ticket.project, ticket.id, task)
+        if (!result.ok) {
+          showError(result.error ?? `Could not toggle the task of ${ticket.id}`)
+          return
+        }
+        await refresh()
+      } catch (toggleError) {
+        console.error('Failed to toggle the task:', toggleError)
+        showError(`Could not toggle the task of ${ticket.id}`)
+      }
+    },
+    [refresh, showError]
+  )
 
   const ticketsByPhase = useMemo(() => {
     const grouped = PHASES.reduce((acc, phase) => {
@@ -213,6 +239,7 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
                 phase={phase}
                 config={PHASE_CONFIG[phase]}
                 tickets={ticketsByPhase[phase]}
+                onToggleTask={handleToggleTask}
               />
             ))}
           </div>
