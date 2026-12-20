@@ -13,7 +13,7 @@ export interface TicketContext {
   modifiedAt?: string
 }
 
-type Section = 'description' | 'tasks' | 'acceptance-criteria' | 'questions' | 'metadata' | 'phase-history' | 'attempts' | 'other'
+type Section = 'description' | 'tasks' | 'review-tasks' | 'acceptance-criteria' | 'questions' | 'metadata' | 'phase-history' | 'attempts' | 'other'
 
 export interface TicketName {
   id: string
@@ -71,6 +71,9 @@ export function ticketIdFromFilename(filename: string): string | null {
 function sectionFromHeading(heading: string): Section {
   const key = heading.trim().toLowerCase().replace(/&/g, 'and').replace(/[_\s]+/g, '-')
   if (key.startsWith('description')) return 'description'
+  // The old review section is a section of its own: its findings are not the
+  // tasks of the ticket, so a finding that sits in both places is counted once.
+  if (key.startsWith('tasks-from-code-review')) return 'review-tasks'
   if (key.startsWith('tasks')) return 'tasks'
   if (key.startsWith('acceptance')) return 'acceptance-criteria'
   if (key.includes('questions') || key.includes('assumptions')) return 'questions'
@@ -147,6 +150,10 @@ export function parseTicketMarkdown(
           if (item) tasks.push({ checked: item.checked, text: item.text })
           break
         }
+        case 'review-tasks':
+          // The findings of the old section are gone — they live in the
+          // `## Tasks` section as bug tasks.
+          break
         case 'acceptance-criteria': {
           const item = checkboxText(line)
           if (item) acceptanceCriteria.push({ checked: item.checked, text: item.text })
