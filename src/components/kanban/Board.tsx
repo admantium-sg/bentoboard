@@ -26,6 +26,17 @@ interface BoardProps {
   refreshKey?: number
 }
 
+/**
+ * The message of a refused request.
+ *
+ * The server knows why it refused — a card with uncommitted work answers
+ * `409` with a message. The fallback is used when the body carries no message.
+ */
+async function errorMessage(response: Response, fallback: string): Promise<string> {
+  const body = (await response.json().catch(() => ({}))) as { message?: unknown }
+  return typeof body.message === 'string' ? body.message : fallback
+}
+
 export function Board({ project, refreshKey = 0 }: BoardProps) {
   const tickets = useBentoStore((s) => s.tickets)
   const setTickets = useBentoStore((s) => s.setTickets)
@@ -153,7 +164,7 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
       })
 
       if (!res.ok) {
-        showError(`Could not reorder ${ticket.id}`)
+        showError(await errorMessage(res, `Could not reorder ${ticket.id}`))
         return
       }
 
@@ -201,7 +212,7 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
         if (useBentoStore.getState().tickets[key]?.phase === newPhase) {
           upsertTicket(original)
         }
-        showError(`Could not move ${ticket.id} to ${newPhase}`)
+        showError(await errorMessage(res, `Could not move ${ticket.id} to ${newPhase}`))
         return
       }
 

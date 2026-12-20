@@ -6,7 +6,7 @@ import path from 'path'
 import { BOARD_ROOT } from '@/lib/board'
 import { commitAndPublish } from '@/lib/git/publish'
 import { runSerialized } from '@/lib/git/queue'
-import { runGit, type GitRepo } from '@/lib/git/repo'
+import { runGit, workingCopyDiffers, type GitRepo } from '@/lib/git/repo'
 import { isPhase } from '@/lib/phases'
 import { readJsonObject } from '@/lib/security'
 import { isSafeSegment, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
@@ -27,6 +27,8 @@ interface Write {
   filePath: string
   gitPath: string
   content: string
+  /** The content of the file in HEAD — the content the write is based on. */
+  headContent: string
 }
 
 /**
@@ -100,6 +102,7 @@ export async function POST(
             filePath: entry.ticket.filePath,
             gitPath: gitPathOf(entry.ticket),
             content: setOrderInMetadata(entry.ticket.content, entry.order),
+            headContent: entry.ticket.content,
           })
         }
       } else {
@@ -107,7 +110,20 @@ export async function POST(
           filePath: moved.filePath,
           gitPath: gitPathOf(moved),
           content: setOrderInMetadata(moved.content, order),
+          headContent: moved.content,
         })
+      }
+
+      // A change in the working copy that is not committed yet must not be lost.
+      const changed = writes.find((write) => workingCopyDiffers(write.filePath, write.headContent))
+      if (changed) {
+        return NextResponse.json({
+          error: 'Conflict detected',
+          message: 'The ticket has uncommitted changes',
+          file: path.basename(changed.filePath),
+          project,
+          id,
+        }, { status: 409 })
       }
 
       const backups = writes.map((write) => ({

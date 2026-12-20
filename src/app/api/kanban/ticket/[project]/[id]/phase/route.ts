@@ -6,7 +6,7 @@ import path from 'path'
 import { BOARD_ROOT } from '@/lib/board'
 import { commitAndPublish } from '@/lib/git/publish'
 import { runSerialized } from '@/lib/git/queue'
-import { headHasPath, runGit, type GitRepo } from '@/lib/git/repo'
+import { headHasPath, runGit, workingCopyDiffers, type GitRepo } from '@/lib/git/repo'
 import { isPhase } from '@/lib/phases'
 import { readJsonObject } from '@/lib/security'
 import { isSafeSegment, safeChild, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
@@ -81,6 +81,18 @@ export async function POST(
       }
       if (ticketInfo.phase === phase) {
         return NextResponse.json({ success: true, id, phase, message: 'Ticket already in this phase' })
+      }
+
+      // A change in the working copy that is not committed yet must not be lost.
+      // The move writes the content of HEAD into the new lane — the refusal
+      // comes before the move, so the file keeps its place and its content.
+      if (workingCopyDiffers(ticketInfo.filePath, ticketInfo.content)) {
+        return NextResponse.json({
+          error: 'Conflict detected',
+          message: 'The ticket has uncommitted changes',
+          project,
+          id,
+        }, { status: 409 })
       }
 
       const base = safeChild(path.join(workspaceRoot, BOARD_ROOT), project)
