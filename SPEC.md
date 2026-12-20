@@ -231,6 +231,8 @@ The parser reads these sections:
 | `## Phase History` | table rows of phase, date, notes |
 | `## Attempts` | table rows of number, phase, question, attempts, resolution |
 
+**The date of a row of the phase history is `YYYY-MM-DD HH:MM:SS`.** A space separates the date from the time, the seconds are always part of it and the time is UTC — `2026-12-13 09:03:35` is `2026-12-13T09:03:35Z`, never a local time. The ISO form (`2026-12-13T09:03:35Z`), a date without the seconds and a local time are not the form of the board. The app writes the wanted form when it moves a ticket (see the phase route).
+
 **A bug task is a task of the `## Tasks` section that starts with a category.** The line is `- [ ] ` followed by the category in bold — the file or the endpoint, the observed behavior, the impact, the required fix and the required evidence. `- [ ]` is an open bug task, `- [x]` a done one. The parser reads the checkboxes of the section only: a plain list item is not a bug task and is not counted as one.
 
 **The old `## Tasks from code review` section is a section of its own.** Its findings are not the tasks of the ticket, so a finding that sits in both places is counted once in the task bar of the card. The section is read so that a legacy ticket is not read wrong — the findings live in the `## Tasks` section as bug tasks.
@@ -248,7 +250,7 @@ The vertical order of the cards of a lane is the `order` key of the frontmatter 
 
 Both keys are numbers in the same space: the ticket number is a project-wide creation sequence, so the tickets that exist today keep their order without a migration and the board looks the same as before. A rank that is not a number is ignored (the ticket number is used), and two cards with the same key are tie-broken by the ticket number and then by the id — a broken or duplicate rank never breaks the board.
 
-The two terminal lanes (`done`, `cancelled`) ignore the rank. They are ordered by the date the card entered the lane: the newest row of the current phase in the `## Phase History` table, read as UTC (`2026-12-13 09:03:35` is `2026-12-13T09:03:35Z`, never local time). A card without such a row falls back to the commit time of its file.
+The two terminal lanes (`done`, `cancelled`) ignore the rank. They are ordered by the date the card entered the lane: the newest row of the current phase in the `## Phase History` table, read as UTC — the date of a row is `YYYY-MM-DD HH:MM:SS` (see the ticket file format). A card without such a row falls back to the commit time of its file.
 
 The rank is written into the frontmatter of the ticket: the key is created when it is missing (it goes to the top of the block), an existing `order` key is overwritten (never duplicated) and the other keys of the block stay as they are. A ticket without a frontmatter — a repository that was never migrated — keeps its rank in the `## Metadata` section, where the section is created when it is missing. The rank of a card is visible on the ticket page, which renders the markdown of the file.
 
