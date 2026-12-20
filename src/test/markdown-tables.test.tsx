@@ -76,4 +76,12 @@ describe('the tables of a document', () => {
 
     expect(container.querySelectorAll('.table-placeholder td')).toHaveLength(2)
   })
+
+  it('keeps a pipe inside a cell of a raw html table', () => {
+    const content = ['<table>', '  <tr><th>Cell</th></tr>', '  <tr><td>a | b</td></tr>', '</table>', ''].join('\n')
+
+    const { container } = render(<MarkdownView content={content} />)
+
+    expect(container.querySelector('tbody td')?.textContent).toBe('a | b')
+  })
 })

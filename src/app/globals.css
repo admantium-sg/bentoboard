@@ -609,7 +609,7 @@ body {
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9em;
+  font-size: inherit;
   line-height: 1.5;
 }
 .prose-bentoboard th,

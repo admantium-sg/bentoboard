@@ -30,13 +30,13 @@ const ENTITIES: Record<string, string> = {
  * The text of a cell.
  *
  * The tags of the cell are dropped, the entities are read and the spaces of the
- * cell are folded into one. A pipe is escaped — it would end the cell of the
- * table of the markdown.
+ * cell are folded into one. A pipe stays as it is — the cell is a node of the
+ * tree, not a line of markdown, so nothing would end it.
  */
 function cellText(raw: string): string {
   const withoutTags = raw.replace(/<[^>]*>/g, ' ')
   const text = withoutTags.replace(/&(?:nbsp|amp|lt|gt|quot|#39);/g, (entity) => ENTITIES[entity] ?? entity)
-  return text.replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|')
+  return text.replace(/\s+/g, ' ').trim()
 }
 
 /**
