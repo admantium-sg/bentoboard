@@ -297,11 +297,15 @@ The rule lives in one module, `src/lib/project-order.ts`. It holds pure function
 - A phase move writes the rank of the target lane into the card as well, in the same write as the phase history: the card lands on top of its new lane. A card that comes back from `done` gets a fresh rank this way. A new ticket gets the rank of the top of its lane in the write that creates the file.
 - The blocked column is outlined in red; cancelled tickets are struck through and dimmed.
 - Each card shows the id, optional symbol, title, description, a task progress bar with the first five tasks, an acceptance criteria bar with the first three criteria, the first three questions, the three newest phase history entries, the priority badge and the modification date.
+- **The marker of a task on the full card is a control, not a picture.** It carries the state of the task, has an accessible name, works with the mouse and with the keyboard, and a click flips the marker of that one task line in the file of the ticket: the app reads the file through the content endpoint, flips the line with `toggleTaskLine` (`src/lib/task-list.ts`) and writes it back with the hash of the read. Every other byte of the file stays as it is, and the write goes through the normal ticket path, so it shows up as a commit. The click does not open the ticket and does not start a drag. A file that changed in the meantime is not overwritten: the answer with the status 409 shows the conflict. The acceptance criteria of the card stay pictures.
+- The line of a task comes from the parser: `TicketTask` carries the line of the task in the file of the ticket. The line of the model can be stale — the file may have changed since the board was read — so the toggle looks the task up again in the content it reads (section 6.2).
 - **New Ticket** creates a ticket in `backlog` and refreshes the board.
 
 ### 6.5 Ticket detail page
 
 Shows the id, phase, symbol, task count, the rendered markdown, and the full phase history table. **Edit** switches to a plain textarea; **Save** posts the content with the hash that was loaded, and a 409 shows "File has been modified since you started editing". Retrying uses the hash returned with the 409.
+
+The boxes of the rendered markdown are controls: a click flips the marker of that line in the file of the ticket and writes it through the content endpoint, the same way the board does.
 
 ---
 

@@ -1,16 +1,18 @@
 'use client'
 
 import { useDroppable } from '@dnd-kit/core'
-import type { KanbanPhase, KanbanTicket } from '@/lib/types'
+import type { KanbanPhase, KanbanTicket, TicketTask } from '@/lib/types'
 import { TicketCard } from './TicketCard'
 
 interface ColumnProps {
   phase: KanbanPhase
   config: { label: string; color: string; className: string }
   tickets: KanbanTicket[]
+  /** The click of the marker of a task — the board writes the file. */
+  onToggleTask?: (ticket: KanbanTicket, task: TicketTask) => void
 }
 
-export function Column({ phase, config, tickets }: ColumnProps) {
+export function Column({ phase, config, tickets, onToggleTask }: ColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: phase,
     data: { type: 'column', phase },
@@ -74,7 +76,7 @@ export function Column({ phase, config, tickets }: ColumnProps) {
           </div>
         ) : (
           tickets.map((ticket) => (
-            <TicketCard key={ticket.id} ticket={ticket} />
+            <TicketCard key={ticket.id} ticket={ticket} onToggleTask={onToggleTask} />
           ))
         )}
       </div>

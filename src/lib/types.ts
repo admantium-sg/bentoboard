@@ -57,6 +57,8 @@ export interface KanbanTicket {
 export interface TicketTask {
   checked: boolean
   text: string
+  /** The line of the task in the file of the ticket, counted from 1. */
+  line?: number
 }
 
 export interface AcceptanceCriterion {

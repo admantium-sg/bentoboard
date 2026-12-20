@@ -110,6 +110,10 @@ export function parseTicketMarkdown(
     // inside the block must not become the title of the ticket.
     const { fields, body } = splitFrontmatter(content)
     const lines = body.split('\n')
+    // The frontmatter is cut out of the file before it is parsed, so the line
+    // of the body is not the line of the file. The offset gives the line of the
+    // file again — the toggle of a task has to land in the file.
+    const lineOffset = content.split('\n').length - lines.length
     const meta = parseTicketName(filePath.split('/').pop() ?? '')
     let title = meta?.slugTitle ?? ''
     let section: Section = 'other'
@@ -123,7 +127,8 @@ export function parseTicketMarkdown(
     const phaseHistory: KanbanTicket['phaseHistory'] = []
     const attempts: KanbanTicket['attempts'] = []
 
-    for (const raw of lines) {
+    for (let index = 0; index < lines.length; index++) {
+      const raw = lines[index]
       if (!raw.startsWith('##')) {
         const heading = raw.match(/^#\s+(.+)$/)
         if (heading) {
@@ -147,7 +152,8 @@ export function parseTicketMarkdown(
           break
         case 'tasks': {
           const item = checkboxText(line)
-          if (item) tasks.push({ checked: item.checked, text: item.text })
+          // The line of the file: the toggle of the task flips this line.
+          if (item) tasks.push({ checked: item.checked, text: item.text, line: index + 1 + lineOffset })
           break
         }
         case 'review-tasks':
