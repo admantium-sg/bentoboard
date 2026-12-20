@@ -43,8 +43,8 @@ Add a toggle.
     expect(result.ticket?.title).toBe('DASH-019 Dark Mode')
     expect(result.ticket?.description).toBe('Add a toggle.')
     expect(result.ticket?.tasks).toEqual([
-      { checked: true, text: 'Add button' },
-      { checked: false, text: 'Detect preference' },
+      { checked: true, text: 'Add button', line: 7 },
+      { checked: false, text: 'Detect preference', line: 8 },
     ])
     expect(result.ticket?.acceptanceCriteria).toEqual([
       { checked: true, text: 'Toggle works' },
