@@ -39,6 +39,7 @@ describe('the document editor with frontmatter', () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.startsWith('/api/leave-tracker/entries?')) return jsonResponse({ entry: null })
+      if (url.startsWith('/api/fs/images')) return jsonResponse({ images: [] })
       if (url === ENCODED) return jsonResponse({ content: CONTENT, hash: 'abc', title: 'code-brainstorm' })
       throw new Error(`Unexpected fetch to ${url}`)
     })
@@ -61,6 +62,7 @@ describe('the document editor with frontmatter', () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url.startsWith('/api/leave-tracker/entries?')) return jsonResponse({ entry: null })
+      if (url.startsWith('/api/fs/images')) return jsonResponse({ images: [] })
       if (url === ENCODED) {
         if (init?.method === 'POST') return jsonResponse({ success: true, hash: 'def', title: 'code-brainstorm' })
         return jsonResponse({ content: CONTENT, hash: 'abc', title: 'code-brainstorm' })

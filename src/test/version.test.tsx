@@ -70,10 +70,16 @@ describe('the version in the app', () => {
     vi.stubEnv('NEXT_PUBLIC_APP_VERSION', '0.2.1')
     vi.stubEnv('NEXT_PUBLIC_COMMIT_HASH', 'f4908e6')
 
+    // the start page reads the session: the fetch must answer, or the state
+    // update lands outside of act()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })))
+
     const { Landing } = await import('../components/layout/Landing')
     render(createElement(Landing))
 
     expect(screen.getByText('v0.2.1 • f4908e6')).toBeTruthy()
+    // the session is read: the sign-in button is there when the session is gone
+    await screen.findByRole('link', { name: 'Sign in with GitHub' })
   })
 
   it('shows the label below the theme selector in the settings', async () => {
