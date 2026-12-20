@@ -7,6 +7,7 @@ import remarkGfm from 'remark-gfm'
 
 import { splitFrontmatter, type FrontmatterField } from '@/lib/frontmatter'
 import { classifyFrontmatterValue, type FrontmatterPart } from '@/lib/frontmatter-values'
+import { remarkHtmlTables } from '@/lib/remark-html-tables'
 
 /**
  * The plugins of the markdown pipeline.
@@ -17,7 +18,7 @@ import { classifyFrontmatterValue, type FrontmatterPart } from '@/lib/frontmatte
  * into one paragraph. A file whose prose is hard-wrapped across several lines shows a break at
  * every wrapped line; that is the trade-off of the rule, and it is the same everywhere.
  */
-const REMARK_PLUGINS = [remarkGfm, remarkBreaks]
+const REMARK_PLUGINS = [remarkGfm, remarkBreaks, remarkHtmlTables]
 
 /**
  * The line of the file a list item stands on.
@@ -168,6 +169,75 @@ function TaskCheckbox({ checked = false }: { checked?: boolean }) {
 }
 
 /**
+ * The node of the tree of the markdown pipeline.
+ *
+ * The shape is structural — an element with a tag name and children — so the
+ * module needs no dependency on the tree library.
+ */
+type MarkdownNode = {
+  tagName?: string
+  children?: MarkdownNode[]
+}
+
+/**
+ * The number of the cells of the header of a table.
+ *
+ * The header of a table is the first row of its head. A table without a head
+ * has no cells to count.
+ */
+function headerCells(node: MarkdownNode | undefined): number {
+  const head = node?.children?.find((child) => child.tagName === 'thead')
+  const row = head?.children?.find((child) => child.tagName === 'tr')
+  return row?.children?.filter((child) => child.tagName === 'th').length ?? 0
+}
+
+/**
+ * Does the table carry a row of its body?
+ *
+ * A table of the markdown is written with a header and a separator; the rows of
+ * the body follow. A table without a row of its body shows the header alone.
+ */
+function hasBodyRow(node: MarkdownNode | undefined): boolean {
+  const body = node?.children?.find((child) => child.tagName === 'tbody')
+  return (body?.children?.length ?? 0) > 0
+}
+
+/**
+ * The components of the tables.
+ *
+ * A table scrolls sideways in its own wrapper when it is wider than the text of
+ * the document. A table without a row of its body gets one row that carries a
+ * dash: the table reads as "nothing here yet" instead of as an empty box. The
+ * row is a rendering — the file keeps the table of the template, so the parser
+ * of the app reads no attempt out of a ticket that has none.
+ */
+function tableComponents(): Components {
+  return {
+    table: ({ node, children, ...rest }) => {
+      const cells = headerCells(node as MarkdownNode | undefined)
+      const empty = !hasBodyRow(node as MarkdownNode | undefined)
+
+      return (
+        <div className="table-scroll">
+          <table {...rest}>
+            {children}
+            {empty && cells > 0 && (
+              <tbody>
+                <tr className="table-placeholder">
+                  {Array.from({ length: cells }, (_, index) => (
+                    <td key={index}>-</td>
+                  ))}
+                </tr>
+              </tbody>
+            )}
+          </table>
+        </div>
+      )
+    },
+  }
+}
+
+/**
  * The components of the markdown pipeline with a live task list.
  *
  * The box of a task item is a control: a click reports the line of the item,
@@ -216,7 +286,10 @@ export function MarkdownView({
 
   const hasMetadata = fields !== null && fields.length > 0
   const hasRawBlock = raw !== null
-  const components = onToggleTask === undefined ? undefined : taskComponents(onToggleTask, lineOffset(content, body))
+  const components = {
+    ...tableComponents(),
+    ...(onToggleTask === undefined ? {} : taskComponents(onToggleTask, lineOffset(content, body))),
+  }
 
   if (!hasMetadata && !hasRawBlock) {
     return (
