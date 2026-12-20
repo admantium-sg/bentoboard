@@ -599,6 +599,43 @@ body {
 .prose-bentoboard hr  { border-color: var(--divider); margin: 1.5rem 0; }
 
 /* ─────────────────────────────────────────────────────────────
+   TABLES (markdown)
+───────────────────────────────────────────────────────────── */
+.prose-bentoboard .table-scroll {
+  overflow-x: auto;
+  margin-bottom: 0.875rem;
+}
+.prose-bentoboard table,
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+  line-height: 1.5;
+}
+.prose-bentoboard th,
+.prose-bentoboard td,
+.data-table th,
+.data-table td {
+  border: 1px solid var(--border-subtle);
+  padding: 0.375rem 0.625rem;
+  text-align: left;
+  vertical-align: top;
+}
+.prose-bentoboard th,
+.data-table th {
+  color: var(--text-primary);
+  font-weight: 600;
+  background: var(--accent-muted);
+}
+.prose-bentoboard td,
+.data-table td {
+  color: var(--text-secondary);
+}
+.prose-bentoboard .table-placeholder td {
+  color: var(--text-muted);
+}
+
+/* ─────────────────────────────────────────────────────────────
    FRONTMATTER (metadata of a markdown file)
 ───────────────────────────────────────────────────────────── */
 .frontmatter-list {

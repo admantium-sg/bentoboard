@@ -266,7 +266,7 @@ export default function TicketDetailPage() {
             Phase History
           </h3>
           <div className="glass-card p-4">
-            <table className="w-full text-[13px]">
+            <table className="w-full text-[13px] data-table">
               <thead>
                 <tr style={{ color: 'var(--text-muted)' }}>
                   <th className="text-left font-medium pb-2">Phase</th>
