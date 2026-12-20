@@ -153,7 +153,10 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
       })
 
       if (!res.ok) {
-        showError(`Could not reorder ${ticket.id}`)
+        const conflict = (await res.json().catch(() => ({}))) as { message?: unknown }
+        showError(
+          typeof conflict.message === 'string' ? conflict.message : `Could not reorder ${ticket.id}`
+        )
         return
       }
 
@@ -201,7 +204,12 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
         if (useBentoStore.getState().tickets[key]?.phase === newPhase) {
           upsertTicket(original)
         }
-        showError(`Could not move ${ticket.id} to ${newPhase}`)
+        const conflict = (await res.json().catch(() => ({}))) as { message?: unknown }
+        showError(
+          typeof conflict.message === 'string'
+            ? conflict.message
+            : `Could not move ${ticket.id} to ${newPhase}`
+        )
         return
       }
 
