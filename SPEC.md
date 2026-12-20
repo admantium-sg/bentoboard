@@ -224,11 +224,16 @@ The parser reads these sections:
 |---|---|
 | `## Description` | description text |
 | `## Tasks` | task list with checked state |
+| `## Tasks from code review` | the old review section: a list of its own, its findings are not the tasks of the ticket |
 | `## Acceptance Criteria` | acceptance criteria with their checked state |
 | `## Questions & Assumption Check` | ticked items become assumptions, unticked become questions |
 | `## Metadata` | key/value pairs; the fallback for a ticket whose frontmatter does not carry the key |
 | `## Phase History` | table rows of phase, date, notes |
 | `## Attempts` | table rows of number, phase, question, attempts, resolution |
+
+**A bug task is a task of the `## Tasks` section that starts with a category.** The line is `- [ ] ` followed by the category in bold — the file or the endpoint, the observed behavior, the impact, the required fix and the required evidence. `- [ ]` is an open bug task, `- [x]` a done one. The parser reads the checkboxes of the section only: a plain list item is not a bug task and is not counted as one.
+
+**The old `## Tasks from code review` section is a section of its own.** Its findings are not the tasks of the ticket, so a finding that sits in both places is counted once in the task bar of the card. The section is read so that a legacy ticket is not read wrong — the findings live in the `## Tasks` section as bug tasks.
 
 The serializer changes in-memory tickets. Route handlers write the markdown files.
 
