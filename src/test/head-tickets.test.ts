@@ -109,7 +109,11 @@ describe('projects reads without a checkout', () => {
     const body: unknown = await response.json()
 
     expect(response.status).toBe(200)
-    expect(body).toMatchObject({ id: 'DEMO-001', content: TICKET })
+    expect(body).toMatchObject({
+      id: 'DEMO-001',
+      content: TICKET,
+      path: 'bentoboard/projects/demo/backlog/DEMO-001-one.md',
+    })
   })
 
   it('computes stats from HEAD when the working tree has no folders', async () => {
