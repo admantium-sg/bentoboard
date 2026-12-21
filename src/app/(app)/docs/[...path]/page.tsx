@@ -581,7 +581,11 @@ export default function DocEditorPage() {
       ) : (
         <div className="glass-card p-6">
           <div className="prose-bentoboard">
-            <MarkdownView content={content} onToggleTask={(line) => void handleToggleTask(line)} />
+            <MarkdownView
+              content={content}
+              documentPath={path}
+              onToggleTask={(line) => void handleToggleTask(line)}
+            />
           </div>
         </div>
       )}

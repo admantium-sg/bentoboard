@@ -35,7 +35,12 @@ export async function GET(
     const found = await findTicketFile(workspaceRoot, `${BOARD_ROOT}/${project}`, id)
     if (found === null) return NextResponse.json({ error: 'Ticket not found', project, id }, { status: 404 })
 
-    return NextResponse.json({ id, content: found.content, hash: sha256(found.content) })
+    return NextResponse.json({
+      id,
+      content: found.content,
+      hash: sha256(found.content),
+      path: found.gitPath,
+    })
   } catch (error) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })

@@ -1,12 +1,13 @@
 'use client'
 
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useState } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 
 import { splitFrontmatter, type FrontmatterField } from '@/lib/frontmatter'
 import { classifyFrontmatterValue, type FrontmatterPart } from '@/lib/frontmatter-values'
+import { imageSource } from '@/lib/image-links'
 import { remarkHtmlTables } from '@/lib/remark-html-tables'
 
 /**
@@ -238,6 +239,53 @@ function tableComponents(): Components {
 }
 
 /**
+ * A picture of the document.
+ *
+ * The link of a picture that belongs to the document is relative to it — the browser
+ * cannot read that link, so the resolver turns it into the route that serves the file.
+ * A picture that is not there shows its alt text instead of an empty box.
+ */
+function MarkdownImage({
+  src,
+  alt,
+  documentPath,
+}: {
+  src: string
+  alt: string
+  documentPath?: string | null
+}) {
+  const [failed, setFailed] = useState(false)
+  const source = imageSource(src, documentPath)
+
+  if (source === null || failed) {
+    return <span className="markdown-image-alt">{alt}</span>
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- the picture comes from the raw route of the repository, the image optimizer of Next does not read that route
+    <img className="markdown-image" src={source} alt={alt} onError={() => setFailed(true)} />
+  )
+}
+
+/**
+ * The components of the pictures.
+ *
+ * The pipeline learns the document it renders: the path of the document is what the
+ * relative link of a picture is resolved against.
+ */
+function imageComponents(documentPath?: string | null): Components {
+  return {
+    img: ({ src, alt }) => (
+      <MarkdownImage
+        src={typeof src === 'string' ? src : ''}
+        alt={alt ?? ''}
+        documentPath={documentPath}
+      />
+    ),
+  }
+}
+
+/**
  * The components of the markdown pipeline with a live task list.
  *
  * The box of a task item is a control: a click reports the line of the item,
@@ -272,14 +320,21 @@ function taskComponents(onToggleTask: (line: number) => void, offset: number): C
  * `onToggleTask` makes the task list of the document live: the callback gets the
  * line of the item whose checkbox was clicked. Without it the boxes stay what
  * the markdown pipeline draws them as — a picture of a checkbox.
+ *
+ * `documentPath` is the path of the document in the repository. The relative link of
+ * a picture is resolved against it, so a picture that belongs to the document is
+ * shown.
  */
 export function MarkdownView({
   content,
   className,
+  documentPath,
   onToggleTask,
 }: {
   content: string
   className?: string
+  /** The path of the document in the repository — the relative link of a picture is resolved against it. */
+  documentPath?: string | null
   onToggleTask?: (line: number) => void
 }) {
   const { fields, body, raw, error } = splitFrontmatter(content)
@@ -288,6 +343,7 @@ export function MarkdownView({
   const hasRawBlock = raw !== null
   const components = {
     ...tableComponents(),
+    ...imageComponents(documentPath),
     ...(onToggleTask === undefined ? {} : taskComponents(onToggleTask, lineOffset(content, body))),
   }
 

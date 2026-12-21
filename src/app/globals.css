@@ -599,6 +599,19 @@ body {
 .prose-bentoboard hr  { border-color: var(--divider); margin: 1.5rem 0; }
 
 /* ─────────────────────────────────────────────────────────────
+   IMAGES (markdown)
+───────────────────────────────────────────────────────────── */
+.prose-bentoboard .markdown-image {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.prose-bentoboard .markdown-image-alt {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* ─────────────────────────────────────────────────────────────
    TABLES (markdown)
 ───────────────────────────────────────────────────────────── */
 .prose-bentoboard .table-scroll {
