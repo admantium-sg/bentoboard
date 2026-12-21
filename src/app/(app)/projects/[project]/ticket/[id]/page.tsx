@@ -22,6 +22,7 @@ export default function TicketDetailPage() {
   const [isEditing, setIsEditing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [markdownContent, setMarkdownContent] = useState('')
+  const [documentPath, setDocumentPath] = useState<string | null>(null)
   const [savedContent, setSavedContent] = useState('')
   const [expectedHash, setExpectedHash] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -40,6 +41,7 @@ export default function TicketDetailPage() {
         setMarkdownContent(content)
         setSavedContent(content)
         setExpectedHash(data.hash ?? null)
+        setDocumentPath(typeof data.path === 'string' ? data.path : null)
       } catch (contentError) {
         if (!controller.signal.aborted) console.error('Failed to load ticket content:', contentError)
       }
@@ -255,7 +257,11 @@ export default function TicketDetailPage() {
       ) : (
         <div className="glass-card p-6">
           <div className="prose-bentoboard">
-            <MarkdownView content={markdownContent} onToggleTask={(line) => void handleToggleTask(line)} />
+            <MarkdownView
+              content={markdownContent}
+              documentPath={documentPath}
+              onToggleTask={(line) => void handleToggleTask(line)}
+            />
           </div>
         </div>
       )}

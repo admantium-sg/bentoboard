@@ -264,7 +264,7 @@ The rule lives in one module, `src/lib/kanban-order.ts`. It holds pure functions
 | GET | `/api/kanban/tickets?project=&phase=` | Lists the tickets of one project, optionally one phase, newest first, each with its content hash. |
 | POST | `/api/kanban/tickets` | Creates a ticket with `{project, title, phase}`. Picks the acronym from existing files (or from the project name), takes the next free number, and writes a template file. Refuses to overwrite. |
 | GET | `/api/kanban/ticket/[project]/[id]` | Returns one ticket with its hash. |
-| GET | `/api/kanban/ticket/[project]/[id]/content` | Returns a ticket's raw markdown and hash, for the editor. |
+| GET | `/api/kanban/ticket/[project]/[id]/content` | Returns a ticket's raw markdown, its hash and its path in the repository, for the editor. |
 | POST | `/api/kanban/ticket/[project]/[id]/content` | Writes a ticket's markdown after a hash check; a mismatch gives 409. |
 | POST | `/api/kanban/ticket/[project]/[id]/phase` | Moves a ticket to another phase: appends a row to its Phase History table, writes the rank of the target lane into the ticket and moves the file to the new phase folder. Refuses if a file with that name already exists in the target phase (409). |
 | POST | `/api/kanban/ticket/[project]/[id]/order` | Writes the rank of a ticket into its lane. The body carries the index the card takes in the lane, counted from the top. The route writes the rank between the two neighbours and commits the file of the card — one file, one commit. Refuses the two terminal lanes (400), they are ordered by their date. |
@@ -445,6 +445,21 @@ Five themes — Light, Dark, Forest, Desert and Mountain — defined as CSS cust
 
 A Zustand store holds the projects, the ticket map keyed by `project/id`, the document list, the agent status list, the selected project, the sidebar collapsed flag and the last poll time. The document editor and the ticket detail page keep their edit buffers in local component state.
 
+### 9.10 The pictures of a document
+
+A picture that belongs to a document is stored in the folder next to it — `note.assets/photo.png` — and the link in the markdown is relative to the document. The browser cannot read that link: it would ask the server for a route under the path of the page, and that route does not exist. The picture of an uploaded screenshot stays an empty box.
+
+The link is resolved against the folder of the document and turned into the route that serves the bytes of the file: `GET /api/fs/raw?path=<the path in the repository>` (section 12.3). The file in the link stays as it is, so the document stays portable and readable outside the app.
+
+The rules live in `src/lib/image-links.ts` and are pure — the browser and the tests use the same ones.
+
+- A relative link (`note.assets/photo.png`, `./photo.png`, `../folder/photo.png`) is resolved against the folder of the document and points at the raw route.
+- A link with a scheme (`https://…`, `data:…`) and an absolute path (`/…`) stay as they are: the pictures of the web keep working.
+- A link that climbs out of the workspace folder of the document (`../../etc/passwd`) is not turned into a raw route at all — nothing outside the repository is read.
+- A picture that is not there — the file was deleted, or the link points at nothing — shows its alt text instead of an empty box.
+
+The document editor and the ticket detail page tell the pipeline which document they render: the editor knows its path from the URL, the ticket page gets the path of its file from the content endpoint. The same rule works in both.
+
 ---
 
 ## 10. Known gaps in the current code
@@ -470,7 +485,8 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 - the API routes: the tree listing and GitHub repository listing;
 - the contract of the API: every route of the app is named in section 12 with its method, its parameters and the shape of its answer, and every route of the contract is a route of the app;
 - the React surfaces: the navigation spec gate, the sidebar links, the workspace root page, the workspace bulk delete, the loading screen, the document editor URLs, the ticket page;
-- the fixes: the connected repository reaches the working tree, a connection without a repository path is refused, two tickets created at once get different numbers, files that are not tickets stay off the board, a phase move keeps the file and escapes the note, and the leave tracker database stays out of the repository.
+- the fixes: the connected repository reaches the working tree, a connection without a repository path is refused, two tickets created at once get different numbers, files that are not tickets stay off the board, a phase move keeps the file and escapes the note, and the leave tracker database stays out of the repository;
+- the pictures of a document: a relative link is resolved against the folder of the document and points at the raw route, a link of the web stays as it is, and a link out of the workspace shows its alt text.
 
 `npm run lint`, `npm run typecheck` and `npm run build` are clean. CI runs lint, typecheck, tests with a 30% coverage threshold, the navigation spec gate and the build; a second workflow fails on high or critical `npm audit` findings.
 
@@ -541,7 +557,7 @@ The status codes: **400** for a malformed request (a missing parameter, a body t
 | GET | `/api/kanban/tickets` | query `project` — the project to look at, `phase` — the phase to filter by, empty for all of them | `{ "project": string, "phase": string, "tickets": [{ "id": string, "title": string, "phase": string, "hash": string }] }` | 400 the project is not a safe segment or the phase is unknown, 401 no session, 409 no repository connected, 500 |
 | POST | `/api/kanban/tickets` | body `project`, `title`, `phase` — the phase is `backlog` by default | `{ "success": boolean, "ticket": { "id": string, "project": string, "path": string, "filename": string, "title": string, "phase": string } }` | 400 the body is not JSON or a field is missing, 403 a symlink out of the workspace, 409 the ticket already exists, 401 no session, 409 no repository connected, 500 |
 | GET | `/api/kanban/ticket/[project]/[id]` | path `project`, `id` — the id of the ticket, for example `DASH-019` | `{ "id": string, "ticket": { "id": string, "title": string, "phase": string, "description": string, "tasks": [{ "checked": boolean, "text": string }], "acceptanceCriteria": [{ "checked": boolean, "text": string }], "hash": string } }` | 400 the project or the id is invalid, 404 the ticket does not exist, 401 no session, 409 no repository connected, 500 |
-| GET | `/api/kanban/ticket/[project]/[id]/content` | path `project`, `id` | `{ "id": string, "content": string, "hash": string }` | 400 the project or the id is invalid, 404 the ticket does not exist, 401 no session, 409 no repository connected, 500 |
+| GET | `/api/kanban/ticket/[project]/[id]/content` | path `project`, `id` | `{ "id": string, "content": string, "hash": string, "path": string }` — `path` is the path of the ticket file in the repository | 400 the project or the id is invalid, 404 the ticket does not exist, 401 no session, 409 no repository connected, 500 |
 | POST | `/api/kanban/ticket/[project]/[id]/content` | path `project`, `id`; body `content`, `expectedHash` | `{ "success": boolean, "id": string, "hash": string, "modifiedAt": string }` | 400 the project or the id is invalid, the body is not JSON, a field is missing or the content is too large, 404 the ticket does not exist, 403 a symlink out of the workspace, 409 the ticket changed since it was read, 401 no session, 409 no repository connected, 500 |
 | POST | `/api/kanban/ticket/[project]/[id]/phase` | path `project`, `id`; body `phase`, `notes` — the notes are optional | `{ "success": boolean, "id": string, "fromPhase": string, "toPhase": string, "notes": string, "filePath": string, "modifiedAt": string }` | 400 the project or the id is invalid, the body is not JSON, the phase is unknown or the notes are not a string, 404 the ticket does not exist, 409 a ticket with that name already sits in the target phase, 403 a symlink out of the workspace, 401 no session, 409 no repository connected, 500 |
 | POST | `/api/kanban/ticket/[project]/[id]/order` | path `project`, `id`; body `index` — the zero-based place in the lane | `{ "success": boolean, "id": string, "phase": string, "order": number, "normalized": boolean, "changed": number }` | 400 the project or the id is invalid, the body is not JSON, the index is not a number or the lane is a terminal one, 404 the ticket does not exist, 401 no session, 409 no repository connected, 500 |
