@@ -5,7 +5,7 @@ import { BOARD_ROOT } from '../board'
 import { isPhase } from '../phases'
 import type { KanbanPhase, KanbanTicket } from '../types'
 import { isTicketFilename, parseTicketMarkdown, ticketIdFromFilename } from '../parsers/ticketParser'
-import { baseGitEnv, lastCommitDates, lastCommitTime, listTree, listTreeRecursive, readBlobs, runGit, type GitRepo, type TreeEntry } from './repo'
+import { baseGitEnv, lastCommitDates, lastCommitTime, listTree, listTreeRecursive, readBlobs, type GitRepo, type TreeEntry } from './repo'
 
 export interface TicketFile {
   relativePath: string
@@ -21,17 +21,9 @@ function gitRepo(workspaceRoot: string): GitRepo {
 /** List ticket markdown under a workspace-relative directory from HEAD. */
 export async function ticketFiles(workspaceRoot: string, relativeDir: string): Promise<TicketFile[]> {
   const repo = gitRepo(workspaceRoot)
-  const fallbackTime = (await runGit(repo, ['log', '-1', '--format=%cI', 'HEAD'])).trim()
-  const times = new Map<string, string>()
-  let commitTime = ''
-  for (const line of (await runGit(repo, ['log', '--name-only', '--format=%cI', 'HEAD'])).split('\n')) {
-    const trimmed = line.trim()
-    if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
-      commitTime = trimmed
-    } else if (trimmed !== '' && commitTime !== '') {
-      times.set(trimmed, commitTime)
-    }
-  }
+  const fallbackTime = await lastCommitTime(repo)
+  // The date of the last change of every file, read once and cached per clone.
+  const times = await lastCommitDates(repo, relativeDir)
   const prefix = `${relativeDir}/`
   const files: TicketFile[] = []
 
@@ -98,7 +90,9 @@ export async function laneTickets(
     const parsed = parseTicketMarkdown(text, filePath, {
       phase,
       project,
-      modifiedAt: dates.get(entry.path) ?? fallback,
+      // The map is keyed by the path of the repository root, the entry of the
+      // lane by the path of its tree.
+      modifiedAt: dates.get(`${relativeDir}/${phase}/${entry.path}`) ?? fallback,
     })
     if (parsed.ticket) tickets.push({ ...parsed.ticket, content: text })
   }
