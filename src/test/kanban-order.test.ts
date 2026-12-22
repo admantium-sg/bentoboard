@@ -146,14 +146,47 @@ describe('kanban-order: the two terminal lanes', () => {
     expect(laneEntryTime(ticket)).toBe(Date.parse('2026-12-15T09:00:00Z'))
   })
 
-  it('falls back to the commit time of the file', () => {
+  it('has no entry date without a row of its own phase', () => {
     const ticket = makeTicket({
       number: 19,
       phase: 'done',
       modifiedAt: '2026-12-05T08:30:00Z',
       phaseHistory: [{ phase: 'backlog', date: '2026-12-01 09:00:00' }],
     })
-    expect(laneEntryTime(ticket)).toBe(Date.parse('2026-12-05T08:30:00Z'))
+    expect(Number.isNaN(laneEntryTime(ticket))).toBe(true)
+  })
+
+  it('puts a card without an entry date at the end of the lane', () => {
+    const withDate = makeTicket({
+      number: 19,
+      phase: 'done',
+      phaseHistory: [{ phase: 'done', date: '2026-12-10 09:00:00' }],
+    })
+    const withoutDate = makeTicket({
+      number: 20,
+      phase: 'done',
+      // The file was changed after the other card entered the lane: the date
+      // of the last change is no fallback for the entry date.
+      modifiedAt: '2026-12-20T08:30:00Z',
+      phaseHistory: [{ phase: 'backlog', date: '2026-12-01 09:00:00' }],
+    })
+    expect(sortLaneTickets([withoutDate, withDate]).map((ticket) => ticket.number)).toEqual([19, 20])
+  })
+
+  it('orders the cards without an entry date by their ticket number', () => {
+    const lower = makeTicket({
+      number: 19,
+      phase: 'done',
+      modifiedAt: '2026-12-20T08:30:00Z',
+      phaseHistory: [{ phase: 'backlog', date: '2026-12-01 09:00:00' }],
+    })
+    const higher = makeTicket({
+      number: 20,
+      phase: 'done',
+      modifiedAt: '2026-12-21T08:30:00Z',
+      phaseHistory: [{ phase: 'backlog', date: '2026-12-02 09:00:00' }],
+    })
+    expect(sortLaneTickets([lower, higher]).map((ticket) => ticket.number)).toEqual([20, 19])
   })
 
   it('ignores the rank in the terminal lanes', () => {
