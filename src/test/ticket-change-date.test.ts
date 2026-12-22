@@ -87,6 +87,37 @@ describe('the date of a ticket', () => {
     expect(lane.map((ticket) => ticket.modifiedAt)).toEqual(['2026-06-06T00:00:00.000Z'])
   })
 
+  it('gives every card of a lane its own date', async () => {
+    const seed = path.join(root, 'seed')
+    const ticketDir = path.join(seed, BOARD_DIR, 'backlog')
+    await mkdir(ticketDir, { recursive: true })
+    await git(['init', '--initial-branch=main'], seed)
+
+    await writeFile(path.join(ticketDir, 'DEMO-001-one.md'), TICKET, 'utf8')
+    await writeFile(path.join(ticketDir, 'DEMO-002-two.md'), TICKET, 'utf8')
+    await git(['add', '--', '.'], seed)
+    await commit(seed, 'chore: create the tickets', '2026-01-01T00:00:00+00:00')
+
+    // The first card is changed on one day, the second one on another day.
+    await writeFile(path.join(ticketDir, 'DEMO-001-one.md'), `${TICKET}\nchanged\n`, 'utf8')
+    await git(['add', '--', '.'], seed)
+    await commit(seed, 'chore: change the first ticket', '2026-06-06T00:00:00+00:00')
+
+    await writeFile(path.join(ticketDir, 'DEMO-002-two.md'), `${TICKET}\nchanged\n`, 'utf8')
+    await git(['add', '--', '.'], seed)
+    await commit(seed, 'chore: change the second ticket', '2026-07-07T00:00:00+00:00')
+
+    const repo: GitRepo = { dir: seed, env: baseGitEnv() }
+    const lane = await laneTickets(repo, 'demo', 'backlog')
+
+    // Every card carries the date of its own file, not the date of the lane.
+    const dates = Object.fromEntries(lane.map((ticket) => [ticket.id, ticket.modifiedAt]))
+    expect(dates).toEqual({
+      'DEMO-001': '2026-06-06T00:00:00.000Z',
+      'DEMO-002': '2026-07-07T00:00:00.000Z',
+    })
+  })
+
   it('is the date the file list shows for the same file', async () => {
     const seed = path.join(root, 'seed')
     const ticketDir = path.join(seed, BOARD_DIR, 'backlog')

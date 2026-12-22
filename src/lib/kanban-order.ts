@@ -14,7 +14,8 @@ import { splitFrontmatter } from './frontmatter'
  * The two terminal lanes (`done` and `cancelled`) ignore the rank: there the
  * interesting question is *when* a card was finished, so the lane is ordered
  * by the date the card entered it — the newest row of the current phase in
- * the phase history — and the commit time of the file is the fallback.
+ * the phase history. A card without such a row has no entry date: it goes to
+ * the end of the lane, and the ticket number decides among those cards.
  *
  * The module is pure and free of node imports, so the browser and the server
  * use the same rule.
@@ -107,8 +108,8 @@ export function parsePhaseDate(value: string | undefined | null): number {
 
 /**
  * The moment a card entered its lane: the newest row of the current phase in
- * the phase history. A card without such a row falls back to the commit time
- * of the file.
+ * the phase history. A card without such a row has no entry date — the answer
+ * is `NaN`, and the card goes to the end of the lane.
  */
 export function laneEntryTime(ticket: KanbanTicket): number {
   const entries = (ticket.phaseHistory ?? []).filter((entry) => entry.phase === ticket.phase)
@@ -118,9 +119,7 @@ export function laneEntryTime(ticket: KanbanTicket): number {
     if (Number.isNaN(value)) continue
     if (Number.isNaN(newest) || value > newest) newest = value
   }
-  if (!Number.isNaN(newest)) return newest
-  const modified = Date.parse(ticket.modifiedAt ?? '')
-  return Number.isNaN(modified) ? 0 : modified
+  return newest
 }
 
 /**
@@ -152,8 +151,19 @@ export function compareLaneTickets(a: KanbanTicket, b: KanbanTicket): number {
     return terminal ? 1 : -1
   }
   if (terminal) {
-    const diff = laneEntryTime(b) - laneEntryTime(a)
-    if (diff !== 0) return diff
+    const aTime = laneEntryTime(a)
+    const bTime = laneEntryTime(b)
+    const aHasDate = !Number.isNaN(aTime)
+    const bHasDate = !Number.isNaN(bTime)
+    if (aHasDate !== bHasDate) {
+      // A card without a row of its own phase has no entry date: it goes to
+      // the end of the lane.
+      return aHasDate ? -1 : 1
+    }
+    if (aHasDate) {
+      const diff = bTime - aTime
+      if (diff !== 0) return diff
+    }
   } else {
     const diff = effectiveRank(b) - effectiveRank(a)
     if (diff !== 0) return diff
