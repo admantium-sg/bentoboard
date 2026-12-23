@@ -81,7 +81,19 @@ describe('inbox page', () => {
       expect(post).toBeTruthy()
       expect((post?.body as { document: string }).document).toBe('bentoboard/inbox/idea.md')
       expect((post?.body as { name: string }).name).toBe('photo.png')
+      // The document goes into the note with the anchor of the picture.
+      const write = (post?.body as { write: { before: string; after: string; alt: string } }).write
+      expect(write.before).toBe('# Idea\n\n')
+      expect(write.after).toBe('')
+      expect(write.alt).toBe('photo')
     })
+
+    // The note is written before the picture goes into it.
+    const created = calls.find((call) => call.url.includes('/api/docs/') && call.method === 'POST')
+    expect(created).toBeTruthy()
+    expect(calls.indexOf(created as never)).toBeLessThan(
+      calls.indexOf(calls.find((call) => call.url === '/api/fs/images' && call.method === 'POST') as never)
+    )
   })
 
   it('shows the files of the inbox as a flat list', async () => {

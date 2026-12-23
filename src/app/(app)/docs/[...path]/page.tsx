@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
 import { useBentoStore } from '@/lib/store'
 
 import { Button } from '@/components/ui/Button'
 import { DeleteDialog } from '@/components/files/DeleteDialog'
 import { ImagePicker } from '@/components/files/ImagePicker'
+import { AttachmentThumbnail } from '@/components/files/AttachmentThumbnail'
 import { Dialog } from '@/components/ui/Dialog'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
 import { MarkdownView } from '@/components/markdown/MarkdownView'
@@ -26,12 +26,6 @@ interface DocumentImage {
   path: string
   name: string
   size: number
-}
-
-/** The text with the insertion at the given place. */
-function insertAt(text: string, index: number, insertion: string): string {
-  const at = Math.max(0, Math.min(index, text.length))
-  return text.slice(0, at) + insertion + text.slice(at)
 }
 
 export default function DocEditorPage() {
@@ -128,7 +122,7 @@ export default function DocEditorPage() {
     return () => controller.abort()
   }, [path])
 
-  /** The images are stored and the anchors are put into the text. */
+  /** The images are stored and the anchors are put into the document. */
   async function storeImages(files: File[]) {
     if (!path) return
 
@@ -141,21 +135,36 @@ export default function DocEditorPage() {
 
     let cursor = textareaRef.current?.selectionStart ?? content.length
     let text = content
+    let hash = expectedHash
     let stored = 0
     setIsUploading(true)
     setUploadMessage(null)
     try {
       for (const [index, file] of images.entries()) {
         setUploading({ name: file.name, index: index + 1, total: images.length })
-        const link = await uploadImage(path, file)
-        const anchor = imageAnchor(file.name.replace(/\.[^.]+$/, ''), link)
-        text = insertAt(text, cursor, anchor)
+        const alt = file.name.replace(/\.[^.]+$/, '')
+        const before = text.slice(0, cursor)
+        const after = text.slice(cursor)
+        // The document is written with the anchor in the same write as the picture:
+        // a picture never sits in the repository without a link to it.
+        const uploaded = await uploadImage(path, file, {
+          before,
+          after,
+          alt,
+          expectedHash: hash ?? undefined,
+        })
+        const anchor = imageAnchor(alt, uploaded.link)
+        text = uploaded.content ?? before + anchor + after
         cursor += anchor.length
+        if (uploaded.hash !== null) hash = uploaded.hash
         stored += 1
       }
       setContent(text)
-      // The anchor has to be seen: the editor shows the text with the image in it.
+      // The document carries the anchor now: there is nothing left to save.
+      setOriginalContent(text)
+      // The anchor has to be seen: the editor shows the text with the picture in it.
       setIsEditing(true)
+      if (hash !== null) setExpectedHash(hash)
       await refreshImages()
       setUploadMessage(`${stored} image${stored === 1 ? '' : 's'} stored`)
     } catch (err) {
@@ -531,15 +540,7 @@ export default function DocEditorPage() {
           <ul className="mt-2 space-y-2">
             {images.map((image) => (
               <li key={image.path} className="flex items-center gap-3">
-                <Image
-                  src={`/api/fs/raw?path=${encodeURIComponent(image.path)}`}
-                  alt={image.name}
-                  width={48}
-                  height={48}
-                  unoptimized
-                  className="rounded object-cover"
-                  style={{ border: '1px solid var(--border-subtle)' }}
-                />
+                <AttachmentThumbnail path={image.path} name={image.name} />
                 <span className="flex-1 text-[13px] truncate" style={{ color: 'var(--text-secondary)' }}>
                   {image.name}
                 </span>
@@ -604,15 +605,7 @@ export default function DocEditorPage() {
           <ul className="space-y-2">
             {images.map((image) => (
               <li key={image.path} className="flex items-center gap-3">
-                <Image
-                  src={`/api/fs/raw?path=${encodeURIComponent(image.path)}`}
-                  alt={image.name}
-                  width={48}
-                  height={48}
-                  unoptimized
-                  className="rounded object-cover"
-                  style={{ border: '1px solid var(--border-subtle)' }}
-                />
+                <AttachmentThumbnail path={image.path} name={image.name} />
                 <span className="flex-1 text-[13px] truncate" style={{ color: 'var(--text-secondary)' }}>
                   {image.name}
                 </span>

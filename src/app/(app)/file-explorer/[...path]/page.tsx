@@ -12,6 +12,7 @@ import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { ImagePicker } from '@/components/files/ImagePicker'
 import { refusedImages, uploadImage } from '@/lib/image-upload'
+import { imageAnchor, withBlankLine } from '@/lib/image-assets'
 import { deletePaths, formatRelativeTime } from '@/lib/utils'
 import { useExplorerPath } from '@/lib/use-explorer-path'
 import { FileText, FolderOpen, ChevronRight, FolderPlus, FilePlus, Trash2, X, Circle, Check, RotateCcw } from 'lucide-react'
@@ -239,9 +240,14 @@ export default function FileExplorerPage() {
       if (refused.length > 0) {
         failure = `Only PNG and JPEG images are supported: ${refused.join(', ')}`
       }
+      // The link of every picture goes into the new file: the file is written with
+      // the anchor in the same write as the picture.
+      let fileContent = fullContent
       for (const file of newFileFiles) {
         try {
-          await uploadImage(filePath, file)
+          const alt = file.name.replace(/\.[^.]+$/, '')
+          const uploaded = await uploadImage(filePath, file, { before: withBlankLine(fileContent), after: '', alt })
+          fileContent = uploaded.content ?? withBlankLine(fileContent) + imageAnchor(alt, uploaded.link)
         } catch (cause) {
           failure = cause instanceof Error ? cause.message : 'Failed to upload the image'
         }

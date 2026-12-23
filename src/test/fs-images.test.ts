@@ -195,3 +195,84 @@ describe('the images of a document', () => {
     expect(await runGit(repo, ['show', 'HEAD:note.md'])).not.toContain('note.assets/photo.png')
   })
 })
+
+describe('the upload of an image with the document it goes into', () => {
+  it('writes the anchor of the picture into the document in the same commit', async () => {
+    await cloneFixture('image-write')
+
+    const response = await imagesRoute.POST(
+      request('POST', {
+        document: 'note.md',
+        name: 'photo.png',
+        content: PNG,
+        write: { before: '# The note\n\n', after: '\nThe body of the note.\n', alt: 'A photo' },
+      })
+    )
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.content).toBe('# The note\n\n![A photo](note.assets/photo.png)\nThe body of the note.\n')
+    expect(body.hash).toBe((await import('../lib/security')).sha256(body.content))
+
+    const repo: GitRepo = { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', path.join(root, 'state')) }
+    // The document and the picture sit in one commit.
+    const files = (await runGit(repo, ['show', '--name-only', '--format=%H', 'HEAD'])).split('\n')
+    expect(files.filter((file) => file.endsWith('.png') || file === 'note.md').sort()).toEqual([
+      'note.assets/photo.png',
+      'note.md',
+    ])
+    expect(await runGit(repo, ['show', 'HEAD:note.md'])).toContain('![A photo](note.assets/photo.png)')
+    expect(await runGit(repo, ['ls-tree', '-r', '--name-only', 'HEAD'])).toContain('note.assets/photo.png')
+  })
+
+  it('writes nothing when the document changed since it was read', async () => {
+    await cloneFixture('image-write-conflict')
+
+    const response = await imagesRoute.POST(
+      request('POST', {
+        document: 'note.md',
+        name: 'photo.png',
+        content: PNG,
+        write: { before: '# The note\n\n', after: '', alt: 'A photo', expectedHash: 'the-hash-of-an-older-version' },
+      })
+    )
+    expect(response.status).toBe(409)
+    const body = await response.json()
+    expect(body.message).toBe('File has been modified since you started editing')
+
+    const repo: GitRepo = { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', path.join(root, 'state')) }
+    // Neither the document nor the picture was written.
+    expect(await runGit(repo, ['show', 'HEAD:note.md'])).toBe(NOTE)
+    expect(await runGit(repo, ['ls-tree', '-r', '--name-only', 'HEAD'])).not.toContain('note.assets/photo.png')
+    await expect(readFile(path.join(repoDir, 'note.assets', 'photo.png'))).rejects.toThrow()
+  })
+
+  it('refuses a write that is not a write', async () => {
+    await cloneFixture('image-write-broken')
+
+    const response = await imagesRoute.POST(
+      request('POST', { document: 'note.md', name: 'photo.png', content: PNG, write: { before: 42 } })
+    )
+    expect(response.status).toBe(400)
+    expect((await response.json()).error).toContain('write must carry before, after and alt')
+  })
+
+  it('refuses a document that is bigger than a document may be', async () => {
+    await cloneFixture('image-write-large')
+
+    const response = await imagesRoute.POST(
+      request('POST', {
+        document: 'note.md',
+        name: 'photo.png',
+        content: PNG,
+        write: { before: '# The note\n\n', after: 'x'.repeat(5 * 1024 * 1024 + 1), alt: 'A photo' },
+      })
+    )
+    expect(response.status).toBe(400)
+    expect((await response.json()).error).toBe('Content too large')
+
+    // Neither the document nor the picture was written.
+    const repo: GitRepo = { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', path.join(root, 'state')) }
+    expect(await runGit(repo, ['show', 'HEAD:note.md'])).toBe(NOTE)
+    await expect(readFile(path.join(repoDir, 'note.assets', 'photo.png'))).rejects.toThrow()
+  })
+})

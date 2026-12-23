@@ -8,6 +8,7 @@ import { runSerialized } from '@/lib/git/queue'
 import { headFile, listTree, readBlob, runGit, type GitRepo } from '@/lib/git/repo'
 import {
   assetsFolderFor,
+  imageAnchor,
   imageExtension,
   imageFileName,
   imageLinkFor,
@@ -16,6 +17,7 @@ import {
   stripImageReferences,
 } from '@/lib/image-assets'
 import { readJsonObject, sha256 } from '@/lib/security'
+import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 
@@ -32,6 +34,39 @@ import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/work
 
 function relative(root: string, fullPath: string): string {
   return path.relative(root, fullPath).split(path.sep).join('/')
+}
+
+/** The write of the document that goes with an upload. */
+interface DocumentWrite {
+  /** The text of the document before the anchor of the picture. */
+  before: string
+  /** The text of the document after the anchor of the picture. */
+  after: string
+  /** The alt text of the anchor. */
+  alt: string
+  /** The hash of the document as the client read it. */
+  expectedHash?: string
+}
+
+/**
+ * The write of the document that the client asks for.
+ *
+ * `null` says that the client does not want the document to be written — the
+ * picture is stored on its own. `undefined` says that the write is malformed.
+ */
+function documentWriteFrom(body: Record<string, unknown>): DocumentWrite | null | undefined {
+  const write = body.write
+  if (write === undefined || write === null) return null
+  if (typeof write !== 'object') return undefined
+  const candidate = write as Record<string, unknown>
+  if (typeof candidate.before !== 'string' || typeof candidate.after !== 'string') return undefined
+  if (typeof candidate.alt !== 'string') return undefined
+  return {
+    before: candidate.before,
+    after: candidate.after,
+    alt: candidate.alt,
+    expectedHash: typeof candidate.expectedHash === 'string' ? candidate.expectedHash : undefined,
+  }
 }
 
 /** The images that are in the folder of a document — the folder of `HEAD`. */
@@ -85,6 +120,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'content required' }, { status: 400 })
     }
 
+    const write = documentWriteFrom(body)
+    if (write === undefined) {
+      return NextResponse.json({ error: 'write must carry before, after and alt' }, { status: 400 })
+    }
+
     const extension = imageExtension(name)
     if (extension === null) {
       return NextResponse.json(
@@ -115,31 +155,79 @@ export async function POST(request: NextRequest) {
     const imagePath = path.join(folder, fileName)
     const fullPath = path.join(workspaceRoot, imagePath)
     const gitPath = gitPathFor(workspaceRoot, fullPath)
+    const link = imageLinkFor(document, imagePath)
 
     return await runSerialized(workspaceRoot, async () => {
       let tempPath: string | undefined
+      let documentFull: string | undefined
+      let documentGit: string | undefined
+      let documentContent: string | null = null
       try {
+        // The document that goes with the picture is checked before the picture is
+        // written: a conflict must not leave an image in the working copy.
+        if (write !== null) {
+          documentFull = realInside(workspaceRoot, document)
+          documentGit = gitPathFor(workspaceRoot, documentFull)
+          const current = await headFile(repo, documentGit)
+          const currentContent = current === null ? '' : await readBlob(repo, current.oid)
+          if (write.expectedHash !== undefined && sha256(currentContent) !== write.expectedHash) {
+            return NextResponse.json(
+              {
+                error: 'Conflict detected',
+                message: 'File has been modified since you started editing',
+                currentHash: sha256(currentContent),
+              },
+              { status: 409 }
+            )
+          }
+          // The document goes with the picture: its size is the size that the
+          // route of the documents allows for a document.
+          documentContent = write.before + imageAnchor(write.alt, link) + write.after
+          if (Buffer.byteLength(documentContent, 'utf8') > MAX_FILE_SIZE) {
+            return NextResponse.json(
+              { error: 'Content too large', maxSize: MAX_FILE_SIZE },
+              { status: 400 }
+            )
+          }
+        }
+
         if (!fs.existsSync(folderPath)) fs.mkdirSync(folderPath, { recursive: true })
         tempPath = uuidTempPath(folderPath, fileName)
         fs.writeFileSync(tempPath, data)
         fs.renameSync(tempPath, fullPath)
         tempPath = undefined
 
-        const status = await runGit(repo, ['status', '--porcelain', '-z', '--no-renames', '--', gitPath])
-        const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
-        if (changed.length > 0) await commitAndPublish(workspace, changed, `fs: upload ${imagePath}`)
+        // The link of the picture goes into the document — in the same commit as
+        // the picture, so a picture never sits in the repository without a link.
+        const changed: string[] = [gitPath]
+        if (documentContent !== null && documentFull !== undefined && documentGit !== undefined) {
+          const documentDir = path.dirname(documentFull)
+          if (!fs.existsSync(documentDir)) fs.mkdirSync(documentDir, { recursive: true })
+          fs.writeFileSync(documentFull, documentContent, 'utf-8')
+          changed.push(documentGit)
+        }
+
+        const status = await runGit(repo, ['status', '--porcelain', '-z', '--no-renames', '--', ...changed])
+        const dirty = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
+        if (dirty.length > 0) await commitAndPublish(workspace, dirty, `fs: upload ${imagePath}`)
 
         return NextResponse.json({
           success: true,
           path: imagePath,
           name: fileName,
-          link: imageLinkFor(document, imagePath),
+          link,
           size: data.length,
+          content: documentContent,
+          hash: documentContent === null ? null : sha256(documentContent),
         })
       } catch (error) {
         if (tempPath !== undefined) fs.rmSync(tempPath, { force: true })
         await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')
         fs.rmSync(fullPath, { force: true })
+        if (documentGit !== undefined) {
+          await runGit(repo, ['reset', 'HEAD', '--', documentGit]).catch(() => '')
+          await runGit(repo, ['checkout', 'HEAD', '--', documentGit]).catch(() => '')
+        }
         throw error
       }
     })

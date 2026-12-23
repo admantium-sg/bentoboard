@@ -318,6 +318,23 @@ export async function headFile(
   return { oid: entry.oid, size: entry.size }
 }
 
+/**
+ * A file of the repository, with its bytes.
+ *
+ * The one helper that reads a file of the repository: the head of the file in
+ * `HEAD` and the blob behind it. The route that serves the bytes of a file
+ * reads it through this helper, so the bytes are the bytes of the file that the
+ * list of the attachments names. `null` says that the path holds no file.
+ */
+export async function readRepositoryFile(
+  repo: GitRepo,
+  gitPath: string
+): Promise<{ oid: string; size: number; data: Buffer } | null> {
+  const head = await headFile(repo, gitPath)
+  if (head === null) return null
+  return { oid: head.oid, size: head.size, data: await readBlobBytes(repo, head.oid) }
+}
+
 /** The time of the last commit of the repository. */
 export async function lastCommitTime(repo: GitRepo): Promise<string> {
   return (await runGit(repo, ['log', '-1', '--format=%cI'])).trim()
