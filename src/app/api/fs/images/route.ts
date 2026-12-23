@@ -17,6 +17,7 @@ import {
   stripImageReferences,
 } from '@/lib/image-assets'
 import { readJsonObject, sha256 } from '@/lib/security'
+import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 
@@ -160,6 +161,7 @@ export async function POST(request: NextRequest) {
       let tempPath: string | undefined
       let documentFull: string | undefined
       let documentGit: string | undefined
+      let documentContent: string | null = null
       try {
         // The document that goes with the picture is checked before the picture is
         // written: a conflict must not leave an image in the working copy.
@@ -178,6 +180,15 @@ export async function POST(request: NextRequest) {
               { status: 409 }
             )
           }
+          // The document goes with the picture: its size is the size that the
+          // route of the documents allows for a document.
+          documentContent = write.before + imageAnchor(write.alt, link) + write.after
+          if (Buffer.byteLength(documentContent, 'utf8') > MAX_FILE_SIZE) {
+            return NextResponse.json(
+              { error: 'Content too large', maxSize: MAX_FILE_SIZE },
+              { status: 400 }
+            )
+          }
         }
 
         if (!fs.existsSync(folderPath)) fs.mkdirSync(folderPath, { recursive: true })
@@ -189,9 +200,7 @@ export async function POST(request: NextRequest) {
         // The link of the picture goes into the document — in the same commit as
         // the picture, so a picture never sits in the repository without a link.
         const changed: string[] = [gitPath]
-        let documentContent: string | null = null
-        if (write !== null && documentFull !== undefined && documentGit !== undefined) {
-          documentContent = write.before + imageAnchor(write.alt, link) + write.after
+        if (documentContent !== null && documentFull !== undefined && documentGit !== undefined) {
           const documentDir = path.dirname(documentFull)
           if (!fs.existsSync(documentDir)) fs.mkdirSync(documentDir, { recursive: true })
           fs.writeFileSync(documentFull, documentContent, 'utf-8')

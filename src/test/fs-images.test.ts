@@ -255,4 +255,24 @@ describe('the upload of an image with the document it goes into', () => {
     expect(response.status).toBe(400)
     expect((await response.json()).error).toContain('write must carry before, after and alt')
   })
+
+  it('refuses a document that is bigger than a document may be', async () => {
+    await cloneFixture('image-write-large')
+
+    const response = await imagesRoute.POST(
+      request('POST', {
+        document: 'note.md',
+        name: 'photo.png',
+        content: PNG,
+        write: { before: '# The note\n\n', after: 'x'.repeat(5 * 1024 * 1024 + 1), alt: 'A photo' },
+      })
+    )
+    expect(response.status).toBe(400)
+    expect((await response.json()).error).toBe('Content too large')
+
+    // Neither the document nor the picture was written.
+    const repo: GitRepo = { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', path.join(root, 'state')) }
+    expect(await runGit(repo, ['show', 'HEAD:note.md'])).toBe(NOTE)
+    await expect(readFile(path.join(repoDir, 'note.assets', 'photo.png'))).rejects.toThrow()
+  })
 })
