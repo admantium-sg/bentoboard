@@ -58,8 +58,22 @@ async function cloneFixture(name: string): Promise<void> {
   ]) {
     await writeFile(path.join(seedDir, 'bentoboard', 'inbox', 'gear-city.assets', name), PNG)
   }
+  await writeFile(path.join(seedDir, 'bentoboard', 'inbox', 'image-test.md'), '# Image-Test\n')
+  await mkdir(path.join(seedDir, 'bentoboard', 'inbox', 'image-test.assets'), { recursive: true })
+  await writeFile(
+    path.join(seedDir, 'bentoboard', 'inbox', 'image-test.assets', 'Screenshot-2026-12-22-at-08.34.38.png'),
+    PNG
+  )
   await git(
-    ['add', '--', 'note.md', 'note.assets/photo.png', 'bentoboard/inbox/gear-city.assets'],
+    [
+      'add',
+      '--',
+      'note.md',
+      'note.assets/photo.png',
+      'bentoboard/inbox/gear-city.assets',
+      'bentoboard/inbox/image-test.md',
+      'bentoboard/inbox/image-test.assets',
+    ],
     seedDir
   )
   await git(
@@ -134,19 +148,22 @@ describe('the bytes of a file of the repository', () => {
     expect(response.status).toBe(404)
   })
 
-  it('are the bytes of the file that the list of the attachments names', async () => {
+  it('are the bytes of the exact image-test file that the list of the attachments names', async () => {
     await cloneFixture('raw-list')
 
     const list = await imagesRoute.GET(
-      new NextRequest('http://localhost/api/fs/images?document=note.md', {
-        headers: { cookie: 'bb_session=token' },
-      })
+      new NextRequest(
+        'http://localhost/api/fs/images?document=bentoboard%2Finbox%2Fimage-test.md',
+        { headers: { cookie: 'bb_session=token' } }
+      )
     )
     const listed = await list.json()
-    expect(listed.images.map((image: { path: string }) => image.path)).toEqual(['note.assets/photo.png'])
+    const imagePath = 'bentoboard/inbox/image-test.assets/Screenshot-2026-12-22-at-08.34.38.png'
+    expect(listed.images.map((image: { path: string }) => image.path)).toEqual([imagePath])
 
     const response = await rawRoute.GET(request(listed.images[0].path))
     expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('image/png')
     expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG)
   })
 })
