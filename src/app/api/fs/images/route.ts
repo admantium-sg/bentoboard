@@ -20,6 +20,7 @@ import { readJsonObject, sha256 } from '@/lib/security'
 import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
+import { listWorkspaceTree, workspaceTreeishes } from '@/lib/workspace-read'
 
 /**
  * The images of a document — the document editor lists, uploads and deletes them.
@@ -69,12 +70,18 @@ function documentWriteFrom(body: Record<string, unknown>): DocumentWrite | null 
   }
 }
 
-/** The images that are in the folder of a document — the folder of `HEAD`. */
-async function imagesIn(repo: GitRepo, folder: string): Promise<Array<{ path: string; name: string; size: number }>> {
-  // The folder is a tree of `HEAD`: its content is listed by the id of the tree.
-  const trees = await listTree(repo, 'HEAD', folder)
-  const tree = trees.find((entry) => entry.type === 'tree')
-  if (tree === undefined) return []
+/** The images that are in the folder of a document — the folder of the workspace. */
+async function imagesIn(
+  repo: GitRepo,
+  treeishes: string[],
+  folder: string
+): Promise<Array<{ path: string; name: string; size: number }>> {
+  // The folder is a tree of the workspace: its content is listed by the id of the
+  // tree. The commits are read in order, so the list names the file that the raw
+  // route serves.
+  const found = await listWorkspaceTree(repo, treeishes, folder)
+  if (found === null) return []
+  const tree = found.tree
   const entries = await listTree(repo, tree.oid, '')
   return entries
     .filter((entry) => entry.type === 'blob' && isImagePath(entry.path))
@@ -97,7 +104,8 @@ export async function GET(request: NextRequest) {
 
     const folder = assetsFolderFor(documentPath)
     const gitFolder = gitPathFor(workspaceRoot, path.join(workspaceRoot, folder))
-    return NextResponse.json({ folder, images: await imagesIn(workspace.repo, gitFolder) })
+    const treeishes = await workspaceTreeishes(workspace.repo, workspace.branch)
+    return NextResponse.json({ folder, images: await imagesIn(workspace.repo, treeishes, gitFolder) })
   } catch (error) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
