@@ -99,6 +99,7 @@ export async function GET(request: NextRequest) {
       return new NextResponse(new Uint8Array(working.data), {
         headers: {
           'content-type': workingType,
+          'content-length': String(working.data.length),
           'cache-control': 'no-store',
           'x-bb-file-source': 'working-copy',
           'x-bb-file-bytes': String(working.data.length),
@@ -113,12 +114,23 @@ export async function GET(request: NextRequest) {
     // The bytes that go out are named in the response and in the log: a browser
     // that cannot show the picture says how many bytes the route has sent.
     console.log(`fs/raw: "${filePath}" from ${file.source}, ${file.data.length} bytes of ${file.size}`)
-    if (file.data.length === 0 && file.size > 0) {
-      console.error(`fs/raw: the blob ${file.oid} of "${filePath}" holds no bytes`)
+    if (file.data.length !== file.size) {
+      // The tree of the repository says how many bytes the blob holds. A blob
+      // that comes back shorter — empty, usually — is a broken read: an
+      // answer of `200 image/png` with no bytes shows nothing in the browser
+      // and hides the cause. The route says it instead.
+      console.error(
+        `fs/raw: the blob ${file.oid} of "${filePath}" holds ${file.size} bytes, ${file.data.length} came back`
+      )
+      return NextResponse.json(
+        { error: 'The file could not be read completely', path: filePath, expected: file.size, received: file.data.length },
+        { status: 500 }
+      )
     }
     return new NextResponse(new Uint8Array(file.data), {
       headers: {
         'content-type': type,
+        'content-length': String(file.data.length),
         'cache-control': 'no-store',
         'x-bb-file-source': file.source,
         'x-bb-file-bytes': String(file.data.length),

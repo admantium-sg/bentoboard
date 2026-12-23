@@ -130,6 +130,32 @@ describe('the bytes of a file of the repository', () => {
     expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG)
   })
 
+  it('are the bytes of a binary file, unchanged', async () => {
+    // Every byte value, so a read that goes through a string loses them.
+    const binary = Buffer.from(Array.from({ length: 256 }, (_, index) => index))
+    await cloneFixture('raw-binary')
+
+    await writeFile(path.join(repoDir, 'note.assets', 'binary.bin'), binary)
+    await git(['add', '--', 'note.assets/binary.bin'], repoDir)
+    await git(
+      ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'fs: the binary file'],
+      repoDir
+    )
+
+    const response = await rawRoute.GET(request('note.assets/binary.bin'))
+    expect(response.status).toBe(200)
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(binary)
+  })
+
+  it('name how many bytes they are', async () => {
+    await cloneFixture('raw-count')
+
+    const response = await rawRoute.GET(request('note.assets/photo.png'))
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-bb-file-bytes')).toBe(String(PNG.length))
+    expect(response.headers.get('content-length')).toBe(String(PNG.length))
+  })
+
   it('are the bytes of a picture in a folder in a folder', async () => {
     await cloneFixture('raw-nested')
 

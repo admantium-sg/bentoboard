@@ -241,15 +241,42 @@ export async function readBlob(repo: GitRepo, oid: string): Promise<string> {
   return runGit(repo, ['cat-file', 'blob', oid])
 }
 
-/** The raw bytes of a blob, for content hashes. */
+/**
+ * The raw bytes of a blob, for content hashes.
+ *
+ * The bytes are read with `spawn` and collected as buffers: a blob of a
+ * picture is not text, and a path that hands the bytes over as a string
+ * loses every byte that is not UTF-8 — a picture that comes back empty or
+ * broken while the repository holds it whole.
+ */
 export async function readBlobBytes(repo: GitRepo, oid: string): Promise<Buffer> {
-  const result = await execFileAsync('git', ['cat-file', 'blob', oid], {
-    cwd: repo.dir,
-    env: repo.env as NodeJS.ProcessEnv,
-    encoding: 'buffer',
-    maxBuffer: 64 * 1024 * 1024,
+  return new Promise((resolve, reject) => {
+    const child = spawn('git', ['cat-file', 'blob', oid], {
+      cwd: repo.dir,
+      env: repo.env as NodeJS.ProcessEnv,
+    })
+    const chunks: Buffer[] = []
+    const errors: Buffer[] = []
+    child.stdout.on('data', (chunk: Buffer) => {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+    })
+    child.stderr.on('data', (chunk: Buffer) => {
+      errors.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+    })
+    child.on('error', reject)
+    child.on('close', (code) => {
+      if (code !== 0) {
+        const stderr = Buffer.concat(errors).toString('utf8').trim()
+        reject(
+          new Error(
+            `git failed: git cat-file blob ${oid} exited with ${code}${stderr === '' ? '' : `: ${stderr}`}`
+          )
+        )
+        return
+      }
+      resolve(Buffer.concat(chunks))
+    })
   })
-  return result.stdout
 }
 
 /**
