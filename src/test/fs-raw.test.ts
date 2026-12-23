@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -50,6 +50,14 @@ async function cloneFixture(name: string): Promise<void> {
     path.join(seedDir, 'bentoboard', 'inbox', 'gear-city.assets', 'Screenshot-2026-12-20-at-17.39.48.png'),
     PNG
   )
+  // The three assets of the note of the evidence, with their exact names.
+  for (const name of [
+    'Screenshot-2026-12-22-at-08.39.38-1.png',
+    'Screenshot-2026-12-22-at-08.39.38.png',
+    'Screenshot-2026-12-23-at-07.20.46.png',
+  ]) {
+    await writeFile(path.join(seedDir, 'bentoboard', 'inbox', 'gear-city.assets', name), PNG)
+  }
   await git(
     ['add', '--', 'note.md', 'note.assets/photo.png', 'bentoboard/inbox/gear-city.assets'],
     seedDir
@@ -140,6 +148,45 @@ describe('the bytes of a file of the repository', () => {
     const response = await rawRoute.GET(request(listed.images[0].path))
     expect(response.status).toBe(200)
     expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG)
+  })
+})
+
+describe('the workspace of the deployed app, behind a symlink', () => {
+  it('serves the bytes of the file that the list of the attachments names', async () => {
+    await cloneFixture('raw-symlink')
+
+    // The workspace of the deployed app is reached through a symlink: the data
+    // directory is a link into the volume of the host.
+    const link = path.join(root, 'raw-symlink-workspace')
+    await symlink(repoDir, link)
+    setWorkspaceLookup({
+      userForToken: vi.fn(async () => ({ login: 'alice' })),
+      getConnection: vi.fn(async () => ({ repoPath: link, githubToken: 'gh-token' })),
+    })
+
+    const list = await imagesRoute.GET(
+      new NextRequest(
+        'http://localhost/api/fs/images?document=bentoboard%2Finbox%2Fgear-city.md',
+        { headers: { cookie: 'bb_session=token' } }
+      )
+    )
+    const listed = await list.json()
+    const paths: string[] = listed.images.map((image: { path: string }) => image.path)
+    const assets = [
+      'bentoboard/inbox/gear-city.assets/Screenshot-2026-12-22-at-08.39.38-1.png',
+      'bentoboard/inbox/gear-city.assets/Screenshot-2026-12-22-at-08.39.38.png',
+      'bentoboard/inbox/gear-city.assets/Screenshot-2026-12-23-at-07.20.46.png',
+    ]
+    // The path of the list is the path in the repository: it does not climb out of it.
+    expect(paths.every((imagePath) => !imagePath.includes('..'))).toBe(true)
+    expect(paths).toEqual(expect.arrayContaining(assets))
+
+    for (const imagePath of assets) {
+      const response = await rawRoute.GET(request(imagePath))
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toBe('image/png')
+      expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG)
+    }
   })
 })
 
