@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 import path from 'path'
 
-import { baseGitEnv, readRepositoryFile, type GitRepo } from '@/lib/git/repo'
+import { readRepositoryFile } from '@/lib/git/repo'
 import { MAX_IMAGE_SIZE } from '@/lib/image-assets'
 import { gitPathFor, resolveInside, unsafePathStatus } from '@/lib/path-guard'
-import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
+import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 
 /**
  * The bytes of a file of the repository — the document editor shows them.
@@ -33,8 +33,10 @@ export async function GET(request: NextRequest) {
     const filePath = searchParams.get('path')
     if (!filePath) return NextResponse.json({ error: 'Path parameter required' }, { status: 400 })
 
-    const workspaceRoot = await workspaceForRequest(request)
-    const repo: GitRepo = { dir: workspaceRoot, env: baseGitEnv() }
+    const workspace = await workspaceGitForRequest(request)
+    const workspaceRoot = workspace.repo.dir
+    // Use the workspace handle: Git may need its credentials to fetch a missing blob.
+    const repo = workspace.repo
     // The path of the file in the repository, the way the list of the
     // attachments computes it: the route serves the bytes of the file that
     // the list names.
