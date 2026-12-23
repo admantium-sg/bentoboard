@@ -95,8 +95,14 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'File too large', path: filePath, maxSize: MAX_IMAGE_SIZE }, { status: 400 })
       }
       const workingType = CONTENT_TYPES[path.extname(gitPath).toLowerCase()] ?? 'application/octet-stream'
+      console.log(`fs/raw: "${filePath}" from the working copy, ${working.data.length} bytes`)
       return new NextResponse(new Uint8Array(working.data), {
-        headers: { 'content-type': workingType, 'cache-control': 'no-store' },
+        headers: {
+          'content-type': workingType,
+          'cache-control': 'no-store',
+          'x-bb-file-source': 'working-copy',
+          'x-bb-file-bytes': String(working.data.length),
+        },
       })
     }
     if (file.size > MAX_IMAGE_SIZE) {
@@ -104,10 +110,18 @@ export async function GET(request: NextRequest) {
     }
 
     const type = CONTENT_TYPES[path.extname(gitPath).toLowerCase()] ?? 'application/octet-stream'
+    // The bytes that go out are named in the response and in the log: a browser
+    // that cannot show the picture says how many bytes the route has sent.
+    console.log(`fs/raw: "${filePath}" from ${file.source}, ${file.data.length} bytes of ${file.size}`)
+    if (file.data.length === 0 && file.size > 0) {
+      console.error(`fs/raw: the blob ${file.oid} of "${filePath}" holds no bytes`)
+    }
     return new NextResponse(new Uint8Array(file.data), {
       headers: {
         'content-type': type,
         'cache-control': 'no-store',
+        'x-bb-file-source': file.source,
+        'x-bb-file-bytes': String(file.data.length),
       },
     })
   } catch (error) {

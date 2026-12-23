@@ -50,11 +50,16 @@ export async function readWorkspaceFile(
   repo: GitRepo,
   treeishes: string[],
   gitPath: string
-): Promise<{ oid: string; size: number; data: Buffer } | null> {
+): Promise<{ oid: string; size: number; data: Buffer; source: string } | null> {
   for (const treeish of treeishes) {
     const head = await headFile(repo, gitPath, treeish)
     if (head === null) continue
-    return { oid: head.oid, size: head.size, data: await readBlobBytes(repo, head.oid) }
+    return {
+      oid: head.oid,
+      size: head.size,
+      data: await readBlobBytes(repo, head.oid),
+      source: treeish,
+    }
   }
   return null
 }
