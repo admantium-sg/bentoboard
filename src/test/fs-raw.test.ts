@@ -10,7 +10,7 @@ vi.mock('server-only', () => ({}))
 vi.mock('../lib/git/config', () => ({ loadConfig: vi.fn() }))
 
 import { loadConfig, type GitHubConfig } from '../lib/git/config'
-import { cloneProject, makeGitEnv, readRepositoryFile, runGit, type GitRepo } from '../lib/git/repo'
+import { cloneProject, headFile, makeGitEnv, readBlobBytes, readRepositoryFile, runGit, type GitRepo } from '../lib/git/repo'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
@@ -128,6 +128,43 @@ describe('the bytes of a file of the repository', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('image/png')
     expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG)
+  })
+
+  it('are the bytes of a binary file, unchanged', async () => {
+    // Every byte value, so a read that goes through a string loses them.
+    const binary = Buffer.from(Array.from({ length: 256 }, (_, index) => index))
+    await cloneFixture('raw-binary')
+
+    await writeFile(path.join(repoDir, 'note.assets', 'binary.bin'), binary)
+    await git(['add', '--', 'note.assets/binary.bin'], repoDir)
+    await git(
+      ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'fs: the binary file'],
+      repoDir
+    )
+
+    const response = await rawRoute.GET(request('note.assets/binary.bin'))
+    expect(response.status).toBe(200)
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(binary)
+  })
+
+  it('name how many bytes they are', async () => {
+    await cloneFixture('raw-count')
+
+    const response = await rawRoute.GET(request('note.assets/photo.png'))
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-bb-file-bytes')).toBe(String(PNG.length))
+  })
+
+  it('refuse a blob that is bigger than the limit', async () => {
+    // The bytes of a blob are read into the memory of the server: a blob that
+    // is bigger than the limit is refused instead of filling it.
+    await cloneFixture('raw-limit')
+
+    const repo: GitRepo = { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', path.join(root, 'state')) }
+    const head = await headFile(repo, 'note.assets/photo.png')
+    if (head === null) throw new Error('the fixture holds no picture')
+
+    await expect(readBlobBytes(repo, head.oid, 4)).rejects.toThrow(/bigger than 4 bytes/)
   })
 
   it('are the bytes of a picture in a folder in a folder', async () => {

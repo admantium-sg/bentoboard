@@ -241,15 +241,56 @@ export async function readBlob(repo: GitRepo, oid: string): Promise<string> {
   return runGit(repo, ['cat-file', 'blob', oid])
 }
 
-/** The raw bytes of a blob, for content hashes. */
-export async function readBlobBytes(repo: GitRepo, oid: string): Promise<Buffer> {
-  const result = await execFileAsync('git', ['cat-file', 'blob', oid], {
-    cwd: repo.dir,
-    env: repo.env as NodeJS.ProcessEnv,
-    encoding: 'buffer',
-    maxBuffer: 64 * 1024 * 1024,
+/**
+ * The bytes of one blob are read into the memory of the server: a blob that
+ * is bigger than this is refused instead of filling it.
+ */
+const MAX_BLOB_BYTES = 64 * 1024 * 1024
+
+/**
+ * The raw bytes of a blob, for content hashes.
+ *
+ * The bytes are read with `spawn` and collected as buffers: a blob of a
+ * picture is not text, and a path that hands the bytes over as a string
+ * loses every byte that is not UTF-8 — a picture that comes back empty or
+ * broken while the repository holds it whole.
+ */
+export async function readBlobBytes(repo: GitRepo, oid: string, maxBytes = MAX_BLOB_BYTES): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const child = spawn('git', ['cat-file', 'blob', oid], {
+      cwd: repo.dir,
+      env: repo.env as NodeJS.ProcessEnv,
+    })
+    const chunks: Buffer[] = []
+    const errors: Buffer[] = []
+    let total = 0
+    child.stdout.on('data', (chunk: Buffer) => {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      total += buffer.length
+      if (total > maxBytes) {
+        child.kill()
+        reject(new Error(`the blob ${oid} is bigger than ${maxBytes} bytes`))
+        return
+      }
+      chunks.push(buffer)
+    })
+    child.stderr.on('data', (chunk: Buffer) => {
+      errors.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+    })
+    child.on('error', reject)
+    child.on('close', (code) => {
+      if (code !== 0) {
+        const stderr = Buffer.concat(errors).toString('utf8').trim()
+        reject(
+          new Error(
+            `git failed: git cat-file blob ${oid} exited with ${code}${stderr === '' ? '' : `: ${stderr}`}`
+          )
+        )
+        return
+      }
+      resolve(Buffer.concat(chunks))
+    })
   })
-  return result.stdout
 }
 
 /**
