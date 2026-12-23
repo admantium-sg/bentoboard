@@ -151,6 +151,26 @@ describe('the document viewer: the upload of an image', () => {
     })
   })
 
+  it('writes the document with the anchor in the same write as the picture', async () => {
+    const calls = stubFetch()
+    const { input } = await openEditor()
+
+    fireEvent.change(input, { target: { files: [pickedFile('photo.png')] } })
+
+    await waitFor(() => {
+      expect(screen.getByText('1 image stored')).toBeTruthy()
+    })
+
+    const post = calls.find((call) => call.url === '/api/fs/images' && call.method === 'POST')
+    const write = (post?.body as { write: { before: string; after: string; alt: string; expectedHash?: string } }).write
+    expect(write.alt).toBe('photo')
+    expect(write.before).toContain('# BENTO-063')
+    expect(write.after).toBe('')
+    expect(write.expectedHash).toBe('abc')
+    // The document is written by the upload: the user does not save it a second time.
+    expect(calls.filter((call) => call.url.startsWith('/api/docs/') && call.method === 'POST')).toEqual([])
+  })
+
   it('names the file that is not an image and stores nothing', async () => {
     const calls = stubFetch()
     const { input } = await openEditor()

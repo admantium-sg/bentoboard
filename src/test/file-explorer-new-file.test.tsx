@@ -61,6 +61,11 @@ describe('the file explorer: the new file dialog', () => {
       expect(post).toBeTruthy()
       expect((post?.body as { document: string }).document).toBe('bentoboard/note.md')
       expect((post?.body as { name: string }).name).toBe('photo.png')
+      // The document goes into the file with the anchor of the picture.
+      const write = (post?.body as { write: { before: string; after: string; alt: string } }).write
+      expect(write.before).toBe('# note\n\n')
+      expect(write.after).toBe('')
+      expect(write.alt).toBe('photo')
     })
   })
 })

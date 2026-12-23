@@ -15,6 +15,7 @@ import { pathHref } from '@/lib/path-href'
 import { INBOX_ROOT } from '@/lib/board'
 import { sortFilesByTimestamp } from '@/lib/file-tree'
 import { refusedImages, uploadImage } from '@/lib/image-upload'
+import { imageAnchor, withBlankLine } from '@/lib/image-assets'
 import { readInboxSort, writeInboxSort, type InboxSort } from '@/lib/inbox-sort'
 import { useFolderTree } from '@/lib/use-folder-tree'
 import { useExplorerPath } from '@/lib/use-explorer-path'
@@ -87,9 +88,14 @@ export default function InboxPage() {
         failure = `Only PNG and JPEG images are supported: ${refused.join(', ')}`
       }
       let stored = 0
+      // The link of every picture goes into the note: the note is written with
+      // the anchor in the same write as the picture.
+      let noteContent = fullContent
       for (const file of newFileFiles) {
         try {
-          await uploadImage(docPath, file)
+          const alt = file.name.replace(/\.[^.]+$/, '')
+          const uploaded = await uploadImage(docPath, file, { before: withBlankLine(noteContent), after: '', alt })
+          noteContent = uploaded.content ?? withBlankLine(noteContent) + imageAnchor(alt, uploaded.link)
           stored += 1
         } catch (cause) {
           failure = cause instanceof Error ? cause.message : 'Failed to upload the image'

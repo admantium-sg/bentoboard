@@ -22,12 +22,40 @@ export async function toBase64(file: File): Promise<string> {
 }
 
 /**
+ * The write of the document that goes with an upload.
+ *
+ * The document is split around the place of the anchor: the server puts the
+ * anchor of the picture between the two parts and writes the document in the
+ * same commit as the picture.
+ */
+export interface DocumentWrite {
+  before: string
+  after: string
+  alt: string
+  expectedHash?: string
+}
+
+/** The answer of an upload: the link of the picture and the document it went into. */
+export interface UploadedImage {
+  /** The link of the picture, relative to the document. */
+  link: string
+  /** The hash of the document after the write; null when the document was not written. */
+  hash: string | null
+  /** The content of the document after the write; null when the document was not written. */
+  content: string | null
+}
+
+/**
  * Store an image and return the link of it.
  *
  * The name of a file that is not a PNG or a JPEG is refused by name, so the
  * user knows which file was not stored.
  */
-export async function uploadImage(document: string, file: File): Promise<string> {
+export async function uploadImage(
+  document: string,
+  file: File,
+  write?: DocumentWrite
+): Promise<UploadedImage> {
   if (imageExtension(file.name) === null) {
     throw new Error(`Only PNG and JPEG images are supported: ${file.name}`)
   }
@@ -36,7 +64,7 @@ export async function uploadImage(document: string, file: File): Promise<string>
   const res = await fetch('/api/fs/images', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ document, name: file.name, content }),
+    body: JSON.stringify({ document, name: file.name, content, write }),
   })
 
   if (!res.ok) {
@@ -46,7 +74,11 @@ export async function uploadImage(document: string, file: File): Promise<string>
   }
 
   const data = await res.json()
-  return String(data.link ?? '')
+  return {
+    link: String(data.link ?? ''),
+    hash: typeof data.hash === 'string' ? data.hash : null,
+    content: typeof data.content === 'string' ? data.content : null,
+  }
 }
 
 /** The names of the files that are not images. */

@@ -134,3 +134,13 @@ export function imageAnchor(alt: string, link: string): string {
   const label = alt.trim().replace(/[\[\]]/g, '') || 'image'
   return `![${label}](${link})`
 }
+
+/**
+ * The text with a blank line at the end.
+ *
+ * The anchor of a picture goes into its own paragraph: the text before it ends
+ * with a blank line.
+ */
+export function withBlankLine(text: string): string {
+  return text.endsWith('\n\n') ? text : `${text.replace(/\n+$/, '')}\n\n`
+}
