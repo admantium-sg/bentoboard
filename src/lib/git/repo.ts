@@ -321,9 +321,10 @@ export async function headFile(
 /**
  * A file of the repository, with its bytes.
  *
- * The one helper that reads a file: the list of the attachments and the route that
- * serves the bytes read the file the same way — the head of the file in `HEAD` and
- * the blob behind it. `null` says that the path holds no file.
+ * The one helper that reads a file of the repository: the head of the file in
+ * `HEAD` and the blob behind it. The route that serves the bytes of a file
+ * reads it through this helper, so the bytes are the bytes of the file that the
+ * list of the attachments names. `null` says that the path holds no file.
  */
 export async function readRepositoryFile(
   repo: GitRepo,

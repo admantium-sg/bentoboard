@@ -166,7 +166,8 @@ describe('the images of a document', () => {
     expect(await runGit(repo, ['ls-tree', '-r', '--name-only', 'HEAD'])).toContain('note.assets/photo.png')
   })
 
-  it('go away with every reference to them when they are deleted', async () => {    await cloneFixture('image-delete', '# The note\n\n![A photo](note.assets/photo.png)\n\nThe body.\n')
+  it('go away with every reference to them when they are deleted', async () => {
+    await cloneFixture('image-delete', '# The note\n\n![A photo](note.assets/photo.png)\n\nThe body.\n')
 
     const upload = await imagesRoute.POST(
       request('POST', { document: 'note.md', name: 'photo.png', content: PNG })

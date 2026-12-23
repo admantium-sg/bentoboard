@@ -25,6 +25,7 @@ const PNG = Buffer.from(
 let root: string
 let repoDir: string
 let rawRoute: typeof import('../app/api/fs/raw/route')
+let imagesRoute: typeof import('../app/api/fs/images/route')
 
 async function git(args: string[], cwd: string): Promise<string> {
   const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
@@ -76,6 +77,7 @@ beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), 'bentoboard-raw-'))
   process.env.BENTOBOARD_STATE_DIR = path.join(root, 'state')
   rawRoute = await import('../app/api/fs/raw/route')
+  imagesRoute = await import('../app/api/fs/images/route')
 })
 
 afterAll(async () => {
@@ -122,6 +124,22 @@ describe('the bytes of a file of the repository', () => {
 
     const response = await rawRoute.GET(request('note.assets/ghost.png'))
     expect(response.status).toBe(404)
+  })
+
+  it('are the bytes of the file that the list of the attachments names', async () => {
+    await cloneFixture('raw-list')
+
+    const list = await imagesRoute.GET(
+      new NextRequest('http://localhost/api/fs/images?document=note.md', {
+        headers: { cookie: 'bb_session=token' },
+      })
+    )
+    const listed = await list.json()
+    expect(listed.images.map((image: { path: string }) => image.path)).toEqual(['note.assets/photo.png'])
+
+    const response = await rawRoute.GET(request(listed.images[0].path))
+    expect(response.status).toBe(200)
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG)
   })
 })
 
