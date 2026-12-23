@@ -242,6 +242,12 @@ export async function readBlob(repo: GitRepo, oid: string): Promise<string> {
 }
 
 /**
+ * The bytes of one blob are read into the memory of the server: a blob that
+ * is bigger than this is refused instead of filling it.
+ */
+const MAX_BLOB_BYTES = 64 * 1024 * 1024
+
+/**
  * The raw bytes of a blob, for content hashes.
  *
  * The bytes are read with `spawn` and collected as buffers: a blob of a
@@ -249,7 +255,7 @@ export async function readBlob(repo: GitRepo, oid: string): Promise<string> {
  * loses every byte that is not UTF-8 — a picture that comes back empty or
  * broken while the repository holds it whole.
  */
-export async function readBlobBytes(repo: GitRepo, oid: string): Promise<Buffer> {
+export async function readBlobBytes(repo: GitRepo, oid: string, maxBytes = MAX_BLOB_BYTES): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const child = spawn('git', ['cat-file', 'blob', oid], {
       cwd: repo.dir,
@@ -257,8 +263,16 @@ export async function readBlobBytes(repo: GitRepo, oid: string): Promise<Buffer>
     })
     const chunks: Buffer[] = []
     const errors: Buffer[] = []
+    let total = 0
     child.stdout.on('data', (chunk: Buffer) => {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      total += buffer.length
+      if (total > maxBytes) {
+        child.kill()
+        reject(new Error(`the blob ${oid} is bigger than ${maxBytes} bytes`))
+        return
+      }
+      chunks.push(buffer)
     })
     child.stderr.on('data', (chunk: Buffer) => {
       errors.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
