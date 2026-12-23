@@ -99,7 +99,6 @@ export async function GET(request: NextRequest) {
       return new NextResponse(new Uint8Array(working.data), {
         headers: {
           'content-type': workingType,
-          'content-length': String(working.data.length),
           'cache-control': 'no-store',
           'x-bb-file-source': 'working-copy',
           'x-bb-file-bytes': String(working.data.length),
@@ -130,7 +129,6 @@ export async function GET(request: NextRequest) {
     return new NextResponse(new Uint8Array(file.data), {
       headers: {
         'content-type': type,
-        'content-length': String(file.data.length),
         'cache-control': 'no-store',
         'x-bb-file-source': file.source,
         'x-bb-file-bytes': String(file.data.length),

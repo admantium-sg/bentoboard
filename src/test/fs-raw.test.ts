@@ -153,7 +153,6 @@ describe('the bytes of a file of the repository', () => {
     const response = await rawRoute.GET(request('note.assets/photo.png'))
     expect(response.status).toBe(200)
     expect(response.headers.get('x-bb-file-bytes')).toBe(String(PNG.length))
-    expect(response.headers.get('content-length')).toBe(String(PNG.length))
   })
 
   it('are the bytes of a picture in a folder in a folder', async () => {
