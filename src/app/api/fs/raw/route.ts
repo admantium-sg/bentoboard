@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
+import fs from 'fs'
 import path from 'path'
 
-import { readRepositoryFile } from '@/lib/git/repo'
 import { MAX_IMAGE_SIZE } from '@/lib/image-assets'
-import { gitPathFor, resolveInside, unsafePathStatus } from '@/lib/path-guard'
+import { gitPathFor, realInside, resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
+import { readWorkspaceFile, workspaceTreeishes } from '@/lib/workspace-read'
 
 /**
  * The bytes of a file of the repository — the document editor shows them.
@@ -13,6 +14,12 @@ import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/work
  *
  * The content comes from the repository, not from the working copy on disk. It is
  * the way the thumbnails of the images of a document are shown.
+ *
+ * The commits of the workspace are read in order: `HEAD` first, the remote ref
+ * of the branch second. A clone whose `HEAD` is behind the branch — the file was
+ * pushed, the clone was not updated — holds the file in the second one. The
+ * working copy is the last resort: the app writes a file into it before the
+ * commit that holds it exists.
  */
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -25,6 +32,22 @@ const CONTENT_TYPES: Record<string, string> = {
   '.pdf': 'application/pdf',
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8',
+}
+
+/**
+ * The bytes of the file in the working copy of the workspace.
+ *
+ * The path is resolved through the guard: a file that is not below the root of
+ * the workspace is refused, a file that is not there is nothing.
+ */
+function readWorkingCopy(workspaceRoot: string, filePath: string): { data: Buffer } | null {
+  try {
+    const fullPath = realInside(workspaceRoot, filePath)
+    if (!fs.statSync(fullPath).isFile()) return null
+    return { data: fs.readFileSync(fullPath) }
+  } catch {
+    return null
+  }
 }
 
 export async function GET(request: NextRequest) {
@@ -42,8 +65,26 @@ export async function GET(request: NextRequest) {
     // the list names.
     const gitPath = gitPathFor(workspaceRoot, resolveInside(workspaceRoot, filePath))
 
-    const file = await readRepositoryFile(repo, gitPath)
-    if (file === null) return NextResponse.json({ error: 'File not found', path: filePath }, { status: 404 })
+    const treeishes = await workspaceTreeishes(repo, workspace.branch)
+    const file = await readWorkspaceFile(repo, treeishes, gitPath)
+    if (file === null) {
+      // The working copy of the workspace: the app writes a file into it before
+      // the commit that holds it exists.
+      const working = readWorkingCopy(workspaceRoot, filePath)
+      if (working === null) {
+        console.warn(
+          `The file "${filePath}" is in no commit of the workspace (${treeishes.join(', ')}) and not in the working copy`
+        )
+        return NextResponse.json({ error: 'File not found', path: filePath }, { status: 404 })
+      }
+      if (working.data.length > MAX_IMAGE_SIZE) {
+        return NextResponse.json({ error: 'File too large', path: filePath, maxSize: MAX_IMAGE_SIZE }, { status: 400 })
+      }
+      const workingType = CONTENT_TYPES[path.extname(gitPath).toLowerCase()] ?? 'application/octet-stream'
+      return new NextResponse(new Uint8Array(working.data), {
+        headers: { 'content-type': workingType, 'cache-control': 'no-store' },
+      })
+    }
     if (file.size > MAX_IMAGE_SIZE) {
       return NextResponse.json({ error: 'File too large', path: filePath, maxSize: MAX_IMAGE_SIZE }, { status: 400 })
     }

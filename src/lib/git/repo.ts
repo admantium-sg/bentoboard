@@ -309,10 +309,11 @@ export async function readBlobs(repo: GitRepo, oids: string[]): Promise<Map<stri
  */
 export async function headFile(
   repo: GitRepo,
-  gitPath: string
+  gitPath: string,
+  treeish = 'HEAD'
 ): Promise<{ oid: string; size: number } | null> {
   if (gitPath === '') return null
-  const entries = await listTree(repo, 'HEAD', gitPath).catch(() => [])
+  const entries = await listTree(repo, treeish, gitPath).catch(() => [])
   const entry = entries.find((candidate) => candidate.type === 'blob' && candidate.path === gitPath)
   if (entry === undefined || entry.mode === '120000') return null
   return { oid: entry.oid, size: entry.size }
@@ -328,9 +329,10 @@ export async function headFile(
  */
 export async function readRepositoryFile(
   repo: GitRepo,
-  gitPath: string
+  gitPath: string,
+  treeish = 'HEAD'
 ): Promise<{ oid: string; size: number; data: Buffer } | null> {
-  const head = await headFile(repo, gitPath)
+  const head = await headFile(repo, gitPath, treeish)
   if (head === null) return null
   return { oid: head.oid, size: head.size, data: await readBlobBytes(repo, head.oid) }
 }

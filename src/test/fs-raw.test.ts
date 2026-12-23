@@ -116,7 +116,7 @@ beforeEach(() => {
   } satisfies GitHubConfig)
   setWorkspaceLookup({
     userForToken: vi.fn(async () => ({ login: 'alice' })),
-    getConnection: vi.fn(async () => ({ repoPath: repoDir, githubToken: 'gh-token' })),
+    getConnection: vi.fn(async () => ({ repoPath: repoDir, githubToken: 'gh-token', defaultBranch: 'main' })),
   })
 })
 
@@ -178,7 +178,7 @@ describe('the workspace of the deployed app, behind a symlink', () => {
     await symlink(repoDir, link)
     setWorkspaceLookup({
       userForToken: vi.fn(async () => ({ login: 'alice' })),
-      getConnection: vi.fn(async () => ({ repoPath: link, githubToken: 'gh-token' })),
+      getConnection: vi.fn(async () => ({ repoPath: link, githubToken: 'gh-token', defaultBranch: 'main' })),
     })
 
     const list = await imagesRoute.GET(
@@ -204,6 +204,86 @@ describe('the workspace of the deployed app, behind a symlink', () => {
       expect(response.headers.get('content-type')).toBe('image/png')
       expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG)
     }
+  })
+})
+
+describe('a clone whose HEAD is behind the branch', () => {
+  it('names the file of the remote ref and serves its bytes', async () => {
+    // The clone of the deployed app: `--no-checkout`, so the working copy holds
+    // nothing, and the commit of the branch is not the commit of the clone.
+    const remoteDir = path.join(root, 'behind.git')
+    const seedDir = path.join(root, 'behind-seed')
+    const cloneDir = path.join(root, 'behind-clone')
+
+    await mkdir(seedDir, { recursive: true })
+    await git(['init', '--bare', '--initial-branch=main', remoteDir], root)
+    await git(['init', '--initial-branch=main'], seedDir)
+    await mkdir(path.join(seedDir, 'bentoboard', 'inbox'), { recursive: true })
+    await writeFile(path.join(seedDir, 'bentoboard', 'inbox', 'image-test.md'), '# Image-Test\n')
+    await git(['add', '--', 'bentoboard/inbox/image-test.md'], seedDir)
+    await git(
+      ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'chore: seed'],
+      seedDir
+    )
+    await git(['remote', 'add', 'origin', `file://${remoteDir}`], seedDir)
+    await git(['push', 'origin', 'main'], seedDir)
+
+    await cloneProject({ dir: cloneDir, remoteUrl: `file://${remoteDir}`, branch: 'main', token: TOKEN })
+
+    // The asset is pushed after the clone was made: the branch holds it, the
+    // `HEAD` of the clone does not.
+    await mkdir(path.join(seedDir, 'bentoboard', 'inbox', 'image-test.assets'), { recursive: true })
+    await writeFile(
+      path.join(seedDir, 'bentoboard', 'inbox', 'image-test.assets', 'Screenshot-2026-12-22-at-08.34.38.png'),
+      PNG
+    )
+    await git(['add', '--', 'bentoboard/inbox/image-test.assets'], seedDir)
+    await git(
+      ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'fs: upload the asset'],
+      seedDir
+    )
+    await git(['push', 'origin', 'main'], seedDir)
+    await git(['fetch', 'origin', 'main'], cloneDir)
+
+    repoDir = cloneDir
+    const head = await git(['rev-parse', 'HEAD'], cloneDir)
+    const branch = await git(['rev-parse', 'origin/main'], cloneDir)
+    expect(head.trim()).not.toBe(branch.trim())
+
+    const list = await imagesRoute.GET(
+      new NextRequest(
+        'http://localhost/api/fs/images?document=bentoboard%2Finbox%2Fimage-test.md',
+        { headers: { cookie: 'bb_session=token' } }
+      )
+    )
+    const listed = await list.json()
+    const imagePath = 'bentoboard/inbox/image-test.assets/Screenshot-2026-12-22-at-08.34.38.png'
+    expect(listed.images.map((image: { path: string }) => image.path)).toEqual([imagePath])
+
+    const response = await rawRoute.GET(request(imagePath))
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('image/png')
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG)
+  })
+})
+
+describe('a file that no commit of the workspace holds', () => {
+  it('is served from the working copy of the workspace', async () => {
+    await cloneFixture('raw-working-copy')
+    repoDir = path.join(root, 'raw-working-copy-clone')
+
+    // The app writes the file into the working copy before the commit that
+    // holds it exists.
+    const assetDir = path.join(repoDir, 'bentoboard', 'inbox', 'image-test.assets')
+    await mkdir(assetDir, { recursive: true })
+    await writeFile(path.join(assetDir, 'Screenshot-2026-12-22-at-08.34.38.png'), PNG)
+
+    const response = await rawRoute.GET(
+      request('bentoboard/inbox/image-test.assets/Screenshot-2026-12-22-at-08.34.38.png')
+    )
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('image/png')
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG)
   })
 })
 
