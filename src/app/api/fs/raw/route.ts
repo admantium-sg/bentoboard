@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 import path from 'path'
 
-import { baseGitEnv, headFile, readBlobBytes, type GitRepo } from '@/lib/git/repo'
+import { baseGitEnv, readRepositoryFile, type GitRepo } from '@/lib/git/repo'
 import { MAX_IMAGE_SIZE } from '@/lib/image-assets'
 import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
@@ -40,15 +40,14 @@ export async function GET(request: NextRequest) {
       .split(path.sep)
       .join('/')
 
-    const file = await headFile(repo, gitPath)
+    const file = await readRepositoryFile(repo, gitPath)
     if (file === null) return NextResponse.json({ error: 'File not found', path: filePath }, { status: 404 })
     if (file.size > MAX_IMAGE_SIZE) {
       return NextResponse.json({ error: 'File too large', path: filePath, maxSize: MAX_IMAGE_SIZE }, { status: 400 })
     }
 
-    const data = await readBlobBytes(repo, file.oid)
     const type = CONTENT_TYPES[path.extname(gitPath).toLowerCase()] ?? 'application/octet-stream'
-    return new NextResponse(new Uint8Array(data), {
+    return new NextResponse(new Uint8Array(file.data), {
       headers: {
         'content-type': type,
         'cache-control': 'no-store',
