@@ -4,7 +4,7 @@ import path from 'path'
 
 import { baseGitEnv, readRepositoryFile, type GitRepo } from '@/lib/git/repo'
 import { MAX_IMAGE_SIZE } from '@/lib/image-assets'
-import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
+import { gitPathFor, resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
 /**
@@ -35,10 +35,10 @@ export async function GET(request: NextRequest) {
 
     const workspaceRoot = await workspaceForRequest(request)
     const repo: GitRepo = { dir: workspaceRoot, env: baseGitEnv() }
-    const gitPath = path
-      .relative(workspaceRoot, resolveInside(workspaceRoot, filePath))
-      .split(path.sep)
-      .join('/')
+    // The path of the file in the repository, the way the list of the
+    // attachments computes it: the route serves the bytes of the file that
+    // the list names.
+    const gitPath = gitPathFor(workspaceRoot, resolveInside(workspaceRoot, filePath))
 
     const file = await readRepositoryFile(repo, gitPath)
     if (file === null) return NextResponse.json({ error: 'File not found', path: filePath }, { status: 404 })
