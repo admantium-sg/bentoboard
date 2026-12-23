@@ -43,7 +43,16 @@ async function cloneFixture(name: string): Promise<void> {
   await writeFile(path.join(seedDir, 'note.md'), '# The note\n')
   await mkdir(path.join(seedDir, 'note.assets'), { recursive: true })
   await writeFile(path.join(seedDir, 'note.assets', 'photo.png'), PNG)
-  await git(['add', '--', 'note.md', 'note.assets/photo.png'], seedDir)
+  // The path of the note of the evidence: a folder in a folder and a file name with dots.
+  await mkdir(path.join(seedDir, 'bentoboard', 'inbox', 'gear-city.assets'), { recursive: true })
+  await writeFile(
+    path.join(seedDir, 'bentoboard', 'inbox', 'gear-city.assets', 'Screenshot-2026-12-20-at-17.39.48.png'),
+    PNG
+  )
+  await git(
+    ['add', '--', 'note.md', 'note.assets/photo.png', 'bentoboard/inbox/gear-city.assets'],
+    seedDir
+  )
   await git(
     ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'chore: seed'],
     seedDir
@@ -92,6 +101,17 @@ describe('the bytes of a file of the repository', () => {
     await cloneFixture('raw-image')
 
     const response = await rawRoute.GET(request('note.assets/photo.png'))
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('image/png')
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG)
+  })
+
+  it('are the bytes of a picture in a folder in a folder', async () => {
+    await cloneFixture('raw-nested')
+
+    const response = await rawRoute.GET(
+      request('bentoboard/inbox/gear-city.assets/Screenshot-2026-12-20-at-17.39.48.png')
+    )
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('image/png')
     expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG)
