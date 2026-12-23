@@ -35,6 +35,17 @@ const CONTENT_TYPES: Record<string, string> = {
 }
 
 /**
+ * The internals of the clone are not files of the repository.
+ *
+ * A path below `.git/` is the bookkeeping of the clone — the index, the refs,
+ * the config of the remote. It is never a file of the repository, and the
+ * working copy of the workspace holds it next to the files of the user.
+ */
+function isInternal(gitPath: string): boolean {
+  return gitPath.split('/').some((segment) => segment === '.git')
+}
+
+/**
  * The bytes of the file in the working copy of the workspace.
  *
  * The path is resolved through the guard: a file that is not below the root of
@@ -64,6 +75,9 @@ export async function GET(request: NextRequest) {
     // attachments computes it: the route serves the bytes of the file that
     // the list names.
     const gitPath = gitPathFor(workspaceRoot, resolveInside(workspaceRoot, filePath))
+    if (isInternal(gitPath)) {
+      return NextResponse.json({ error: 'File not found', path: filePath }, { status: 404 })
+    }
 
     const treeishes = await workspaceTreeishes(repo, workspace.branch)
     const file = await readWorkspaceFile(repo, treeishes, gitPath)

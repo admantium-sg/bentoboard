@@ -287,6 +287,17 @@ describe('a file that no commit of the workspace holds', () => {
   })
 })
 
+describe('a file that is not a file of the repository', () => {
+  it('is not served from the working copy of the workspace', async () => {
+    await cloneFixture('raw-internal')
+    repoDir = path.join(root, 'raw-internal-clone')
+
+    // The internals of the clone are next to the files of the user.
+    const response = await rawRoute.GET(request('.git/config'))
+    expect(response.status).toBe(404)
+  })
+})
+
 describe('the helper that reads a file of the repository', () => {
   it('gives the bytes of the file and nothing for a path without a file', async () => {
     await cloneFixture('raw-helper')
