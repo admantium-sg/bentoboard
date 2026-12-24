@@ -2,7 +2,7 @@
 
 import { useDroppable } from '@dnd-kit/core'
 import type { KanbanPhase, KanbanTicket, TicketTask } from '@/lib/types'
-import { LANE_MIN_WIDTH, LANE_WIDTH } from '@/lib/kanban-board'
+import { LANE_MIN_WIDTH, LANE_SHARE, LANE_WIDTH } from '@/lib/kanban-board'
 import { TicketCard } from './TicketCard'
 
 interface ColumnProps {
@@ -32,7 +32,7 @@ export function Column({ phase, config, tickets, onToggleTask }: ColumnProps) {
       className="flex flex-col h-full"
       data-lane={phase}
       style={{
-        width: `clamp(${LANE_MIN_WIDTH}px, 11vw, ${LANE_WIDTH}px)`,
+        width: `clamp(${LANE_MIN_WIDTH}px, ${LANE_SHARE * 100}vw, ${LANE_WIDTH}px)`,
         minWidth: LANE_MIN_WIDTH,
         flex: '0 0 auto',
       }}

@@ -12,8 +12,33 @@ export const LANE_WIDTH = 220
 /** The gap between two lanes. */
 export const LANE_GAP = 16
 
+/** The padding around the board, on each side. */
+export const BOARD_PADDING = 16
+
 /** The smallest width of a lane: below it the cards of the lane break. */
 export const LANE_MIN_WIDTH = 200
+
+/** The share of the window a lane takes, until it reaches its maximum. */
+export const LANE_SHARE = 0.11
+
+/**
+ * The width of a lane for a window of a given width.
+ *
+ * The same rule as the style of the lane: `clamp(200px, 11vw, 220px)`.
+ */
+export function laneWidth(viewportWidth: number): number {
+  return Math.min(LANE_WIDTH, Math.max(LANE_MIN_WIDTH, viewportWidth * LANE_SHARE))
+}
+
+/**
+ * How many lanes fit into the window without a scroll?
+ *
+ * The sidebar takes its share, the padding of the page takes its own.
+ */
+export function lanesThatFit(viewportWidth: number, sidebarWidth: number): number {
+  const usable = viewportWidth - sidebarWidth - BOARD_PADDING * 2
+  return Math.max(0, Math.floor((usable + LANE_GAP) / (laneWidth(viewportWidth) + LANE_GAP)))
+}
 
 /**
  * How far a click on an arrow scrolls the board.

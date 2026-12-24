@@ -77,6 +77,24 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
   }, [])
 
   /**
+   * Keep a position that was asked for.
+   *
+   * The scroll of the browser is smooth: `element.scrollLeft` is still the old
+   * position until the scroll arrives. The position that was asked for is the
+   * one that is kept — the position of the element would throw the lane the
+   * user was looking at away.
+   */
+  const keepPosition = useCallback((position: number) => {
+    const element = scrollerRef.current
+    if (!element) return
+    scrollLeftRef.current = position
+    setCanScrollLeft(canScrollLeftAt(position))
+    setCanScrollRight(
+      canScrollRightAt(position, element.scrollWidth, element.clientWidth)
+    )
+  }, [])
+
+  /**
    * Put the board back where it was.
    *
    * The board is read again on every change of a ticket. The lane the user
@@ -86,10 +104,15 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     const element = scrollerRef.current
     if (!element) return
     if (element.scrollLeft === 0 && scrollLeftRef.current > 0) {
-      scrollToPosition(element, scrollLeftRef.current)
+      const target = scrollLeftRef.current
+      scrollToPosition(element, target)
+      // The scroll of the browser is smooth: `element.scrollLeft` is still 0
+      // here. The target is the position that is kept.
+      keepPosition(target)
+      return
     }
     readEdges()
-  }, [readEdges, tickets])
+  }, [keepPosition, readEdges, tickets])
 
   useEffect(() => {
     const element = scrollerRef.current
