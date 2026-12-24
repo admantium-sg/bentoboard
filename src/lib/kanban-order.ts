@@ -40,7 +40,13 @@ export const TERMINAL_PHASES: readonly KanbanPhase[] = ['done', 'cancelled']
  */
 export const ORDER_GAP_THRESHOLD = 0.001
 
-/** The key of the rank inside the `## Metadata` section. */
+/**
+ * The key of the rank inside the legacy `## Metadata` section.
+ *
+ * The section is not part of a ticket any more: the frontmatter is the only
+ * source of the metadata. The key is read only to take the line of a legacy
+ * file away when the rank is written.
+ */
 export const ORDER_METADATA_KEY = 'Order'
 
 const NUMBER_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
@@ -334,8 +340,8 @@ const FRONTMATTER_FENCE = /^---[ \t]*\r?\n/
 const FRONTMATTER_END = /^---[ \t]*(?:\r?\n|$)/m
 
 /**
- * The lines of the `## Metadata` section of a file: the heading and the lines
- * up to the next section. A file without the section gives `null`.
+ * The lines of the legacy `## Metadata` section of a file: the heading and the
+ * lines up to the next section. A file without the section gives `null`.
  */
 function metadataSection(lines: string[]): { heading: number; end: number } | null {
   for (let i = 0; i < lines.length; i++) {
@@ -387,7 +393,7 @@ function setOrderInFrontmatter(content: string, order: number): string | null {
 }
 
 /**
- * Remove the `Order` line from the `## Metadata` section.
+ * Remove the `Order` line of the legacy `## Metadata` section.
  * The rank has one source: the frontmatter.
  */
 function removeOrderLine(content: string): string {
@@ -403,89 +409,46 @@ function removeOrderLine(content: string): string {
 }
 
 /**
- * Write the rank into the `## Metadata` section of a ticket.
+ * Write the rank into the frontmatter of a ticket.
  *
- * A file with a frontmatter gets the rank there — the line of the section goes
- * away, the rank has one source. A file without a frontmatter gets the rank
- * in the section: the section is created when it is missing, the existing
- * `Order` line is overwritten (never duplicated) and the other metadata lines
- * are kept.
+ * The key is created when it is missing (it goes to the top of the block, the
+ * order of the keys is `order`, `priority`, `type`), an existing `order` key
+ * is overwritten and never duplicated. The other lines of the block and the
+ * body stay as they are — the block is edited, not rewritten.
+ *
+ * A file without a frontmatter gets one: the block is created in front of the
+ * title. The rank has one source, the frontmatter — the `Order` line of a
+ * legacy `## Metadata` section goes away with the write.
  */
-export function setOrderInMetadata(content: string, order: number): string {
-  const value = formatOrder(order)
-  const lines = content.split('\n')
-
+export function setTicketOrder(content: string, order: number): string {
   const withFrontmatter = setOrderInFrontmatter(content, order)
-  if (withFrontmatter !== null) {
-    // The rank lives in the frontmatter: the line of the section goes.
-    return removeOrderLine(withFrontmatter)
-  }
+  if (withFrontmatter !== null) return removeOrderLine(withFrontmatter)
+  return removeOrderLine(createFrontmatter(content, order))
+}
 
-  const found = metadataSection(lines)
-  if (found !== null) {
-    const headingIndex = found.heading
-    const end = found.end
-    for (let i = headingIndex + 1; i < end; i++) {
-      if (ORDER_LINE.test(lines[i] ?? '')) {
-        lines[i] = `- ${ORDER_METADATA_KEY}: ${value}`
-        return lines.join('\n')
-      }
-    }
-    let insertAt = end
-    while (insertAt > headingIndex + 1 && (lines[insertAt - 1] ?? '').trim() === '') insertAt--
-    lines.splice(insertAt, 0, `- ${ORDER_METADATA_KEY}: ${value}`)
-    return lines.join('\n')
-  }
-
-  // The section is missing: it is created in front of the phase history, or
-  // at the end of the file.
-  let insertAt = lines.length
-  for (let i = 0; i < lines.length; i++) {
-    const heading = lines[i]?.trim() ?? ''
-    if (/^##\s+phase\s+history\s*$/i.test(heading) || /^##\s+attempts\s*$/i.test(heading)) {
-      insertAt = i
-      break
-    }
-  }
-
-  const section = ['', `## Metadata`, '', `- ${ORDER_METADATA_KEY}: ${value}`]
-  const before = lines.slice(0, insertAt)
-  const after = lines.slice(insertAt)
-  while (before.length > 0 && (before[before.length - 1] ?? '').trim() === '') before.pop()
-  while (after.length > 0 && (after[0] ?? '').trim() === '') after.shift()
-  return [...before, ...section, ...after].join('\n')
+/**
+ * Create the frontmatter of a ticket that has none: the block stands in front
+ * of the title and carries the rank.
+ */
+function createFrontmatter(content: string, order: number): string {
+  const block = `---\n${ORDER_FRONTMATTER_KEY}: ${formatOrder(order)}\n---\n`
+  const body = content.startsWith('\n') ? content.slice(1) : content
+  return `${block}\n${body}`
 }
 
 /**
  * The rank a ticket file carries, read from its markdown.
  *
- * The frontmatter is read first, the `## Metadata` section second: the
- * frontmatter wins. A file without a frontmatter (or with a broken one) falls
- * back to the section. A file without either gives `null`.
+ * The frontmatter is the only source: a file without a frontmatter (or with a
+ * broken one) gives `null`.
  */
 export function orderInContent(content: string): number | null {
   const { fields } = splitFrontmatter(content)
-  if (fields !== null) {
-    for (const field of fields) {
-      if (field.key.trim().toLowerCase() !== ORDER_FRONTMATTER_KEY) continue
-      const parsed = parseRank(field.value)
-      if (parsed !== null) return parsed
-    }
-  }
-
-  const lines = content.split('\n')
-  let inMetadata = false
-  for (const raw of lines) {
-    const heading = raw.trim()
-    if (SECTION_HEADING.test(raw)) {
-      inMetadata = METADATA_HEADING.test(heading)
-      continue
-    }
-    if (!inMetadata) continue
-    const match = raw.match(/^-\s*(.+?):\s*(.+)$/)
-    if (!match) continue
-    if ((match[1] ?? '').trim().toLowerCase() !== ORDER_METADATA_KEY.toLowerCase()) continue
-    return parseRank(match[2] ?? '')
+  if (fields === null) return null
+  for (const field of fields) {
+    if (field.key.trim().toLowerCase() !== ORDER_FRONTMATTER_KEY) continue
+    const parsed = parseRank(field.value)
+    if (parsed !== null) return parsed
   }
   return null
 }

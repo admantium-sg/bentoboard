@@ -232,7 +232,7 @@ related: "`src/lib/kanban/phase-transition.ts`, BENTO-138"
 
 The frontmatter carries `order`, `priority` and `type` first, in that order, then the other keys (`source`, `related`, the project specific ones). `order` is the ticket number, `type` is one of `feature`, `bug`, `refactor`, `security`, `maintenance` and `docs`, `priority` is one of `high`, `medium` and `low`. A value that is not a plain word is quoted and never spans two lines.
 
-The `## Metadata` section is the fallback: a repository of a user is never migrated by the app, so a ticket whose frontmatter does not carry a key keeps showing the value of its section. The frontmatter wins: a key that both carry has the value of the frontmatter, and a key of the frontmatter without a value leaves the value of the section alone. The section is not written any more — a new ticket carries a frontmatter and nothing else.
+The `## Metadata` section is not part of a ticket. The frontmatter is the only source of the metadata: every key of the block is read into the metadata record of the ticket, and a key that stands outside the block — in a `## Metadata` section of a file that was never migrated — is not read at all. A ticket of the board carries a frontmatter and nothing else.
 
 The parser reads these sections:
 
@@ -240,12 +240,12 @@ The parser reads these sections:
 |---|---|
 | `## Description` | description text |
 | `## Tasks` | task list with checked state |
-| `## Tasks from code review` | the old review section: a list of its own, its findings are not the tasks of the ticket |
 | `## Acceptance Criteria` | acceptance criteria with their checked state |
 | `## Questions & Assumption Check` | ticked items become assumptions, unticked become questions |
-| `## Metadata` | key/value pairs; the fallback for a ticket whose frontmatter does not carry the key |
 | `## Phase History` | table rows of phase, date, notes |
 | `## Attempts` | table rows of number, phase, question, attempts, resolution |
+
+A heading that is not in the table is not a section of the ticket: its lines are not read. The obsolete `## Tasks from code review` of the old format is such a heading — the findings of a ticket live in its `## Tasks` section as bug tasks, and a finding that stands in both places is counted once in the task bar of the card.
 
 **What the app writes when the operator creates a ticket.** The skeleton carries the number, the title and the empty sections; the board workflow fills the rest of the file:
 
@@ -277,7 +277,6 @@ The number is the next free one of the project and the title is the kebab case o
 
 **A ticket carries up to seven tasks.** Seven is a guideline, not a cap: a ticket that needs more describes more than one change and is split. The app reads every task of the section and shows the first five of them on the card.
 
-**The old `## Tasks from code review` section is a section of its own.** Its findings are not the tasks of the ticket, so a finding that sits in both places is counted once in the task bar of the card. The section is read so that a legacy ticket is not read wrong — the findings live in the `## Tasks` section as bug tasks.
 
 The serializer changes in-memory tickets. Route handlers write the markdown files.
 
@@ -294,7 +293,7 @@ Both keys are numbers in the same space: the ticket number is a project-wide cre
 
 The two terminal lanes (`done`, `cancelled`) ignore the rank. They are ordered by the date the card entered the lane: the newest row of the current phase in the `## Phase History` table, read as UTC — the date of a row is `YYYY-MM-DD HH:MM:SS` (see the ticket file format). A card without such a row has no entry date: it goes to the end of the lane, and the ticket number decides among those cards. The commit time of the file is not a fallback — it is the date of the last change of the card, and a change of the card does not move it in the lane.
 
-The rank is written into the frontmatter of the ticket: the key is created when it is missing (it goes to the top of the block), an existing `order` key is overwritten (never duplicated) and the other keys of the block stay as they are. A ticket without a frontmatter — a repository that was never migrated — keeps its rank in the `## Metadata` section, where the section is created when it is missing. The rank of a card is visible on the ticket page, which renders the markdown of the file.
+The rank is written into the frontmatter of the ticket: the key is created when it is missing (it goes to the top of the block), an existing `order` key is overwritten (never duplicated) and the other keys of the block stay as they are. A ticket without a frontmatter — a repository that was never migrated — gets one: the block is created in front of the title. The rank has one source, the frontmatter; the `Order` line of a legacy `## Metadata` section goes away with the write. The rank of a card is visible on the ticket page, which renders the markdown of the file.
 
 The rule lives in one module, `src/lib/kanban-order.ts`. It holds pure functions without node imports, so the server route and the browser use the same rule.
 

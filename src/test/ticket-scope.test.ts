@@ -299,6 +299,10 @@ describe('project-scoped tickets', () => {
     const { repo, repoDir } = await cloneFixture()
     activeRepoDir = repoDir
     const ticketPath = await seedTicket(repoDir, 'demo-b', 'backlog', 'DEMO-001-one.md', [
+      '---',
+      'priority: high',
+      '---',
+      '',
       '# DEMO-001 One',
       '',
       '## Tasks',
@@ -312,9 +316,6 @@ describe('project-scoped tickets', () => {
       '## Questions & Assumption Check',
       '- [ ] Open question',
       '- [x] Assumption',
-      '',
-      '## Metadata',
-      '- Priority: high',
       '',
     ].join('\n'))
     await commitPaths(repo, [ticketPath], 'chore: seed stats ticket')
