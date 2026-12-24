@@ -388,7 +388,7 @@ The `/status` page shows one card per agent with a coloured dot, the agent name,
 
 ### 9.2 Navigation spec
 
-The menu of the sidebar is fixed. It is written down in `src/lib/navigation-spec.ts`, which is the single source of truth: the sidebar and the mobile tab bar are built from it, and `src/test/navigation-spec.test.tsx` is the quality gate that holds the implementation to it.
+The menu of the sidebar is fixed. It is written down in `src/lib/navigation-spec.ts`, which is the single source of truth: the sidebar and the mobile tab bar are built from it.
 
 | Bar | Entry | Route | View |
 |---|---|---|---|
@@ -408,8 +408,6 @@ The rules the gate holds:
 3. `Inbox` is flat: it lists the files of `inbox/` and nothing else. A file in a subfolder of `inbox/` shows up in the list, the folder itself does not.
 4. `Skills`, `Research` and the file list navigate folders. A folder opens on a click, a Markdown or text file opens in the document editor.
 5. `Projects` shows the overview of the projects. A click on a project opens its kanban board at `/projects/<project>`.
-
-`npm run test:spec` runs the gate on its own; CI runs it as the `Spec gate` job.
 
 ### 9.3 Pages
 
@@ -525,11 +523,11 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 - per-request workspace resolution;
 - the API routes: the tree listing and GitHub repository listing;
 - the contract of the API: every route of the app is named in section 12 with its method, its parameters and the shape of its answer, and every route of the contract is a route of the app;
-- the React surfaces: the navigation spec gate, the sidebar links, the workspace root page, the workspace bulk delete, the loading screen, the document editor URLs, the ticket page;
+- the React surfaces: the navigation spec, the sidebar links, the workspace root page, the workspace bulk delete, the loading screen, the document editor URLs, the ticket page;
 - the fixes: the connected repository reaches the working tree, a connection without a repository path is refused, two tickets created at once get different numbers, files that are not tickets stay off the board, a phase move keeps the file and escapes the note, and the leave tracker database stays out of the repository;
 - the pictures of a document: a relative link is resolved against the folder of the document and points at the raw route, a link of the web stays as it is, and a link out of the workspace shows its alt text.
 
-`npm run lint`, `npm run typecheck` and `npm run build` are clean. CI runs lint, typecheck, tests with a 30% coverage threshold, the navigation spec gate and the build; a second workflow fails on high or critical `npm audit` findings.
+`npm run lint`, `npm run typecheck` and `npm run build` are clean. CI runs lint, typecheck, the tests and the build.
 
 ---
 

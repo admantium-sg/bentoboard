@@ -3,8 +3,6 @@
  *
  * This module is the single source of truth for the menu of the sidebar, the
  * mobile tab bar and the way each view presents the files of the repository.
- * `src/test/navigation-spec.test.tsx` is the quality gate: it fails when the
- * implementation drifts away from what is written down here.
  */
 
 import { BOARD_ROOT, INBOX_ROOT, RESEARCH_ROOT, SKILLS_ROOT } from './board'
