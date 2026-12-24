@@ -1,13 +1,21 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ticketKey, useBentoStore } from '@/lib/store'
 import { PHASES } from '@/lib/phases'
 import { sortLaneTickets } from '@/lib/kanban-order'
 import { toggleTicketTask } from '@/lib/kanban-task-toggle'
+import {
+  canScrollLeft as canScrollLeftAt,
+  canScrollRight as canScrollRightAt,
+  LANE_GAP,
+  laneScrollStep,
+  scrollToPosition,
+} from '@/lib/kanban-board'
 import type { KanbanTicket, KanbanPhase, TicketTask } from '@/lib/types'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
 import { DndContext, DragEndEvent, DragStartEvent, DragOverlay, closestCenter } from '@dnd-kit/core'
+import { BoardToolbar, EdgeFade } from './BoardToolbar'
 import { Column } from './Column'
 
 const PHASE_CONFIG: Record<KanbanPhase, { label: string; color: string; className: string }> = {
@@ -45,6 +53,93 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
   const { error, showError, dismissError } = useErrorPopup()
   const [activeTicket, setActiveTicket] = useState<KanbanTicket | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const scrollerRef = useRef<HTMLDivElement | null>(null)
+  /** The scroll position of the board — kept across a refresh of the tickets. */
+  const scrollLeftRef = useRef(0)
+  const [canScrollLeft, setCanScrollLeft] = useState(false)
+  const [canScrollRight, setCanScrollRight] = useState(false)
+
+  /**
+   * Read the edges of the scroller.
+   *
+   * The arrows of the board are dimmed when the board cannot be scrolled in
+   * that direction, so the state of the two edges has to follow the scroll
+   * position of the scroller.
+   */
+  const readEdges = useCallback(() => {
+    const element = scrollerRef.current
+    if (!element) return
+    scrollLeftRef.current = element.scrollLeft
+    setCanScrollLeft(canScrollLeftAt(element.scrollLeft))
+    setCanScrollRight(
+      canScrollRightAt(element.scrollLeft, element.scrollWidth, element.clientWidth)
+    )
+  }, [])
+
+  /**
+   * Keep a position that was asked for.
+   *
+   * The scroll of the browser is smooth: `element.scrollLeft` is still the old
+   * position until the scroll arrives. The position that was asked for is the
+   * one that is kept — the position of the element would throw the lane the
+   * user was looking at away.
+   */
+  const keepPosition = useCallback((position: number) => {
+    const element = scrollerRef.current
+    if (!element) return
+    scrollLeftRef.current = position
+    setCanScrollLeft(canScrollLeftAt(position))
+    setCanScrollRight(
+      canScrollRightAt(position, element.scrollWidth, element.clientWidth)
+    )
+  }, [])
+
+  /**
+   * Put the board back where it was.
+   *
+   * The board is read again on every change of a ticket. The lane the user
+   * was looking at stays in view.
+   */
+  useEffect(() => {
+    const element = scrollerRef.current
+    if (!element) return
+    if (element.scrollLeft === 0 && scrollLeftRef.current > 0) {
+      const target = scrollLeftRef.current
+      scrollToPosition(element, target)
+      // The scroll of the browser is smooth: `element.scrollLeft` is still 0
+      // here. The target is the position that is kept.
+      keepPosition(target)
+      return
+    }
+    readEdges()
+  }, [keepPosition, readEdges, tickets])
+
+  useEffect(() => {
+    const element = scrollerRef.current
+    if (!element) return
+    window.addEventListener('resize', readEdges)
+    return () => window.removeEventListener('resize', readEdges)
+  }, [readEdges])
+
+  /**
+   * Scroll the board by about one lane.
+   *
+   * The step is the width of a lane plus the gap behind it, so the next lane
+   * comes fully into view. The scroller keeps its position when the tickets
+   * are refreshed, so the lane the user was looking at stays in view.
+   */
+  const scrollByLane = useCallback((direction: -1 | 1) => {
+    const element = scrollerRef.current
+    if (!element) return
+    const lane = element.querySelector<HTMLElement>('[data-lane]')
+    const width = lane?.getBoundingClientRect().width ?? 0
+    const step = width > 0 ? width + LANE_GAP : laneScrollStep()
+    const max = element.scrollWidth - element.clientWidth
+    const next = Math.max(0, Math.min(max, element.scrollLeft + direction * step))
+    if (next === element.scrollLeft) return
+    scrollToPosition(element, next)
+    readEdges()
+  }, [readEdges])
 
   const loadTickets = useCallback(
     async (signal?: AbortSignal) => {
@@ -242,17 +337,36 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
         onDragEnd={handleDragEnd}
         onDragStart={handleDragStart}
       >
-        <div className="overflow-x-auto -mx-4 px-4 pb-4" style={{ height: 'calc(100vh - 200px)' }}>
-          <div className="flex gap-5 min-w-max h-full">
-            {PHASES.map((phase) => (
-              <Column
-                key={phase}
-                phase={phase}
-                config={PHASE_CONFIG[phase]}
-                tickets={ticketsByPhase[phase]}
-                onToggleTask={handleToggleTask}
-              />
-            ))}
+        <div className="relative">
+          <BoardToolbar
+            canScrollLeft={canScrollLeft}
+            canScrollRight={canScrollRight}
+            onScrollByLane={scrollByLane}
+          />
+
+          <div className="relative -mx-4 px-4">
+            <div
+              ref={scrollerRef}
+              onScroll={readEdges}
+              data-testid="board-scroller"
+              className="overflow-x-auto pb-4"
+              style={{ height: 'calc(100vh - 200px)' }}
+            >
+              <div className="flex gap-4 min-w-max h-full">
+                {PHASES.map((phase) => (
+                  <Column
+                    key={phase}
+                    phase={phase}
+                    config={PHASE_CONFIG[phase]}
+                    tickets={ticketsByPhase[phase]}
+                    onToggleTask={handleToggleTask}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {canScrollLeft && <EdgeFade side="left" />}
+            {canScrollRight && <EdgeFade side="right" />}
           </div>
         </div>
 

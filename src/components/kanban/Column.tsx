@@ -2,6 +2,7 @@
 
 import { useDroppable } from '@dnd-kit/core'
 import type { KanbanPhase, KanbanTicket, TicketTask } from '@/lib/types'
+import { LANE_MIN_WIDTH, LANE_SHARE, LANE_WIDTH } from '@/lib/kanban-board'
 import { TicketCard } from './TicketCard'
 
 interface ColumnProps {
@@ -22,7 +23,20 @@ export function Column({ phase, config, tickets, onToggleTask }: ColumnProps) {
   const isDone = phase === 'done'
 
   return (
-    <div className="flex flex-col min-w-[290px] max-w-[330px] h-full">
+    // The lane keeps a width with a minimum: the cards stay readable, and
+    // the lane grows with the window until it reaches its maximum. The rest of
+    // the window stays empty instead of stretching a lane. The lane is
+    // narrow enough that six of the eight lanes fit next to each other on a
+    // window of 1920 pixels with the sidebar open.
+    <div
+      className="flex flex-col h-full"
+      data-lane={phase}
+      style={{
+        width: `clamp(${LANE_MIN_WIDTH}px, ${LANE_SHARE * 100}vw, ${LANE_WIDTH}px)`,
+        minWidth: LANE_MIN_WIDTH,
+        flex: '0 0 auto',
+      }}
+    >
       {/* Column Header */}
       <div className="flex items-center gap-2.5 mb-4 px-1 flex-shrink-0">
         <div
