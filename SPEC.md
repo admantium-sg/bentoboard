@@ -210,17 +210,29 @@ The eight phases, in board order: `backlog`, `to-do`, `in-progress`, `in-review`
 
 ### 6.2 Ticket file format
 
-The format of a ticket file is canonical in the notebook of the board: `bentoboard/skills/TICKET-FORMAT.md` — the file name, the frontmatter, the template, the sections, the bug task and the title convention. This section names what the app reads of that format; the file is the definition.
-
 A ticket is a markdown file at `projects/<project>/<phase>/<ACRONYM>-<NNN>-<slug>.md`. The file name gives the ticket id (`DASH-019`), the acronym and the number. An optional symbol (`⏳`, `⏸`, `❌`) may sit between the number and the slug. A file whose name does not follow this pattern is not a ticket and never reaches the board.
+
+The title of a ticket is the first `# ` heading of the file and the only one: `# BENTO-159 One State Transition Writes the Phase History Row`.
+
+The app reads the tickets of the board, shows them and moves them between the lanes. It can create a ticket from a title — a skeleton with the number, the title and the empty sections. The work of a ticket, its description, its tasks and its acceptance criteria, is written by the workflow of the board and not by the app. This section names the format that the app reads and the skeleton that the app writes.
 
 The board reads the tickets of a lane and the files of a project in one git process each: the content of every file is asked for at once and not file by file.
 
 **The metadata of a ticket lives in its frontmatter.** Every key of the block is read into the metadata record of the ticket — the rank (`order`), the priority, the type and the keys a project adds (`source`, `related`, `applies-to`, …). The keys are lower case, the multi word keys are joined with a dash.
 
-The `## Metadata` section is the fallback: a repository of a user is never migrated by the app, so a ticket whose frontmatter does not carry a key keeps showing the value of its section. The frontmatter wins: a key that both carry has the value of the frontmatter, and a key of the frontmatter without a value leaves the value of the section alone. The section is not written any more — a new ticket is created with a frontmatter and nothing else.
+```
+---
+order: 159
+priority: high
+type: feature
+source: "the request of the operator on 2026-12-24 — \"the phase row of a hand move\""
+related: "`src/lib/kanban/phase-transition.ts`, BENTO-138"
+---
+```
 
-The frontmatter carries `order`, `priority` and `type` first, in that order, then the other keys (`source`, `related`, the project specific ones). A value that is not a plain word is quoted and never spans two lines.
+The frontmatter carries `order`, `priority` and `type` first, in that order, then the other keys (`source`, `related`, the project specific ones). `order` is the ticket number, `type` is one of `feature`, `bug`, `refactor`, `security`, `maintenance` and `docs`, `priority` is one of `high`, `medium` and `low`. A value that is not a plain word is quoted and never spans two lines.
+
+The `## Metadata` section is the fallback: a repository of a user is never migrated by the app, so a ticket whose frontmatter does not carry a key keeps showing the value of its section. The frontmatter wins: a key that both carry has the value of the frontmatter, and a key of the frontmatter without a value leaves the value of the section alone. The section is not written any more — a new ticket carries a frontmatter and nothing else.
 
 The parser reads these sections:
 
@@ -234,6 +246,30 @@ The parser reads these sections:
 | `## Metadata` | key/value pairs; the fallback for a ticket whose frontmatter does not carry the key |
 | `## Phase History` | table rows of phase, date, notes |
 | `## Attempts` | table rows of number, phase, question, attempts, resolution |
+
+**What the app writes when the operator creates a ticket.** The skeleton carries the number, the title and the empty sections; the board workflow fills the rest of the file:
+
+```
+---
+order: 159
+priority: normal
+type: feature
+---
+
+# BENTO-159 One State Transition Writes the Phase History Row
+
+## Description
+
+## Tasks
+- [ ]
+
+## Acceptance Criteria
+- [ ]
+```
+
+The number is the next free one of the project and the title is the kebab case of the heading. The `## Phase History` section is not part of the skeleton: the phase route creates it when it appends the first row.
+
+**The priority is a free string.** The value of the key is read as it stands and shown as a badge on the card, unless it is `normal`. The stats count the four values `urgent`, `high`, `normal` and `low`; a ticket that carries another value — `medium` for example — is shown on the card but is not counted in the stats.
 
 **The date of a row of the phase history is `YYYY-MM-DD HH:MM:SS`.** A space separates the date from the time, the seconds are always part of it and the time is UTC — `2026-12-13 09:03:35` is `2026-12-13T09:03:35Z`, never a local time. The ISO form (`2026-12-13T09:03:35Z`), a date without the seconds and a local time are not the form of the board. The app writes the wanted form when it moves a ticket (see the phase route).
 
