@@ -3,6 +3,7 @@ import { MobileNav } from '@/components/layout/MobileNav'
 import { DataProvider } from '@/components/layout/DataProvider'
 import { AuthRedirect } from '@/components/layout/AuthRedirect'
 import SidebarPaddingSync from '@/components/layout/SidebarPaddingSync'
+import { ContentWidth } from '@/components/layout/ContentWidth'
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -21,9 +22,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           style={{ paddingLeft: 'var(--sidebar-width, 0)' }}
         >
           <SidebarPaddingSync />
-          <div className="max-w-5xl mx-auto px-6 sm:px-8 py-8 pb-28 md:pb-12">
-            {children}
-          </div>
+          <ContentWidth>{children}</ContentWidth>
         </main>
 
         {/* Mobile bottom nav */}
