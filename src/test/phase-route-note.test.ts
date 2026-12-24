@@ -11,6 +11,7 @@ vi.mock('../lib/git/config', () => ({ loadConfig: vi.fn() }))
 
 import { loadConfig, type GitHubConfig } from '../lib/git/config'
 import { cloneProject, commitPaths, type GitRepo } from '../lib/git/repo'
+import { parseTicketMarkdown } from '../lib/parsers/ticketParser'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 
 // Git operations are slow on a loaded machine; give them room.
@@ -162,6 +163,16 @@ describe('the row of a phase move', () => {
     expect(rows[0]).toContain('first \\| second third')
     // The table stays a table: the row has three cells, the phase and the date in front.
     expect(rows[0].split(/(?<!\\)\|/).slice(1, -1).map((cell) => cell.trim())).toHaveLength(3)
+  })
+
+  it('reads the note of a row back whole, even when it carries a pipe', async () => {
+    await phaseRoute.POST(postRequest({ phase: 'in-progress', notes: 'first | second' }), {
+      params: Promise.resolve({ project: 'demo', id: 'DEMO-001' }),
+    })
+
+    const file = path.join(repoDir, 'bentoboard/projects/demo/in-progress/DEMO-001-one.md')
+    const ticket = parseTicketMarkdown(await readFile(file, 'utf8'), file).ticket
+    expect(ticket?.phaseHistory[0]?.notes).toBe('first | second')
   })
 
   it('writes a note on every move, so a return carries one', async () => {
