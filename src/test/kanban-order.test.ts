@@ -15,7 +15,7 @@ import {
   parsePhaseDate,
   parseRank,
   seedLaneOrder,
-  setOrderInMetadata,
+  setTicketOrder,
   sortLaneTickets,
   sortTicketsByLane,
 } from '../lib/kanban-order'
@@ -45,8 +45,8 @@ function makeTicket(overrides: Partial<KanbanTicket> & { number: number }): Kanb
 }
 
 describe('kanban-order: the rank of a card', () => {
-  it('reads the rank out of the metadata section', () => {
-    expect(metadataRank(makeTicket({ number: 7, metadata: { Order: '20.5' } }))).toBe(20.5)
+  it('reads the rank out of the metadata record of the frontmatter', () => {
+    expect(metadataRank(makeTicket({ number: 7, metadata: { order: '20.5' } }))).toBe(20.5)
   })
 
   it('falls back to the ticket number when the card has no rank', () => {
@@ -59,7 +59,7 @@ describe('kanban-order: the rank of a card', () => {
     expect(parseRank('')).toBeNull()
     expect(parseRank('12abc')).toBeNull()
     expect(parseRank('20.5')).toBe(20.5)
-    const broken = makeTicket({ number: 19, metadata: { Order: 'not a number' } })
+    const broken = makeTicket({ number: 19, metadata: { order: 'not a number' } })
     expect(metadataRank(broken)).toBeNull()
     expect(effectiveRank(broken)).toBe(19)
   })
@@ -296,52 +296,51 @@ describe('kanban-order: the normalization of a lane', () => {
   })
 })
 
-describe('kanban-order: writing the rank into the metadata section', () => {
+describe('kanban-order: writing the rank into the frontmatter', () => {
   const ticket = `# DASH-019 Dark Mode
 
 ## Description
 Add a toggle.
 
+## Phase History
+| Phase | Date | Notes |
+|-------|------|-------|
+| backlog | 2026-04-20 18:24:00 | Self-drafted |
+`
+
+  it('creates the frontmatter of a ticket that has none', () => {
+    const written = setTicketOrder(ticket, 20.5)
+
+    expect(written.startsWith('---\norder: 20.5\n---\n')).toBe(true)
+    expect(written).toContain('# DASH-019 Dark Mode')
+    expect(written).not.toContain('## Metadata')
+  })
+
+  it('overwrites the rank instead of adding a second one', () => {
+    const written = setTicketOrder(setTicketOrder(ticket, 20.5), 21)
+
+    expect(written.match(/^order:/gm)).toHaveLength(1)
+    expect(written).toContain('order: 21')
+    expect(written).not.toContain('order: 20.5')
+  })
+
+  it('takes the Order line of a legacy metadata section away', () => {
+    const legacy = `# DASH-019 Dark Mode
+
 ## Metadata
+- Order: 12
 - Priority: low
-- Type: feature
 
 ## Phase History
 | Phase | Date | Notes |
 |-------|------|-------|
 | backlog | 2026-04-20 18:24:00 | Self-drafted |
 `
+    const written = setTicketOrder(legacy, 20)
 
-  it('creates the Order line and keeps the other metadata lines', () => {
-    const written = setOrderInMetadata(ticket, 20.5)
+    expect(written).toContain('order: 20')
+    expect(written).not.toContain('- Order:')
     expect(written).toContain('- Priority: low')
-    expect(written).toContain('- Type: feature')
-    expect(written).toContain('- Order: 20.5')
-    expect(written.indexOf('## Metadata')).toBeLessThan(written.indexOf('## Phase History'))
-  })
-
-  it('overwrites the Order line instead of adding a second one', () => {
-    const written = setOrderInMetadata(setOrderInMetadata(ticket, 20.5), 21)
-    expect(written.match(/- Order:/g)).toHaveLength(1)
-    expect(written).toContain('- Order: 21')
-    expect(written).not.toContain('- Order: 20.5')
-  })
-
-  it('creates the metadata section when the file has none', () => {
-    const withoutMetadata = `# DASH-019 Dark Mode
-
-## Description
-Add a toggle.
-
-## Phase History
-| Phase | Date | Notes |
-|-------|------|-------|
-| backlog | 2026-04-20 18:24:00 | Self-drafted |
-`
-    const written = setOrderInMetadata(withoutMetadata, 20)
-    expect(written).toContain('## Metadata')
-    expect(written).toContain('- Order: 20')
-    expect(written.indexOf('## Metadata')).toBeLessThan(written.indexOf('## Phase History'))
   })
 
   it('writes a number the user can read', () => {

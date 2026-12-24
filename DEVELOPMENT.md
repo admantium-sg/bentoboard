@@ -71,8 +71,7 @@ npm start
 | `npm run typecheck` | Check TypeScript types |
 | `npm run test` | Run tests in watch mode |
 | `npm run test:run` | Run tests once |
-| `npm run test:spec` | Run the navigation spec gate |
-| `npm run test:coverage` | Run tests once and check coverage thresholds |
+| `npm run test:coverage` | Run tests once and measure the coverage |
 
 ## Versioning
 

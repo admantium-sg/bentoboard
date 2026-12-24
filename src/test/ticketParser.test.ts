@@ -3,7 +3,11 @@ import { parseTicketMarkdown, parseTicketName, ticketIdFromFilename } from '../l
 
 describe('ticketParser', () => {
   it('parses the visible sections of a ticket', () => {
-    const content = `# DASH-019 Dark Mode
+    const content = `---
+priority: low
+---
+
+# DASH-019 Dark Mode
 
 ## Description
 Add a toggle.
@@ -21,7 +25,7 @@ Add a toggle.
 - [x] CSS variables exist
 
 ## Metadata
-- Priority: low
+- Priority: high
 
 ## Phase History
 | Phase | Date | Notes |
@@ -43,8 +47,8 @@ Add a toggle.
     expect(result.ticket?.title).toBe('DASH-019 Dark Mode')
     expect(result.ticket?.description).toBe('Add a toggle.')
     expect(result.ticket?.tasks).toEqual([
-      { checked: true, text: 'Add button', line: 7 },
-      { checked: false, text: 'Detect preference', line: 8 },
+      { checked: true, text: 'Add button', line: 11 },
+      { checked: false, text: 'Detect preference', line: 12 },
     ])
     expect(result.ticket?.acceptanceCriteria).toEqual([
       { checked: true, text: 'Toggle works' },

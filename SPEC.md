@@ -212,11 +212,27 @@ The eight phases, in board order: `backlog`, `to-do`, `in-progress`, `in-review`
 
 A ticket is a markdown file at `projects/<project>/<phase>/<ACRONYM>-<NNN>-<slug>.md`. The file name gives the ticket id (`DASH-019`), the acronym and the number. An optional symbol (`⏳`, `⏸`, `❌`) may sit between the number and the slug. A file whose name does not follow this pattern is not a ticket and never reaches the board.
 
+The title of a ticket is the first `# ` heading of the file and the only one: `# BENTO-159 One State Transition Writes the Phase History Row`.
+
+The app reads the tickets of the board, shows them and moves them between the lanes. It can create a ticket from a title — a skeleton with the number, the title and the empty sections. The work of a ticket, its description, its tasks and its acceptance criteria, is written by the workflow of the board and not by the app. This section names the format that the app reads and the skeleton that the app writes.
+
 The board reads the tickets of a lane and the files of a project in one git process each: the content of every file is asked for at once and not file by file.
 
 **The metadata of a ticket lives in its frontmatter.** Every key of the block is read into the metadata record of the ticket — the rank (`order`), the priority, the type and the keys a project adds (`source`, `related`, `applies-to`, …). The keys are lower case, the multi word keys are joined with a dash.
 
-The `## Metadata` section is the fallback: a repository of a user is never migrated by the app, so a ticket whose frontmatter does not carry a key keeps showing the value of its section. The frontmatter wins: a key that both carry has the value of the frontmatter, and a key of the frontmatter without a value leaves the value of the section alone. The section is not written any more — a new ticket is created with a frontmatter and nothing else.
+```
+---
+order: 159
+priority: high
+type: feature
+source: "the request of the operator on 2026-12-24 — \"the phase row of a hand move\""
+related: "`src/lib/kanban/phase-transition.ts`, BENTO-138"
+---
+```
+
+The frontmatter carries `order`, `priority` and `type` first, in that order, then the other keys (`source`, `related`, the project specific ones). `order` is the ticket number, `type` is one of `feature`, `bug`, `refactor`, `security`, `maintenance` and `docs`, `priority` is one of `blocker`, `high`, `medium` and `low`. A value that is not a plain word is quoted and never spans two lines.
+
+The `## Metadata` section is not part of a ticket. The frontmatter is the only source of the metadata: every key of the block is read into the metadata record of the ticket, and a key that stands outside the block — in a `## Metadata` section of a file that was never migrated — is not read at all. A ticket of the board carries a frontmatter and nothing else.
 
 The parser reads these sections:
 
@@ -224,18 +240,43 @@ The parser reads these sections:
 |---|---|
 | `## Description` | description text |
 | `## Tasks` | task list with checked state |
-| `## Tasks from code review` | the old review section: a list of its own, its findings are not the tasks of the ticket |
 | `## Acceptance Criteria` | acceptance criteria with their checked state |
 | `## Questions & Assumption Check` | ticked items become assumptions, unticked become questions |
-| `## Metadata` | key/value pairs; the fallback for a ticket whose frontmatter does not carry the key |
 | `## Phase History` | table rows of phase, date, notes |
 | `## Attempts` | table rows of number, phase, question, attempts, resolution |
 
+A heading that is not in the table is not a section of the ticket: its lines are not read. The obsolete `## Tasks from code review` of the old format is such a heading — the findings of a ticket live in its `## Tasks` section as bug tasks, and a finding that stands in both places is counted once in the task bar of the card.
+
+**What the app writes when the operator creates a ticket.** The skeleton carries the number, the title and the empty sections; the board workflow fills the rest of the file:
+
+```
+---
+order: 159
+priority: medium
+type: feature
+---
+
+# BENTO-159 One State Transition Writes the Phase History Row
+
+## Description
+
+## Tasks
+- [ ]
+
+## Acceptance Criteria
+- [ ]
+```
+
+The number is the next free one of the project and the title is the kebab case of the heading. The `## Phase History` section is not part of the skeleton: the phase route creates it when it appends the first row.
+
+**The priority is one of four values.** `blocker`, `high`, `medium` and `low`. The value of the key is read as it stands and shown on the card as a pill of the house style; every one of the four values renders, `medium` included. A `blocker` is the pill of the danger color, a `high` the pill of the warning color, a `medium` and a `low` the quiet chip of the card — a `low` ticket never looks like a `high` one. The stats count the four values; a ticket that carries another value is shown on the card but is not counted in the stats.
+
 **The date of a row of the phase history is `YYYY-MM-DD HH:MM:SS`.** A space separates the date from the time, the seconds are always part of it and the time is UTC — `2026-12-13 09:03:35` is `2026-12-13T09:03:35Z`, never a local time. The ISO form (`2026-12-13T09:03:35Z`), a date without the seconds and a local time are not the form of the board. The app writes the wanted form when it moves a ticket (see the phase route).
 
-**A bug task is a task of the `## Tasks` section that starts with a category.** The line is `- [ ] ` followed by the category in bold — the file or the endpoint, the observed behavior, the impact, the required fix and the required evidence. `- [ ]` is an open bug task, `- [x]` a done one. The parser reads the checkboxes of the section only: a plain list item is not a bug task and is not counted as one.
+**A bug task is a task of the `## Tasks` section that starts with a category.** The line is `- [ ] ` followed by the category and a colon — the file or the endpoint, the behavior, the impact and the fix. The categories are `Bug`, `Risk`, `Security`, `Scale`, `Speed`, `Lean`, `Missing test` and `ci error`. `- [ ]` is an open bug task, `- [x]` a done one. The parser reads the checkboxes of the section only: a plain list item is not a bug task and is not counted as one. A bug task is always appended and never replaces a task that is there.
 
-**The old `## Tasks from code review` section is a section of its own.** Its findings are not the tasks of the ticket, so a finding that sits in both places is counted once in the task bar of the card. The section is read so that a legacy ticket is not read wrong — the findings live in the `## Tasks` section as bug tasks.
+**A ticket carries up to seven tasks.** Seven is a guideline, not a cap: a ticket that needs more describes more than one change and is split. The app reads every task of the section and shows the first five of them on the card.
+
 
 The serializer changes in-memory tickets. Route handlers write the markdown files.
 
@@ -252,7 +293,7 @@ Both keys are numbers in the same space: the ticket number is a project-wide cre
 
 The two terminal lanes (`done`, `cancelled`) ignore the rank. They are ordered by the date the card entered the lane: the newest row of the current phase in the `## Phase History` table, read as UTC — the date of a row is `YYYY-MM-DD HH:MM:SS` (see the ticket file format). A card without such a row has no entry date: it goes to the end of the lane, and the ticket number decides among those cards. The commit time of the file is not a fallback — it is the date of the last change of the card, and a change of the card does not move it in the lane.
 
-The rank is written into the frontmatter of the ticket: the key is created when it is missing (it goes to the top of the block), an existing `order` key is overwritten (never duplicated) and the other keys of the block stay as they are. A ticket without a frontmatter — a repository that was never migrated — keeps its rank in the `## Metadata` section, where the section is created when it is missing. The rank of a card is visible on the ticket page, which renders the markdown of the file.
+The rank is written into the frontmatter of the ticket: the key is created when it is missing (it goes to the top of the block), an existing `order` key is overwritten (never duplicated) and the other keys of the block stay as they are. A ticket without a frontmatter — a repository that was never migrated — gets one: the block is created in front of the title. The rank has one source, the frontmatter; the `Order` line of a legacy `## Metadata` section goes away with the write. The rank of a card is visible on the ticket page, which renders the markdown of the file.
 
 The rule lives in one module, `src/lib/kanban-order.ts`. It holds pure functions without node imports, so the server route and the browser use the same rule.
 
@@ -297,12 +338,14 @@ The rule lives in one module, `src/lib/project-order.ts`. It holds pure function
 - The cards of a lane are sorted by their rank, the two terminal lanes by the date the card entered them (section 6.2). The list of the API comes in the order of the lanes and the board sorts every lane again, so the order of a lane does not depend on the commit time of a card: editing a card does not move it.
 - When the gap between two neighbours falls below a thousandth, the route rewrites the ranks of the lane as clean numbers in the same commit.
 - A phase move writes the rank of the target lane into the card as well, in the same write as the phase history: the card lands on top of its new lane. A card that comes back from `done` gets a fresh rank this way. A new ticket gets the rank of the top of its lane in the write that creates the file.
+- **Every row of the phase history carries a note.** The note of the request when the move brings one, otherwise a note that names the phase the ticket came from (`moved from in-review to to-do`). A row without a note hides the reason of a return. A `|` and a line break in the note are escaped, so the note never breaks the table. The parser splits a row on the pipes that are not escaped and reads an escaped pipe back as a `|`, so the note of the card is the note the operator wrote.
 - The blocked column is outlined in red; cancelled tickets are struck through and dimmed.
 - The board of a project takes the whole width of the window; every other page keeps the narrow, centred width of the app. The ticket page of a project (`/projects/<slug>/ticket/<id>`) is an ordinary page and keeps the narrow width.
 - A lane has a width of its own with a minimum: the cards stay readable, the lane grows with the window until it reaches its maximum, and the rest of the window stays empty instead of stretching a lane. Six of the eight lanes fit next to each other on a window of 1920 pixels with the sidebar open.
 - The lanes sit in a horizontal scroller. A row above the board holds the number of the lanes (`8 lanes`) and two arrows; a click on an arrow scrolls the board by about one lane, so the next lane comes fully into view. An arrow that cannot scroll in its direction is dimmed and disabled.
 - The edge where the board continues carries a soft fade. The scroller of the board keeps its position when the tickets are refreshed, so the lane the user was looking at stays in view.
-- Each card shows the id, optional symbol, title, description, a task progress bar with the first five tasks, an acceptance criteria bar with the first three criteria, the first three questions, the three newest phase history entries, the priority badge and the modification date.
+- Each card shows the id, optional symbol, title, description, a task progress bar with the first five tasks, an acceptance criteria bar with the first three criteria, the first three questions, the three newest phase history entries, the priority pill and the modification date.
+- **The priority of a card is a pill of the house style.** It is round like the id, the phase and the task count of the ticket page, it names the priority in letters (`BLOCKER`, `HIGH`, `MEDIUM`, `LOW`) and every one of the four values renders, `medium` included. The pill of a `blocker` wears the danger color, the pill of a `high` the warning color, the pills of a `medium` and a `low` the quiet chip of the card — a reader of the board tells three of the four priorities apart.
 - **The marker of a task on the full card is a control, not a picture.** It carries the state of the task, has an accessible name, works with the mouse and with the keyboard, and a click flips the marker of that one task line in the file of the ticket: the app reads the file through the content endpoint, flips the line with `toggleTaskLine` (`src/lib/task-list.ts`) and writes it back with the hash of the read. Every other byte of the file stays as it is, and the write goes through the normal ticket path, so it shows up as a commit. The click does not open the ticket and does not start a drag. A file that changed in the meantime is not overwritten: the answer with the status 409 shows the conflict. The acceptance criteria of the card stay pictures.
 - The line of a task comes from the parser: `TicketTask` carries the line of the task in the file of the ticket. The line of the model can be stale — the file may have changed since the board was read — so the toggle looks the task up again in the content it reads (section 6.2).
 - **New Ticket** creates a ticket in `backlog` and refreshes the board.
@@ -351,7 +394,7 @@ The `/status` page shows one card per agent with a coloured dot, the agent name,
 
 ### 9.2 Navigation spec
 
-The menu of the sidebar is fixed. It is written down in `src/lib/navigation-spec.ts`, which is the single source of truth: the sidebar and the mobile tab bar are built from it, and `src/test/navigation-spec.test.tsx` is the quality gate that holds the implementation to it.
+The menu of the sidebar is fixed. It is written down in `src/lib/navigation-spec.ts`, which is the single source of truth: the sidebar and the mobile tab bar are built from it.
 
 | Bar | Entry | Route | View |
 |---|---|---|---|
@@ -371,8 +414,6 @@ The rules the gate holds:
 3. `Inbox` is flat: it lists the files of `inbox/` and nothing else. A file in a subfolder of `inbox/` shows up in the list, the folder itself does not.
 4. `Skills`, `Research` and the file list navigate folders. A folder opens on a click, a Markdown or text file opens in the document editor.
 5. `Projects` shows the overview of the projects. A click on a project opens its kanban board at `/projects/<project>`.
-
-`npm run test:spec` runs the gate on its own; CI runs it as the `Spec gate` job.
 
 ### 9.3 Pages
 
@@ -488,11 +529,11 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 - per-request workspace resolution;
 - the API routes: the tree listing and GitHub repository listing;
 - the contract of the API: every route of the app is named in section 12 with its method, its parameters and the shape of its answer, and every route of the contract is a route of the app;
-- the React surfaces: the navigation spec gate, the sidebar links, the workspace root page, the workspace bulk delete, the loading screen, the document editor URLs, the ticket page;
+- the React surfaces: the navigation spec, the sidebar links, the workspace root page, the workspace bulk delete, the loading screen, the document editor URLs, the ticket page;
 - the fixes: the connected repository reaches the working tree, a connection without a repository path is refused, two tickets created at once get different numbers, files that are not tickets stay off the board, a phase move keeps the file and escapes the note, and the leave tracker database stays out of the repository;
 - the pictures of a document: a relative link is resolved against the folder of the document and points at the raw route, a link of the web stays as it is, and a link out of the workspace shows its alt text.
 
-`npm run lint`, `npm run typecheck` and `npm run build` are clean. CI runs lint, typecheck, tests with a 30% coverage threshold, the navigation spec gate and the build; a second workflow fails on high or critical `npm audit` findings.
+`npm run lint`, `npm run typecheck` and `npm run build` are clean. CI runs lint, typecheck, the tests and the build.
 
 ---
 

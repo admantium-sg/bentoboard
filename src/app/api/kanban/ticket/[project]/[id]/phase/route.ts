@@ -12,7 +12,7 @@ import { readJsonObject } from '@/lib/security'
 import { isSafeSegment, safeChild, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { findTicketFile, laneTickets } from '@/lib/git/ticket-source'
 import { parseTicketName } from '@/lib/parsers/ticketParser'
-import { isTerminalPhase, nextLaneRank, setOrderInMetadata } from '@/lib/kanban-order'
+import { isTerminalPhase, nextLaneRank, setTicketOrder } from '@/lib/kanban-order'
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 import type { KanbanPhase } from '@/lib/types'
 
@@ -20,9 +20,9 @@ function escapeCell(value: string): string {
   return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
 }
 
-function updatePhaseHistory(content: string, newPhase: KanbanPhase, notes?: string): string {
+function updatePhaseHistory(content: string, newPhase: KanbanPhase, notes: string): string {
   const timestamp = new Date().toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, '')
-  const cell = escapeCell(notes ?? '')
+  const cell = escapeCell(notes)
   const lines = content.split('\n')
   let phaseHistoryIndex = -1
   let insertIndex = -1
@@ -115,14 +115,18 @@ export async function POST(
         }
 
         const content = ticketInfo.content
-        let updatedContent = updatePhaseHistory(content, phase, notes)
+        // Every row carries a note: the note of the request when the move brings
+        // one, otherwise the phase the ticket came from. A row without a note
+        // hides the reason of a return (the gate of the board).
+        const note = notes && notes.trim() !== '' ? notes : `moved from ${ticketInfo.phase} to ${phase}`
+        let updatedContent = updatePhaseHistory(content, phase, note)
         if (!isTerminalPhase(phase)) {
           // The card lands on top of its new lane: it gets the largest key of
           // the lane plus one, in the same write as the phase history. A card
           // that comes back from `done` gets a fresh rank this way.
           const lane = await laneTickets(repo, project, phase)
           const fallback = parseTicketName(ticketInfo.filename)?.number ?? 0
-          updatedContent = setOrderInMetadata(updatedContent, nextLaneRank(lane, fallback))
+          updatedContent = setTicketOrder(updatedContent, nextLaneRank(lane, fallback))
         }
         if (!fs.existsSync(targetDir)) fs.mkdirSync(targetDir, { recursive: true })
         if (!fs.existsSync(ticketInfo.filePath)) {
@@ -151,7 +155,7 @@ export async function POST(
           id,
           fromPhase: ticketInfo.phase,
           toPhase: phase,
-          notes,
+          notes: note,
           filePath: targetPath,
           modifiedAt: stats.mtime.toISOString(),
         })

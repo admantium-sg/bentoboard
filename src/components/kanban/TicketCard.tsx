@@ -108,6 +108,16 @@ export function TicketCard({ ticket, onToggleTask }: TicketCardProps) {
     opacity: isCancelled ? 0.6 : 1,
   }
 
+  // The priority of the ticket as a pill. `blocker` and `high` wear the loud
+  // colors of the house style, `medium` and `low` the quiet chip.
+  const priorityLabel = ticket.priority?.toUpperCase()
+  const priorityStyle =
+    ticket.priority === 'blocker'
+      ? { background: 'var(--danger)', color: 'white' }
+      : ticket.priority === 'high'
+        ? { background: 'var(--warning)', color: 'white' }
+        : { background: 'var(--tag-bg)', color: 'var(--text-secondary)' }
+
   return (
     <div
       ref={setDropRef}
@@ -365,18 +375,12 @@ export function TicketCard({ ticket, onToggleTask }: TicketCardProps) {
 
           {/* Metadata */}
           <div className="flex items-center gap-2 flex-wrap">
-            {ticket.priority && ticket.priority !== 'normal' && (
+            {priorityLabel && (
               <span
-                className="text-[10px] font-semibold px-2 py-0.5 rounded-md"
-                style={{
-                  background:
-                    ticket.priority === 'urgent'
-                      ? 'var(--danger)'
-                      : 'var(--warning)',
-                  color: 'white',
-                }}
+                className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                style={priorityStyle}
               >
-                {ticket.priority.toUpperCase()}
+                {priorityLabel}
               </span>
             )}
             {created && cardSize !== 'full' && (

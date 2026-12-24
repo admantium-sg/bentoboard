@@ -13,7 +13,7 @@ export interface TicketContext {
   modifiedAt?: string
 }
 
-type Section = 'description' | 'tasks' | 'review-tasks' | 'acceptance-criteria' | 'questions' | 'metadata' | 'phase-history' | 'attempts' | 'other'
+type Section = 'description' | 'tasks' | 'acceptance-criteria' | 'questions' | 'phase-history' | 'attempts' | 'other'
 
 export interface TicketName {
   id: string
@@ -71,22 +71,50 @@ export function ticketIdFromFilename(filename: string): string | null {
 function sectionFromHeading(heading: string): Section {
   const key = heading.trim().toLowerCase().replace(/&/g, 'and').replace(/[_\s]+/g, '-')
   if (key.startsWith('description')) return 'description'
-  // The old review section is a section of its own: its findings are not the
-  // tasks of the ticket, so a finding that sits in both places is counted once.
-  if (key.startsWith('tasks-from-code-review')) return 'review-tasks'
-  if (key.startsWith('tasks')) return 'tasks'
+  // The heading of the tasks is the heading of the format. Any other heading
+  // — the obsolete `## Tasks from code review` for example — is not a
+  // section of the ticket and its lines are not read.
+  if (key === 'tasks') return 'tasks'
   if (key.startsWith('acceptance')) return 'acceptance-criteria'
   if (key.includes('questions') || key.includes('assumptions')) return 'questions'
-  if (key.startsWith('metadata')) return 'metadata'
   if (key.startsWith('phase')) return 'phase-history'
   if (key.startsWith('attempts')) return 'attempts'
   return 'other'
 }
 
+/**
+ * Split a table row into its cells. A pipe that is escaped (`\|`) belongs to
+ * the cell and comes back unescaped — the phase route writes a note with an
+ * escaped pipe, and the reader has to see the note as it was written.
+ */
+function splitCells(row: string): string[] {
+  const cells: string[] = []
+  let cell = ''
+  for (let i = 0; i < row.length; i++) {
+    const char = row[i]
+    if (char === '\\' && row[i + 1] === '|') {
+      cell += '|'
+      i++
+      continue
+    }
+    if (char === '|') {
+      cells.push(cell.trim())
+      cell = ''
+      continue
+    }
+    cell += char
+  }
+  cells.push(cell.trim())
+  return cells
+}
+
 function tableCells(line: string): string[] | null {
   const trimmed = line.trim()
   if (!trimmed.startsWith('|') || !trimmed.endsWith('|')) return null
-  const cells = trimmed.slice(1, -1).split('|').map((cell) => cell.trim())
+  const cells = splitCells(trimmed)
+  // The pipe that opens the row and the pipe that closes it are not cells.
+  cells.shift()
+  if (cells[cells.length - 1] === '') cells.pop()
   if (cells.every((cell) => /^:?-+:?$/.test(cell))) return null
   return cells
 }
@@ -123,7 +151,6 @@ export function parseTicketMarkdown(
     const questions: string[] = []
     const assumptions: string[] = []
     const metadata: Record<string, string> = {}
-    const sectionMetadata: Record<string, string> = {}
     const phaseHistory: KanbanTicket['phaseHistory'] = []
     const attempts: KanbanTicket['attempts'] = []
 
@@ -156,10 +183,6 @@ export function parseTicketMarkdown(
           if (item) tasks.push({ checked: item.checked, text: item.text, line: index + 1 + lineOffset })
           break
         }
-        case 'review-tasks':
-          // The findings of the old section are gone — they live in the
-          // `## Tasks` section as bug tasks.
-          break
         case 'acceptance-criteria': {
           const item = checkboxText(line)
           if (item) acceptanceCriteria.push({ checked: item.checked, text: item.text })
@@ -174,11 +197,6 @@ export function parseTicketMarkdown(
           } else if (line.startsWith('- ')) {
             questions.push(line.slice(2).trim())
           }
-          break
-        }
-        case 'metadata': {
-          const item = line.match(/^-\s*(.+?):\s*(.+)$/)
-          if (item) sectionMetadata[item[1].trim()] = item[2].trim()
           break
         }
         case 'phase-history': {
@@ -206,14 +224,9 @@ export function parseTicketMarkdown(
       }
     }
 
-    // The frontmatter carries the whole metadata of the ticket: every key of
-    // the block is read. The `## Metadata` section fills what the frontmatter
-    // does not carry — it is the fallback for a repository that was not
-    // migrated. The frontmatter wins: the key of the section is replaced, so
-    // every value has one source.
-    for (const [key, value] of Object.entries(sectionMetadata)) {
-      metadata[key] = value
-    }
+    // The frontmatter is the only source of the metadata of a ticket: every
+    // key of the block is read, and a key of the file outside the block is
+    // not read at all.
     if (fields !== null) {
       for (const field of fields) {
         const key = field.key.trim()
@@ -241,7 +254,7 @@ export function parseTicketMarkdown(
         acceptanceCriteria,
         questions,
         assumptions,
-        priority: priorityEntry?.[1] ?? 'normal',
+        priority: priorityEntry?.[1] ?? 'medium',
         metadata,
         phase: context.phase ?? 'backlog',
         phaseHistory,

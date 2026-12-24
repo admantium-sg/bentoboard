@@ -18,7 +18,7 @@ import {
   neighbourGap,
   normalizeLaneOrder,
   orderForIndex,
-  setOrderInMetadata,
+  setTicketOrder,
   sortLaneTickets,
 } from '@/lib/kanban-order'
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
@@ -101,7 +101,7 @@ export async function POST(
           writes.push({
             filePath: entry.ticket.filePath,
             gitPath: gitPathOf(entry.ticket),
-            content: setOrderInMetadata(entry.ticket.content, entry.order),
+            content: setTicketOrder(entry.ticket.content, entry.order),
             headContent: entry.ticket.content,
           })
         }
@@ -109,7 +109,7 @@ export async function POST(
         writes.push({
           filePath: moved.filePath,
           gitPath: gitPathOf(moved),
-          content: setOrderInMetadata(moved.content, order),
+          content: setTicketOrder(moved.content, order),
           headContent: moved.content,
         })
       }
