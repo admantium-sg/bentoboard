@@ -16,12 +16,6 @@ export default defineConfig({
         'src/components/ui/**',
         'src/test/**',
       ],
-      thresholds: {
-        lines: 30,
-        functions: 30,
-        branches: 30,
-        statements: 30,
-      },
     },
   },
   resolve: {

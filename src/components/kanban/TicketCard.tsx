@@ -365,12 +365,12 @@ export function TicketCard({ ticket, onToggleTask }: TicketCardProps) {
 
           {/* Metadata */}
           <div className="flex items-center gap-2 flex-wrap">
-            {ticket.priority && ticket.priority !== 'normal' && (
+            {ticket.priority && ticket.priority !== 'medium' && (
               <span
                 className="text-[10px] font-semibold px-2 py-0.5 rounded-md"
                 style={{
                   background:
-                    ticket.priority === 'urgent'
+                    ticket.priority === 'blocker'
                       ? 'var(--danger)'
                       : 'var(--warning)',
                   color: 'white',

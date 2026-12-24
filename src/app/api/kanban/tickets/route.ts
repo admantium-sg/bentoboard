@@ -18,7 +18,7 @@ import type { KanbanPhase, KanbanTicket } from '@/lib/types'
 
 const TICKET_TEMPLATE = `---
 order: {ORDER}
-priority: normal
+priority: medium
 type: feature
 ---
 

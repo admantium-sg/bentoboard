@@ -42,7 +42,7 @@ describe('the bug tasks of a ticket', () => {
     expect(parsed.ticket?.tasks[0].text).toBe(FINDING)
   })
 
-  it('are not read twice — the old review section is a section of its own', () => {
+  it('are not read twice — the obsolete section is not a section of the ticket', () => {
     const parsed = parse(CONTENT)
 
     expect(parsed.ticket?.tasks.filter((task) => task.text === FINDING)).toHaveLength(1)
