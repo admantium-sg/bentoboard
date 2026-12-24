@@ -286,12 +286,12 @@ describe('project-scoped tickets', () => {
     expect(response.status).toBe(200)
     const body = await response.json()
     const content = await readFile(path.join(repoDir, body.ticket.path), 'utf8')
-    expect(content).toMatch(/^---\norder: 1\npriority: normal\ntype: feature\n---/)
+    expect(content).toMatch(/^---\norder: 1\npriority: medium\ntype: feature\n---/)
     expect(content).not.toMatch(/^- (?:Order|Priority|Type):/m)
 
     const parsed = parseTicketMarkdown(content, body.ticket.path, { phase: 'backlog', project: 'demo-b' })
-    expect(parsed.ticket?.metadata).toMatchObject({ order: '1', priority: 'normal', type: 'feature' })
-    expect(parsed.ticket?.priority).toBe('normal')
+    expect(parsed.ticket?.metadata).toMatchObject({ order: '1', priority: 'medium', type: 'feature' })
+    expect(parsed.ticket?.priority).toBe('medium')
     expect(orderInContent(content)).toBe(1)
   })
 

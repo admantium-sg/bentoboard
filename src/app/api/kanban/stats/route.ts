@@ -25,7 +25,7 @@ function calculateProjectStats(files: TicketFile[], project: string): Stats {
     byPhase: {},
     completedTasks: 0,
     totalTasks: 0,
-    byPriority: { urgent: 0, high: 0, normal: 0, low: 0 },
+    byPriority: { blocker: 0, high: 0, medium: 0, low: 0 },
     averageTaskCompletion: 0,
   }
 

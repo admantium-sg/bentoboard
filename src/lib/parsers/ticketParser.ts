@@ -225,7 +225,7 @@ export function parseTicketMarkdown(
         acceptanceCriteria,
         questions,
         assumptions,
-        priority: priorityEntry?.[1] ?? 'normal',
+        priority: priorityEntry?.[1] ?? 'medium',
         metadata,
         phase: context.phase ?? 'backlog',
         phaseHistory,

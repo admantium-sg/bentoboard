@@ -59,7 +59,7 @@ describe('ticketParser: the metadata out of the frontmatter', () => {
 
     expect(result.ticket?.metadata.Priority).toBeUndefined()
     expect(result.ticket?.metadata.Order).toBeUndefined()
-    expect(result.ticket?.priority).toBe('normal')
+    expect(result.ticket?.priority).toBe('medium')
   })
 
   it('keeps the title of a file whose frontmatter carries a comment', () => {

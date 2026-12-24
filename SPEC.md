@@ -230,7 +230,7 @@ related: "`src/lib/kanban/phase-transition.ts`, BENTO-138"
 ---
 ```
 
-The frontmatter carries `order`, `priority` and `type` first, in that order, then the other keys (`source`, `related`, the project specific ones). `order` is the ticket number, `type` is one of `feature`, `bug`, `refactor`, `security`, `maintenance` and `docs`, `priority` is one of `high`, `medium` and `low`. A value that is not a plain word is quoted and never spans two lines.
+The frontmatter carries `order`, `priority` and `type` first, in that order, then the other keys (`source`, `related`, the project specific ones). `order` is the ticket number, `type` is one of `feature`, `bug`, `refactor`, `security`, `maintenance` and `docs`, `priority` is one of `blocker`, `high`, `medium` and `low`. A value that is not a plain word is quoted and never spans two lines.
 
 The `## Metadata` section is not part of a ticket. The frontmatter is the only source of the metadata: every key of the block is read into the metadata record of the ticket, and a key that stands outside the block — in a `## Metadata` section of a file that was never migrated — is not read at all. A ticket of the board carries a frontmatter and nothing else.
 
@@ -252,7 +252,7 @@ A heading that is not in the table is not a section of the ticket: its lines are
 ```
 ---
 order: 159
-priority: normal
+priority: medium
 type: feature
 ---
 
@@ -269,7 +269,7 @@ type: feature
 
 The number is the next free one of the project and the title is the kebab case of the heading. The `## Phase History` section is not part of the skeleton: the phase route creates it when it appends the first row.
 
-**The priority is a free string.** The value of the key is read as it stands and shown as a badge on the card, unless it is `normal`. The stats count the four values `urgent`, `high`, `normal` and `low`; a ticket that carries another value — `medium` for example — is shown on the card but is not counted in the stats.
+**The priority is one of four values.** `blocker`, `high`, `medium` and `low`. The value of the key is read as it stands and shown as a badge on the card, unless it is `medium`; a `blocker` is the badge of the danger color, the other two the color of the warning. The stats count the four values; a ticket that carries another value is shown on the card but is not counted in the stats.
 
 **The date of a row of the phase history is `YYYY-MM-DD HH:MM:SS`.** A space separates the date from the time, the seconds are always part of it and the time is UTC — `2026-12-13 09:03:35` is `2026-12-13T09:03:35Z`, never a local time. The ISO form (`2026-12-13T09:03:35Z`), a date without the seconds and a local time are not the form of the board. The app writes the wanted form when it moves a ticket (see the phase route).
 
