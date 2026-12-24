@@ -82,10 +82,39 @@ function sectionFromHeading(heading: string): Section {
   return 'other'
 }
 
+/**
+ * Split a table row into its cells. A pipe that is escaped (`\|`) belongs to
+ * the cell and comes back unescaped — the phase route writes a note with an
+ * escaped pipe, and the reader has to see the note as it was written.
+ */
+function splitCells(row: string): string[] {
+  const cells: string[] = []
+  let cell = ''
+  for (let i = 0; i < row.length; i++) {
+    const char = row[i]
+    if (char === '\\' && row[i + 1] === '|') {
+      cell += '|'
+      i++
+      continue
+    }
+    if (char === '|') {
+      cells.push(cell.trim())
+      cell = ''
+      continue
+    }
+    cell += char
+  }
+  cells.push(cell.trim())
+  return cells
+}
+
 function tableCells(line: string): string[] | null {
   const trimmed = line.trim()
   if (!trimmed.startsWith('|') || !trimmed.endsWith('|')) return null
-  const cells = trimmed.slice(1, -1).split('|').map((cell) => cell.trim())
+  const cells = splitCells(trimmed)
+  // The pipe that opens the row and the pipe that closes it are not cells.
+  cells.shift()
+  if (cells[cells.length - 1] === '') cells.pop()
   if (cells.every((cell) => /^:?-+:?$/.test(cell))) return null
   return cells
 }
