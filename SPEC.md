@@ -210,6 +210,8 @@ The eight phases, in board order: `backlog`, `to-do`, `in-progress`, `in-review`
 
 ### 6.2 Ticket file format
 
+The format of a ticket file is canonical in the notebook of the board: `bentoboard/skills/TICKET-FORMAT.md` — the file name, the frontmatter, the template, the sections, the bug task and the title convention. This section names what the app reads of that format; the file is the definition.
+
 A ticket is a markdown file at `projects/<project>/<phase>/<ACRONYM>-<NNN>-<slug>.md`. The file name gives the ticket id (`DASH-019`), the acronym and the number. An optional symbol (`⏳`, `⏸`, `❌`) may sit between the number and the slug. A file whose name does not follow this pattern is not a ticket and never reaches the board.
 
 The board reads the tickets of a lane and the files of a project in one git process each: the content of every file is asked for at once and not file by file.
@@ -217,6 +219,8 @@ The board reads the tickets of a lane and the files of a project in one git proc
 **The metadata of a ticket lives in its frontmatter.** Every key of the block is read into the metadata record of the ticket — the rank (`order`), the priority, the type and the keys a project adds (`source`, `related`, `applies-to`, …). The keys are lower case, the multi word keys are joined with a dash.
 
 The `## Metadata` section is the fallback: a repository of a user is never migrated by the app, so a ticket whose frontmatter does not carry a key keeps showing the value of its section. The frontmatter wins: a key that both carry has the value of the frontmatter, and a key of the frontmatter without a value leaves the value of the section alone. The section is not written any more — a new ticket is created with a frontmatter and nothing else.
+
+The frontmatter carries `order`, `priority` and `type` first, in that order, then the other keys (`source`, `related`, the project specific ones). A value that is not a plain word is quoted and never spans two lines.
 
 The parser reads these sections:
 
@@ -233,7 +237,9 @@ The parser reads these sections:
 
 **The date of a row of the phase history is `YYYY-MM-DD HH:MM:SS`.** A space separates the date from the time, the seconds are always part of it and the time is UTC — `2026-12-13 09:03:35` is `2026-12-13T09:03:35Z`, never a local time. The ISO form (`2026-12-13T09:03:35Z`), a date without the seconds and a local time are not the form of the board. The app writes the wanted form when it moves a ticket (see the phase route).
 
-**A bug task is a task of the `## Tasks` section that starts with a category.** The line is `- [ ] ` followed by the category in bold — the file or the endpoint, the observed behavior, the impact, the required fix and the required evidence. `- [ ]` is an open bug task, `- [x]` a done one. The parser reads the checkboxes of the section only: a plain list item is not a bug task and is not counted as one.
+**A bug task is a task of the `## Tasks` section that starts with a category.** The line is `- [ ] ` followed by the category and a colon — the file or the endpoint, the behavior, the impact and the fix. The categories are `Bug`, `Risk`, `Security`, `Scale`, `Speed`, `Lean`, `Missing test` and `ci error`. `- [ ]` is an open bug task, `- [x]` a done one. The parser reads the checkboxes of the section only: a plain list item is not a bug task and is not counted as one. A bug task is always appended and never replaces a task that is there.
+
+**A ticket carries up to seven tasks.** Seven is a guideline, not a cap: a ticket that needs more describes more than one change and is split. The app reads every task of the section and shows the first five of them on the card.
 
 **The old `## Tasks from code review` section is a section of its own.** Its findings are not the tasks of the ticket, so a finding that sits in both places is counted once in the task bar of the card. The section is read so that a legacy ticket is not read wrong — the findings live in the `## Tasks` section as bug tasks.
 
