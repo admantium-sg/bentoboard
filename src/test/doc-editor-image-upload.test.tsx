@@ -171,6 +171,130 @@ describe('the document viewer: the upload of an image', () => {
     expect(calls.filter((call) => call.url.startsWith('/api/docs/') && call.method === 'POST')).toEqual([])
   })
 
+  it('keeps the Save usable after an upload of the picker', async () => {
+    stubFetch()
+    const { input } = await openEditor()
+
+    fireEvent.change(input, { target: { files: [pickedFile('photo.png')] } })
+
+    await waitFor(() => {
+      expect(screen.getByText('1 image stored')).toBeTruthy()
+    })
+
+    // The Save button does not wait for a change of the user.
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    expect(save.disabled).toBe(false)
+  })
+
+  it('keeps the Save usable after a dropped image', async () => {
+    stubFetch()
+    const { container } = await openEditor()
+
+    const page = container.firstChild as HTMLElement
+    fireEvent.drop(page, { dataTransfer: { files: [pickedFile('photo.png')] } })
+
+    await waitFor(() => {
+      expect(screen.getByText('1 image stored')).toBeTruthy()
+    })
+
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    expect(save.disabled).toBe(false)
+  })
+
+  it('saves the document with the anchor once after the upload', async () => {
+    const calls = stubFetch()
+    const { input } = await openEditor()
+
+    fireEvent.change(input, { target: { files: [pickedFile('photo.png')] } })
+
+    await waitFor(() => {
+      expect(screen.getByText('1 image stored')).toBeTruthy()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      const post = calls.find((call) => call.url.startsWith('/api/docs/') && call.method === 'POST')
+      expect(post).toBeTruthy()
+    })
+
+    const post = calls.find((call) => call.url.startsWith('/api/docs/') && call.method === 'POST')
+    const body = post?.body as { content: string; expectedHash: string }
+    expect(body.content).toBe('# BENTO-063\n![photo](BENTO-063-note.assets/photo.png)')
+    // The anchor is in the document once.
+    expect(body.content.match(/!\[photo\]/g)).toHaveLength(1)
+    expect(body.expectedHash).toBe('abc')
+  })
+
+  it('keeps the Save usable after an upload that wrote the document', async () => {
+    const calls = stubFetch({
+      upload: () =>
+        Promise.resolve(
+          jsonResponse({
+            success: true,
+            path: IMAGE_PATH,
+            name: 'photo.png',
+            link: 'BENTO-063-note.assets/photo.png',
+            content: '# BENTO-063\n![photo](BENTO-063-note.assets/photo.png)',
+            hash: 'written-hash',
+          })
+        ),
+    })
+    const { input } = await openEditor()
+
+    fireEvent.change(input, { target: { files: [pickedFile('photo.png')] } })
+
+    await waitFor(() => {
+      expect(screen.getByText('1 image stored')).toBeTruthy()
+    })
+
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    expect(save.disabled).toBe(false)
+
+    fireEvent.click(save)
+
+    await waitFor(() => {
+      const post = calls.find((call) => call.url.startsWith('/api/docs/') && call.method === 'POST')
+      expect(post).toBeTruthy()
+    })
+
+    const post = calls.find((call) => call.url.startsWith('/api/docs/') && call.method === 'POST')
+    const body = post?.body as { content: string; expectedHash: string }
+    expect(body.content).toBe('# BENTO-063\n![photo](BENTO-063-note.assets/photo.png)')
+    expect(body.content.match(/!\[photo\]/g)).toHaveLength(1)
+    // The hash of the written document is the one that the save expects.
+    expect(body.expectedHash).toBe('written-hash')
+  })
+
+  it('keeps the change of an upload without a content saveable', async () => {
+    stubFetch({
+      // The answer of the server carries neither the content nor the hash of the
+      // document: the write of the document did not happen.
+      upload: () =>
+        Promise.resolve(
+          jsonResponse({
+            success: true,
+            path: IMAGE_PATH,
+            name: 'photo.png',
+            link: 'BENTO-063-note.assets/photo.png',
+          })
+        ),
+    })
+    const { input } = await openEditor()
+
+    fireEvent.change(input, { target: { files: [pickedFile('photo.png')] } })
+
+    await waitFor(() => {
+      expect(screen.getByText('1 image stored')).toBeTruthy()
+    })
+
+    const textarea = await screen.findByRole('textbox')
+    expect((textarea as HTMLTextAreaElement).value).toContain('![photo](BENTO-063-note.assets/photo.png)')
+    // The change is not saved: the Save button stays usable.
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    expect(save.disabled).toBe(false)
+  })
+
   it('names the file that is not an image and stores nothing', async () => {
     const calls = stubFetch()
     const { input } = await openEditor()
