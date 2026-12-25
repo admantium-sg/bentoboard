@@ -49,6 +49,9 @@ export default function DocEditorPage() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [images, setImages] = useState<DocumentImage[]>([])
   const [isUploading, setIsUploading] = useState(false)
+  // The upload writes the document on the server. The editor does not take that
+  // write for the save of the user: the flag keeps the Save button usable.
+  const [persistedUpload, setPersistedUpload] = useState(false)
   const [uploading, setUploading] = useState<{ name: string; index: number; total: number } | null>(null)
   const [uploadMessage, setUploadMessage] = useState<string | null>(null)
   const [isDragging, setIsDragging] = useState(false)
@@ -74,6 +77,7 @@ export default function DocEditorPage() {
         const loaded = data.content || ''
         setContent(loaded)
         setOriginalContent(loaded)
+        setPersistedUpload(false)
         setExpectedHash(data.hash ?? null)
         // The marker of a done file lives in its frontmatter.
         setIsDone(isDoneContent(loaded))
@@ -137,6 +141,9 @@ export default function DocEditorPage() {
     let text = content
     let hash = expectedHash
     let stored = 0
+    // The answer of the server carries the content of the document when it wrote
+    // it. Without that content the change of the editor stays unsaved.
+    let written = false
     setIsUploading(true)
     setUploadMessage(null)
     try {
@@ -157,11 +164,16 @@ export default function DocEditorPage() {
         text = uploaded.content ?? before + anchor + after
         cursor += anchor.length
         if (uploaded.hash !== null) hash = uploaded.hash
+        if (uploaded.content !== null) written = true
         stored += 1
       }
       setContent(text)
-      // The document carries the anchor now: there is nothing left to save.
-      setOriginalContent(text)
+      if (written) {
+        // The document in the repository carries the anchor now. The editor shows
+        // that document, the Save of the user writes it once more.
+        setOriginalContent(text)
+        setPersistedUpload(true)
+      }
       // The anchor has to be seen: the editor shows the text with the picture in it.
       setIsEditing(true)
       if (hash !== null) setExpectedHash(hash)
@@ -229,6 +241,8 @@ export default function DocEditorPage() {
         setContent(data.content)
         setOriginalContent(data.content)
       }
+      // The delete wrote the document: the change of the upload is in it.
+      setPersistedUpload(false)
       if (typeof data.hash === 'string') setExpectedHash(data.hash)
       await refreshImages()
     } catch (err) {
@@ -256,6 +270,7 @@ export default function DocEditorPage() {
       const marked = markDoneContent(content)
       setContent(marked)
       setOriginalContent(marked)
+      setPersistedUpload(false)
       setIsDone(true)
     } catch (err) {
       // A failed request must be visible: without this the button looks dead.
@@ -281,6 +296,7 @@ export default function DocEditorPage() {
       const opened = markOpenContent(content)
       setContent(opened)
       setOriginalContent(opened)
+      setPersistedUpload(false)
       setIsDone(false)
     } catch (err) {
       // A failed request must be visible: without this the button looks dead.
@@ -294,7 +310,7 @@ export default function DocEditorPage() {
   const backLabel = baseCategory.charAt(0).toUpperCase() + baseCategory.slice(1)
 
   function handleBack() {
-    if (hasChanges && !window.confirm('Discard unsaved changes?')) return
+    if (unsavedChanges && !window.confirm('Discard unsaved changes?')) return
     if (window.history.length > 1) {
       router.back()
     } else {
@@ -322,6 +338,8 @@ export default function DocEditorPage() {
       const data = await res.json().catch(() => ({}))
       setExpectedHash(data.hash ?? null)
       setOriginalContent(content)
+      // The user saved: the change of the upload is written.
+      setPersistedUpload(false)
       upsertDoc({
         path,
         title,
@@ -340,6 +358,7 @@ export default function DocEditorPage() {
 
   function handleCancel() {
     setContent(originalContent)
+    setPersistedUpload(false)
     setIsEditing(false)
   }
 
@@ -373,6 +392,7 @@ export default function DocEditorPage() {
       const data = await res.json().catch(() => ({}))
       setContent(next)
       setOriginalContent(next)
+      setPersistedUpload(false)
       if (typeof data.hash === 'string') setExpectedHash(data.hash)
       upsertDoc({
         path,
@@ -408,7 +428,12 @@ export default function DocEditorPage() {
     }
   }
 
-  const hasChanges = content !== originalContent
+  // The editor holds a change that the repository does not carry: the upload the
+  // server wrote is in the repository, so it is no unsaved change of the user.
+  const unsavedChanges = content !== originalContent
+  // The upload that the server wrote keeps the Save button usable: the change of
+  // the user is committed by the user, not by the upload.
+  const canSave = unsavedChanges || persistedUpload
 
   if (isLoading) {
     return (
@@ -498,7 +523,7 @@ export default function DocEditorPage() {
                 size="sm"
                 icon={isSaving ? undefined : <Check size={14} />}
                 onClick={handleSave}
-                disabled={isSaving || !hasChanges}
+                disabled={isSaving || !canSave}
               >
                 {isSaving ? 'Saving...' : 'Save'}
               </Button>
@@ -632,7 +657,7 @@ export default function DocEditorPage() {
         name={path ? (path.split('/').pop() ?? path) : ''}
         type="file"
         isDeleting={isDeleting}
-        note={hasChanges ? 'The unsaved changes are lost with the file.' : undefined}
+        note={unsavedChanges ? 'The unsaved changes are lost with the file.' : undefined}
       />
     </div>
   )

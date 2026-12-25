@@ -1,0 +1,3 @@
+gate: hostinger
+development.domain: stage-bentoboard.admantium.com
+production.domain: bentoboard.admantium.com

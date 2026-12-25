@@ -534,7 +534,7 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 - the fixes: the connected repository reaches the working tree, a connection without a repository path is refused, two tickets created at once get different numbers, files that are not tickets stay off the board, a phase move keeps the file and escapes the note, and the leave tracker database stays out of the repository;
 - the pictures of a document: a relative link is resolved against the folder of the document and points at the raw route, a link of the web stays as it is, and a link out of the workspace shows its alt text.
 
-`npm run lint`, `npm run typecheck` and `npm run build` are clean. CI runs lint, typecheck, the tests and the build.
+`npm run lint`, `npm run typecheck` and `npm run build` are clean. The build runs the lint, the type check and the tests before it builds the app, so the build of Hostinger is the gate of a branch.
 
 ---
 

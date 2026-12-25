@@ -21,7 +21,9 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await rm(root, { recursive: true, force: true })
+  // The host removes the directory while a write of the store is still on its way:
+  // the removal of the nested directories needs a retry.
+  await rm(root, { recursive: true, force: true, maxRetries: 3 })
 })
 
 function tokenResponse(body: unknown): Response {
