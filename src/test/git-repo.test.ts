@@ -31,6 +31,8 @@ const AUTHOR = 'BentoBoard <bentoboard@localhost>'
 let root: string
 let stateDir: string
 let savedStateDir: string | undefined
+let savedAuthorName: string | undefined
+let savedAuthorEmail: string | undefined
 
 async function git(args: string[], cwd: string): Promise<string> {
   const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
@@ -105,11 +107,21 @@ beforeAll(async () => {
   stateDir = path.join(root, 'state')
   savedStateDir = process.env.BENTOBOARD_STATE_DIR
   process.env.BENTOBOARD_STATE_DIR = stateDir
+  // The identity of the host would change the author of a commit, so it is
+  // taken away for the tests of this file.
+  savedAuthorName = process.env.BENTOBOARD_GIT_AUTHOR_NAME
+  savedAuthorEmail = process.env.BENTOBOARD_GIT_AUTHOR_EMAIL
+  delete process.env.BENTOBOARD_GIT_AUTHOR_NAME
+  delete process.env.BENTOBOARD_GIT_AUTHOR_EMAIL
 })
 
 afterAll(async () => {
   if (savedStateDir === undefined) delete process.env.BENTOBOARD_STATE_DIR
   else process.env.BENTOBOARD_STATE_DIR = savedStateDir
+  if (savedAuthorName === undefined) delete process.env.BENTOBOARD_GIT_AUTHOR_NAME
+  else process.env.BENTOBOARD_GIT_AUTHOR_NAME = savedAuthorName
+  if (savedAuthorEmail === undefined) delete process.env.BENTOBOARD_GIT_AUTHOR_EMAIL
+  else process.env.BENTOBOARD_GIT_AUTHOR_EMAIL = savedAuthorEmail
   await rm(root, { recursive: true, force: true })
 })
 
@@ -122,7 +134,9 @@ describe('makeGitEnv', () => {
     expect(env.GIT_TERMINAL_PROMPT).toBe('0')
     expect((await stat(askpass)).mode & 0o777).toBe(0o700)
 
-    const { stdout } = await execFileAsync(askpass, ["Username for 'https://github.example': "], {
+    // The script runs through the shell of the host: some hosts mount the temp
+    // directory without the permission to run a file from it.
+    const { stdout } = await execFileAsync('sh', [askpass, "Username for 'https://github.example': "], {
       env: { ...process.env, ...env },
       encoding: 'utf8',
     })
@@ -134,11 +148,11 @@ describe('makeGitEnv', () => {
     const askpass = env.GIT_ASKPASS ?? ''
     const askpassEnv = { ...process.env, ...env }
 
-    const username = await execFileAsync(askpass, ["Username for 'https://github.example': "], {
+    const username = await execFileAsync('sh', [askpass, "Username for 'https://github.example': "], {
       env: askpassEnv,
       encoding: 'utf8',
     })
-    const password = await execFileAsync(askpass, ["Password for 'https://github.example': "], {
+    const password = await execFileAsync('sh', [askpass, "Password for 'https://github.example': "], {
       env: askpassEnv,
       encoding: 'utf8',
     })
