@@ -4,9 +4,12 @@ on:
   pull_request:
     branches: [main]
 
+# The workflows stay in the repository, but they do not run on this branch: the build of
+# Hostinger takes the push and its log, and the actions would only repeat it.
 jobs:
   lint:
     name: Lint
+    if: github.head_ref != 'feature/shift-ci'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -25,6 +28,7 @@ jobs:
 
   typecheck:
     name: Typecheck
+    if: github.head_ref != 'feature/shift-ci'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -42,6 +46,7 @@ jobs:
 
   test:
     name: Test
+    if: github.head_ref != 'feature/shift-ci'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -60,6 +65,7 @@ jobs:
 
   build:
     name: Build
+    if: github.head_ref != 'feature/shift-ci'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
