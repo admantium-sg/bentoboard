@@ -10,6 +10,7 @@ vi.mock('server-only', () => ({}))
 import { readBlob, readBlobs, runGit, type GitRepo } from '../lib/git/repo'
 import { ticketFiles } from '../lib/git/ticket-source'
 import { scanWorkspace } from '../lib/leave-tracker'
+import { scriptDir } from './exec-capable'
 
 // Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
@@ -20,7 +21,10 @@ const TICKETS = 12
 let root: string
 let repoDir: string
 let callLog: string
+let recorderDir = ''
 let savedPath: string | undefined
+/** The directory of the recorder of the git calls: the host has to run it. */
+const binDir = scriptDir()
 
 async function git(args: string[], cwd: string): Promise<string> {
   const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
@@ -59,9 +63,13 @@ beforeAll(async () => {
   callLog = path.join(root, 'git-calls.log')
   await writeFile(callLog, '')
 
-  await installGitRecorder(path.join(root, 'bin'), callLog)
-  savedPath = process.env.PATH
-  process.env.PATH = `${path.join(root, 'bin')}:${savedPath ?? ''}`
+  recorderDir = ''
+  if (binDir !== '') {
+    recorderDir = await mkdtemp(path.join(binDir, 'bentoboard-git-recorder-'))
+    await installGitRecorder(recorderDir, callLog)
+    savedPath = process.env.PATH
+    process.env.PATH = `${recorderDir}:${savedPath ?? ''}`
+  }
 
   await mkdir(path.join(repoDir, 'bentoboard', 'projects', 'demo', 'to-do'), { recursive: true })
   await mkdir(path.join(repoDir, 'notes'), { recursive: true })
@@ -85,6 +93,7 @@ afterAll(async () => {
   if (savedPath === undefined) delete process.env.PATH
   else process.env.PATH = savedPath
   await rm(root, { recursive: true, force: true })
+  await rm(recorderDir, { recursive: true, force: true })
 })
 
 describe('readBlobs', () => {
@@ -108,7 +117,7 @@ describe('readBlobs', () => {
 })
 
 describe('the readers of the board', () => {
-  it('reads the tickets of a project in one git process', async () => {
+  it.skipIf(binDir === '')('reads the tickets of a project in one git process', async () => {
     await writeFile(callLog, '')
 
     const files = await ticketFiles(repoDir, 'bentoboard/projects/demo')
@@ -119,7 +128,7 @@ describe('the readers of the board', () => {
     expect(await catFileCalls()).toHaveLength(1)
   })
 
-  it('scans the workspace in one git process', async () => {
+  it.skipIf(binDir === '')('scans the workspace in one git process', async () => {
     await writeFile(callLog, '')
 
     const entries = await scanWorkspace(repoDir)
