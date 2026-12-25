@@ -62,7 +62,7 @@ npm start
 | Command | Description |
 |---------|-------------|
 | `npm run dev` | Start the development server on port 3333 |
-| `npm run build` | Build the production app |
+| `npm run build` | Run ESLint, check the types, run the tests, then build the production app |
 | `npm start` | Start the production server |
 | `npm run stop` | Stop processes listening on ports 3333 and 3000 |
 | `npm run restart` | Stop the server, then start the production server |
