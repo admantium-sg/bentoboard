@@ -33,6 +33,20 @@ interface StubOptions {
   images?: Array<{ path: string; name: string; size: number }>
   /** The answer of the upload — the test can hold it back. */
   upload?: () => Promise<Response>
+  /** The document of the editor — the default carries no task. */
+  doc?: string
+}
+
+/** The answer of an upload that wrote the document on the server. */
+function persistedUploadResponse(content: string): Response {
+  return jsonResponse({
+    success: true,
+    path: IMAGE_PATH,
+    name: 'photo.png',
+    link: 'BENTO-063-note.assets/photo.png',
+    content,
+    hash: 'written-hash',
+  })
 }
 
 function stubFetch(options: StubOptions = {}) {
@@ -45,7 +59,7 @@ function stubFetch(options: StubOptions = {}) {
     calls.push({ url, method, body })
 
     if (url.startsWith('/api/docs/')) {
-      return jsonResponse({ content: '# BENTO-063\n', hash: 'abc', title: 'BENTO-063' })
+      return jsonResponse({ content: options.doc ?? '# BENTO-063\n', hash: 'abc', title: 'BENTO-063' })
     }
     if (url.startsWith('/api/fs/images?')) {
       return jsonResponse({ images: options.images ?? [] })
@@ -230,14 +244,7 @@ describe('the document viewer: the upload of an image', () => {
     const calls = stubFetch({
       upload: () =>
         Promise.resolve(
-          jsonResponse({
-            success: true,
-            path: IMAGE_PATH,
-            name: 'photo.png',
-            link: 'BENTO-063-note.assets/photo.png',
-            content: '# BENTO-063\n![photo](BENTO-063-note.assets/photo.png)',
-            hash: 'written-hash',
-          })
+          persistedUploadResponse('# BENTO-063\n![photo](BENTO-063-note.assets/photo.png)')
         ),
     })
     const { input } = await openEditor()
@@ -293,6 +300,123 @@ describe('the document viewer: the upload of an image', () => {
     // The change is not saved: the Save button stays usable.
     const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
     expect(save.disabled).toBe(false)
+  })
+
+  it('keeps the Save disabled while the document is unchanged', async () => {
+    stubFetch()
+    await openEditor()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+
+    const save = await screen.findByRole('button', { name: 'Save' })
+    expect((save as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('asks no confirmation after the save of an uploaded document', async () => {
+    stubFetch({
+      upload: () =>
+        Promise.resolve(
+          persistedUploadResponse('# BENTO-063\n![photo](BENTO-063-note.assets/photo.png)')
+        ),
+    })
+    const { input } = await openEditor()
+
+    fireEvent.change(input, { target: { files: [pickedFile('photo.png')] } })
+
+    await waitFor(() => {
+      expect(screen.getByText('1 image stored')).toBeTruthy()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+    })
+
+    // The document is written: the editor holds no unsaved change.
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: /Back to/ }))
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('asks no confirmation after the cancel of an uploaded document', async () => {
+    stubFetch({
+      upload: () =>
+        Promise.resolve(
+          persistedUploadResponse('# BENTO-063\n![photo](BENTO-063-note.assets/photo.png)')
+        ),
+    })
+    const { input } = await openEditor()
+
+    fireEvent.change(input, { target: { files: [pickedFile('photo.png')] } })
+
+    await waitFor(() => {
+      expect(screen.getByText('1 image stored')).toBeTruthy()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: /Back to/ }))
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('asks no confirmation after the mark done of an uploaded document', async () => {
+    stubFetch({
+      upload: () =>
+        Promise.resolve(
+          persistedUploadResponse('# BENTO-063\n![photo](BENTO-063-note.assets/photo.png)')
+        ),
+    })
+    const { input } = await openEditor()
+
+    fireEvent.change(input, { target: { files: [pickedFile('photo.png')] } })
+
+    await waitFor(() => {
+      expect(screen.getByText('1 image stored')).toBeTruthy()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Done' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+    })
+
+    // The document is written: the editor holds no unsaved change.
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: /Back to/ }))
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('asks no confirmation after the delete of an image of an uploaded document', async () => {
+    stubFetch({
+      images: [{ path: IMAGE_PATH, name: 'photo.png', size: 10 }],
+      upload: () =>
+        Promise.resolve(
+          persistedUploadResponse('# BENTO-063\n![photo](BENTO-063-note.assets/photo.png)')
+        ),
+    })
+    const { input } = await openEditor()
+
+    fireEvent.change(input, { target: { files: [pickedFile('photo.png')] } })
+
+    await waitFor(() => {
+      expect(screen.getByText('1 image stored')).toBeTruthy()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Images \(/ }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete photo.png' }))
+
+    // The delete wrote the document without the anchor.
+    await waitFor(() => {
+      const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+      expect(textarea.value).toBe('# BENTO-063\n')
+    })
+
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: /Back to/ }))
+    expect(confirm).not.toHaveBeenCalled()
   })
 
   it('names the file that is not an image and stores nothing', async () => {
