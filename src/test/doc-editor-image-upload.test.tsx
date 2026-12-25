@@ -27,6 +27,9 @@ function pickedFile(name: string): File {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  // The spy of the confirmation belongs to its test: the next one counts its
+  // own calls.
+  vi.restoreAllMocks()
 })
 
 interface StubOptions {
@@ -310,6 +313,74 @@ describe('the document viewer: the upload of an image', () => {
 
     const save = await screen.findByRole('button', { name: 'Save' })
     expect((save as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('asks no confirmation after an upload that wrote the document', async () => {
+    stubFetch({
+      upload: () =>
+        Promise.resolve(
+          persistedUploadResponse('# BENTO-063\n![photo](BENTO-063-note.assets/photo.png)')
+        ),
+    })
+    const { input } = await openEditor()
+
+    fireEvent.change(input, { target: { files: [pickedFile('photo.png')] } })
+
+    await waitFor(() => {
+      expect(screen.getByText('1 image stored')).toBeTruthy()
+    })
+
+    // The document is written: the editor holds no unsaved change.
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: /Back to/ }))
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('warns of the unsaved changes of an upload that wrote no document', async () => {
+    stubFetch({
+      // The answer of the server carries no content: the document was not written.
+      upload: () =>
+        Promise.resolve(
+          jsonResponse({
+            success: true,
+            path: IMAGE_PATH,
+            name: 'photo.png',
+            link: 'BENTO-063-note.assets/photo.png',
+          })
+        ),
+    })
+    const { input } = await openEditor()
+
+    fireEvent.change(input, { target: { files: [pickedFile('photo.png')] } })
+
+    await waitFor(() => {
+      expect(screen.getByText('1 image stored')).toBeTruthy()
+    })
+
+    // The anchor is in the editor and not in the repository: it is unsaved.
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.click(screen.getByRole('button', { name: /Back to/ }))
+    expect(confirm).toHaveBeenCalled()
+  })
+
+  it('names the unsaved changes in the delete dialog only when there are some', async () => {
+    stubFetch({
+      upload: () =>
+        Promise.resolve(
+          persistedUploadResponse('# BENTO-063\n![photo](BENTO-063-note.assets/photo.png)')
+        ),
+    })
+    const { input } = await openEditor()
+
+    fireEvent.change(input, { target: { files: [pickedFile('photo.png')] } })
+
+    await waitFor(() => {
+      expect(screen.getByText('1 image stored')).toBeTruthy()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByText('The unsaved changes are lost with the file.')).toBeNull()
   })
 
   it('asks no confirmation after the save of an uploaded document', async () => {

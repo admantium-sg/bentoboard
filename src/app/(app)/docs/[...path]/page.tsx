@@ -310,7 +310,7 @@ export default function DocEditorPage() {
   const backLabel = baseCategory.charAt(0).toUpperCase() + baseCategory.slice(1)
 
   function handleBack() {
-    if (hasChanges && !window.confirm('Discard unsaved changes?')) return
+    if (unsavedChanges && !window.confirm('Discard unsaved changes?')) return
     if (window.history.length > 1) {
       router.back()
     } else {
@@ -428,9 +428,12 @@ export default function DocEditorPage() {
     }
   }
 
+  // The editor holds a change that the repository does not carry: the upload the
+  // server wrote is in the repository, so it is no unsaved change of the user.
+  const unsavedChanges = content !== originalContent
   // The upload that the server wrote keeps the Save button usable: the change of
   // the user is committed by the user, not by the upload.
-  const hasChanges = content !== originalContent || persistedUpload
+  const canSave = unsavedChanges || persistedUpload
 
   if (isLoading) {
     return (
@@ -520,7 +523,7 @@ export default function DocEditorPage() {
                 size="sm"
                 icon={isSaving ? undefined : <Check size={14} />}
                 onClick={handleSave}
-                disabled={isSaving || !hasChanges}
+                disabled={isSaving || !canSave}
               >
                 {isSaving ? 'Saving...' : 'Save'}
               </Button>
@@ -654,7 +657,7 @@ export default function DocEditorPage() {
         name={path ? (path.split('/').pop() ?? path) : ''}
         type="file"
         isDeleting={isDeleting}
-        note={hasChanges ? 'The unsaved changes are lost with the file.' : undefined}
+        note={unsavedChanges ? 'The unsaved changes are lost with the file.' : undefined}
       />
     </div>
   )
