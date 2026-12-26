@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -275,6 +275,39 @@ describe('the horizons of the workspace', () => {
 
     expect(response.status).toBe(409)
     expect(readFileSync(registryPath, 'utf-8')).toBe(broken)
+  })
+
+  it('keeps the registry and the members when a member cannot be written', async () => {
+    activeRepoDir = await cloneFixture()
+
+    // A second member of the horizon, in the folder that is written first.
+    const backlog = path.join(activeRepoDir, 'bentoboard', 'projects', 'demo', 'backlog')
+    writeFileSync(
+      path.join(backlog, 'DEMO-003-third-ticket.md'),
+      `---
+order: 3\npriority: medium\ntype: feature\nhorizon: week\n---\n\n# DEMO-003 The third ticket\n`,
+      'utf-8'
+    )
+    await git(['add', '--', 'bentoboard'], activeRepoDir)
+    await git(
+      ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', 'chore: third ticket'],
+      activeRepoDir
+    )
+
+    // The folder of the other member cannot be written.
+    const toDo = path.join(activeRepoDir, 'bentoboard', 'projects', 'demo', 'to-do')
+    chmodSync(toDo, 0o555)
+    try {
+      const response = await horizonsRoute.POST(postRequest({ action: 'rename', name: 'week', newName: 'sprint' }))
+      expect(response.status).toBe(500)
+    } finally {
+      chmodSync(toDo, 0o755)
+    }
+
+    // The registry keeps the old name and every member keeps its key.
+    expect(registryOf(activeRepoDir)).toEqual(['week', 'month'])
+    expect(horizonOfTicket(activeRepoDir, 'backlog/DEMO-003-third-ticket.md')).toBe('week')
+    expect(horizonOfTicket(activeRepoDir)).toBe('week')
   })
 
   it('reports a registry that cannot be read', async () => {

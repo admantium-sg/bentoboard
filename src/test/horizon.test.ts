@@ -99,6 +99,21 @@ owner: Sebastian
     const broken = '---\nhorizons: [week\n---\n\n# Horizons\n'
     expect(() => horizonsFileContent(['month'], broken)).toThrow(HorizonRegistryError)
   })
+
+  it('keeps the shape of a registry that holds its names in a flow mapping', () => {
+    const flow = '---\n{horizons: [week, month]}\n---\n\n# Horizons\n'
+    const content = horizonsFileContent(['month', 'week'], flow)
+    expect(parseHorizons(content)).toEqual(['month', 'week'])
+    // The block stays valid YAML.
+    expect(registryError(content)).toBeNull()
+  })
+
+  it('writes the names into a registry whose frontmatter carries no key of its own', () => {
+    const source = '---\nowner: Sebastian\n---\n\n# Horizons\n'
+    const content = horizonsFileContent(['week', 'month'], source)
+    expect(parseHorizons(content)).toEqual(['week', 'month'])
+    expect(content).toContain('owner: Sebastian')
+  })
 })
 
 describe('the horizon of a ticket', () => {
@@ -184,6 +199,13 @@ type: [feature
     expect(cleared).not.toContain('horizon:')
     expect(cleared).toContain('order: 188')
     expect(cleared).toContain('type: [feature')
+  })
+
+  it('keeps the comment behind the key of the horizon', () => {
+    const source = '---\nhorizon: week # the window of the work\n---\n\n# Ticket\n'
+    const content = setTicketHorizon(source, 'month')
+    expect(ticketHorizon(content)).toBe('month')
+    expect(content).toContain('# the window of the work')
   })
 
   it('removes the key of a frontmatter that holds it in a flow mapping', () => {

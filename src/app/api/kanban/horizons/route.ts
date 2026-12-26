@@ -213,17 +213,28 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
       }
 
-      // The registry of the horizons.
-      const registryPath = path.join(workspaceRoot, HORIZONS_FILE)
-      writeAtomic(registryPath, horizonsFileContent(next, registry.content))
-
       // The tickets of a horizon that is renamed or removed: the key of every
       // member is written again — the file is read at the moment of the write,
       // so a file that changed in the meantime keeps the change of the user.
+      // The members are written before the registry: a write that fails leaves
+      // the registry with the name it had.
       const memberPaths: string[] = []
+      let restore: Array<{ filePath: string; content: string }> = []
       if (action === 'rename' || action === 'remove') {
         const written = await writeMembers(repo, workspaceRoot, name, action === 'rename' ? newName : null)
-        memberPaths.push(...written)
+        memberPaths.push(...written.paths)
+        restore = written.restore
+      }
+
+      // The registry of the horizons.
+      const registryPath = path.join(workspaceRoot, HORIZONS_FILE)
+      try {
+        writeAtomic(registryPath, horizonsFileContent(next, registry.content))
+      } catch (error) {
+        // The registry could not be written: the members keep the name they
+        // had, so the registry and the tickets do not drift apart.
+        for (const file of restore) writeAtomic(file.filePath, file.content)
+        throw error
       }
 
       const gitPaths = [gitPathFor(workspaceRoot, registryPath), ...memberPaths]
@@ -281,24 +292,32 @@ async function writeMembers(
   workspaceRoot: string,
   name: string,
   horizon: string | null
-): Promise<string[]> {
+): Promise<{ paths: string[]; restore: Array<{ filePath: string; content: string }> }> {
   const written: string[] = []
+  const restore: Array<{ filePath: string; content: string }> = []
 
-  for (const source of await listProjects(repo, workspaceRoot)) {
-    const files = await ticketFiles(workspaceRoot, `${BOARD_ROOT}/${source.slug}`)
-    for (const file of files) {
-      const filePath = path.join(workspaceRoot, BOARD_ROOT, source.slug, file.relativePath)
-      // The file of the working copy is the truth — it can carry a change of
-      // the user that is not committed yet.
-      const current = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : file.content
-      if (ticketHorizon(current) !== name) continue
+  try {
+    for (const source of await listProjects(repo, workspaceRoot)) {
+      const files = await ticketFiles(workspaceRoot, `${BOARD_ROOT}/${source.slug}`)
+      for (const file of files) {
+        const filePath = path.join(workspaceRoot, BOARD_ROOT, source.slug, file.relativePath)
+        // The file of the working copy is the truth — it can carry a change of
+        // the user that is not committed yet.
+        const current = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : file.content
+        if (ticketHorizon(current) !== name) continue
 
-      const updated = setTicketHorizon(current, horizon)
-      if (updated === current) continue
+        const updated = setTicketHorizon(current, horizon)
+        if (updated === current) continue
 
-      writeAtomic(filePath, updated)
-      written.push(gitPathFor(workspaceRoot, filePath))
+        writeAtomic(filePath, updated)
+        written.push(gitPathFor(workspaceRoot, filePath))
+        restore.push({ filePath, content: current })
+      }
     }
+  } catch (error) {
+    // A write that failed leaves the tickets as they were.
+    for (const file of restore) writeAtomic(file.filePath, file.content)
+    throw error
   }
-  return written
+  return { paths: written, restore }
 }

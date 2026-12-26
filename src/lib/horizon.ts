@@ -94,9 +94,10 @@ export function horizonsFileContent(names: string[], existing?: string): string 
   const lines = block.lines
   const index = lines.findIndex((line) => HORIZONS_LINE.test(line))
   if (index === -1) {
-    // The key is not in the block: it is added at its end.
-    const next = [...lines, ...horizonsLines(names)]
-    return `${block.head}${next.join('\n')}\n${block.tail}`
+    // The key is not in the block as a line of its own — it stands in a flow
+    // mapping, for example. The block is written as a YAML document, so the
+    // shape of the block stays as it is.
+    return setFrontmatterValue(fallback, HORIZONS_KEY, names)
   }
 
   // The value of the key spans the rest of its line and the indented lines
@@ -188,8 +189,11 @@ function frontmatterBlock(content: string): FrontmatterBlock | null {
 }
 
 /** The line of the frontmatter that carries the key of the horizon. */
-function horizonLine(name: string): string {
-  return stringifyYaml({ [HORIZON_KEY]: name }, { lineWidth: 0 }).replace(/\n+$/, '')
+function horizonLine(name: string, old?: string): string {
+  const line = stringifyYaml({ [HORIZON_KEY]: name }, { lineWidth: 0 }).replace(/\n+$/, '')
+  // A comment behind the key survives the write.
+  const comment = old === undefined ? '' : (old.match(/^(horizon[ \t]*:[ \t]*[^#]*?)([ \t]+#.*)$/)?.[2] ?? '')
+  return `${line}${comment}`
 }
 
 /**
@@ -222,7 +226,7 @@ export function setTicketHorizon(content: string, horizon: string | null): strin
     name === ''
       ? block.lines.filter((line) => !HORIZON_LINE.test(line))
       : carries
-        ? block.lines.map((line) => (HORIZON_LINE.test(line) ? horizonLine(name) : line))
+        ? block.lines.map((line) => (HORIZON_LINE.test(line) ? horizonLine(name, line) : line))
         : [...block.lines, horizonLine(name)]
 
   const written = lines.length === 0 ? '' : `${lines.join('\n')}\n`
