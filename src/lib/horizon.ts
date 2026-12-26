@@ -1,6 +1,6 @@
 import { stringify as stringifyYaml } from 'yaml'
 
-import { setFrontmatterValue, splitFrontmatter } from './frontmatter'
+import { frontmatterBlock, setFrontmatterValue, splitFrontmatter, type FrontmatterBlock } from './frontmatter'
 
 /**
  * The horizons of the workspace.
@@ -146,47 +146,11 @@ export function ticketHorizon(content: string): string | null {
   return name === '' ? null : name
 }
 
-/** The fences of the frontmatter block, the same ones the order of a ticket uses. */
-const OPENING_FENCE = /^---[ \t]*\r?\n/
-const CLOSING_FENCE = /^---[ \t]*(?:\r?\n|$)/m
-
 /** A line of the frontmatter that carries the key of the horizon. */
 const HORIZON_LINE = /^horizon[ \t]*:/
 
 /** A line of the frontmatter that carries the list of the names of the horizons. */
 const HORIZONS_LINE = /^horizons[ \t]*:/
-
-/** The frontmatter block of a file, as the text between the two fences. */
-interface FrontmatterBlock {
-  /** The whole file up to the end of the opening fence. */
-  head: string
-  /** The lines of the block. */
-  lines: string[]
-  /** The closing fence and everything behind it. */
-  tail: string
-}
-
-/**
- * The block of the frontmatter of a file, read as lines.
- *
- * The block is read as text and not as YAML: a broken block keeps its lines, so
- * a key that is written into it does not throw the other keys away.
- */
-function frontmatterBlock(content: string): FrontmatterBlock | null {
-  const opening = OPENING_FENCE.exec(content)
-  if (opening === null) return null
-
-  const rest = content.slice(opening[0].length)
-  const closing = CLOSING_FENCE.exec(rest)
-  if (closing === null) return null
-
-  const raw = rest.slice(0, closing.index).replace(/\r?\n$/, '')
-  return {
-    head: content.slice(0, opening[0].length),
-    lines: raw === '' ? [] : raw.split('\n'),
-    tail: rest.slice(closing.index),
-  }
-}
 
 /** The line of the frontmatter that carries the key of the horizon. */
 function horizonLine(name: string, old?: string): string {
@@ -203,6 +167,10 @@ function horizonLine(name: string, old?: string): string {
  * is cleared. The body of the ticket and its other keys stay as they are — the
  * block is written line by line, so a comment, a quoting and a broken block
  * survive the write.
+ *
+ * A block that no line carries the key in — a flow mapping, for example — is
+ * written as a YAML document, so the block stays valid YAML and the other keys
+ * keep their place.
  */
 export function setTicketHorizon(content: string, horizon: string | null): string {
   const name = horizon === null ? '' : horizon.trim()
@@ -220,17 +188,43 @@ export function setTicketHorizon(content: string, horizon: string | null): strin
     const { fields } = splitFrontmatter(content)
     const field = fields?.find((candidate) => candidate.key === HORIZON_KEY)
     if (field !== undefined) return setFrontmatterField(content, name === '' ? null : name)
+    if (name === '') {
+      // The key is nowhere in the block: there is nothing to remove.
+      return content
+    }
+
+    // The key is missing and no line carries it. The key is written as a line
+    // of the block, as long as the block takes it — a broken block keeps its
+    // lines that way. A block that does not take the line — a flow mapping, for
+    // example — is written as a YAML document, so the block stays valid YAML
+    // and the other keys keep their place.
+    const appended = blockWithKey(block, name)
+    if (carriesKey(appended, name)) return appended
+    const document = setFrontmatterValue(content, HORIZON_KEY, name)
+    return carriesKey(document, name) ? document : appended
   }
 
   const lines =
     name === ''
       ? block.lines.filter((line) => !HORIZON_LINE.test(line))
-      : carries
-        ? block.lines.map((line) => (HORIZON_LINE.test(line) ? horizonLine(name, line) : line))
-        : [...block.lines, horizonLine(name)]
+      : block.lines.map((line) => (HORIZON_LINE.test(line) ? horizonLine(name, line) : line))
 
   const written = lines.length === 0 ? '' : `${lines.join('\n')}\n`
   return `${block.head}${written}${block.tail}`
+}
+
+/** The block of the frontmatter with the key of the horizon appended to it. */
+function blockWithKey(block: FrontmatterBlock, name: string): string {
+  const lines = [...block.lines, horizonLine(name)]
+  return `${block.head}${lines.join('\n')}\n${block.tail}`
+}
+
+/** Whether the content carries the key of the horizon with the given name. */
+function carriesKey(content: string, name: string): boolean {
+  const { fields } = splitFrontmatter(content)
+  if (fields === null) return false
+  const field = fields.find((candidate) => candidate.key === HORIZON_KEY)
+  return field !== undefined && field.value === name
 }
 
 /**
@@ -252,6 +246,27 @@ export function addHorizon(names: string[], name: string): string[] {
 /** The new name of a horizon takes the place of the old one. */
 export function renameHorizon(names: string[], name: string, newName: string): string[] {
   return names.map((entry) => (entry === name ? newName : entry))
+}
+
+/**
+ * The names of the registry while a horizon is renamed.
+ *
+ * The new name takes the place of the old one and the old one stands behind
+ * it: the registry of the end is this list without the old name, and in the
+ * meantime a ticket that names the old horizon stays inside the registry while
+ * a ticket that already names the new horizon finds it there too. No ticket
+ * names a horizon that the registry does not carry.
+ */
+export function renameHorizonWithBoth(names: string[], name: string, newName: string): string[] {
+  const result: string[] = []
+  for (const entry of names) {
+    if (entry === name) {
+      result.push(newName, name)
+      continue
+    }
+    result.push(entry)
+  }
+  return result
 }
 
 /** A horizon is removed, the other ones keep their place. */

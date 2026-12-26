@@ -12,6 +12,7 @@ import {
   registryError,
   removeHorizon,
   renameHorizon,
+  renameHorizonWithBoth,
   setTicketHorizon,
   ticketHorizon,
 } from '../lib/horizon'
@@ -220,6 +221,20 @@ type: [feature
     expect(cleared).toContain('order: 188')
   })
 
+  it('writes the key into a frontmatter that holds its keys in a flow mapping', () => {
+    const source = `---
+{order: 188, title: "The: ticket"}
+---
+
+# A ticket
+`
+    const written = setTicketHorizon(source, 'month')
+    expect(ticketHorizon(written)).toBe('month')
+    // The other keys keep their place and the block stays valid YAML.
+    expect(written).toContain('{ order: 188, title: "The: ticket", horizon: month }')
+    expect(written).toContain('# A ticket')
+  })
+
   it('keeps the comments and the quoting of a frontmatter that holds the key in a flow mapping', () => {
     const source = `---
 {order: 188, title: "The: ticket", horizon: week} # the keys of the ticket
@@ -243,6 +258,13 @@ describe('the order of the horizons', () => {
 
   it('renames a horizon in its place', () => {
     expect(renameHorizon(['week', 'month'], 'week', 'future')).toEqual(['future', 'month'])
+  })
+
+  it('carries both names while a horizon is renamed', () => {
+    // The new name takes the place of the old one, the old one stands behind
+    // it: a ticket that names the old horizon stays inside the registry.
+    expect(renameHorizonWithBoth(['week', 'month'], 'week', 'future')).toEqual(['future', 'week', 'month'])
+    expect(renameHorizonWithBoth(['month'], 'nope', 'future')).toEqual(['month'])
   })
 
   it('removes a horizon and keeps the others', () => {

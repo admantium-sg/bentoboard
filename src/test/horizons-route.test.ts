@@ -310,6 +310,25 @@ order: 3\npriority: medium\ntype: feature\nhorizon: week\n---\n\n# DEMO-003 The 
     expect(horizonOfTicket(activeRepoDir)).toBe('week')
   })
 
+  it('keeps the members when the registry cannot be written', async () => {
+    activeRepoDir = await cloneFixture()
+
+    // The folder of the registry cannot be written: the write of the file
+    // fails, the folder of the members stays writable.
+    const bentoboard = path.join(activeRepoDir, 'bentoboard')
+    chmodSync(bentoboard, 0o555)
+    try {
+      const response = await horizonsRoute.POST(postRequest({ action: 'remove', name: 'week' }))
+      expect(response.status).toBe(500)
+    } finally {
+      chmodSync(bentoboard, 0o755)
+    }
+
+    // The member keeps its old key and the registry keeps its names.
+    expect(horizonOfTicket(activeRepoDir)).toBe('week')
+    expect(registryOf(activeRepoDir)).toEqual(['week', 'month'])
+  })
+
   it('reports a registry that cannot be read', async () => {
     activeRepoDir = await cloneFixture()
 

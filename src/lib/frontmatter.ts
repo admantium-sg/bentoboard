@@ -28,6 +28,38 @@ export interface Frontmatter {
 const OPENING_FENCE = /^---[ \t]*\r?\n/
 const CLOSING_FENCE = /^---[ \t]*(?:\r?\n|$)/m
 
+/** The block of the frontmatter of a file, as lines. */
+export interface FrontmatterBlock {
+  /** The whole file up to the end of the opening fence. */
+  head: string
+  /** The lines of the block. */
+  lines: string[]
+  /** The closing fence and everything behind it. */
+  tail: string
+}
+
+/**
+ * The block of the frontmatter of a file, read as lines.
+ *
+ * The block is read as text and not as YAML: a broken block keeps its lines,
+ * so a key that is written into it does not throw the other keys away.
+ */
+export function frontmatterBlock(content: string): FrontmatterBlock | null {
+  const opening = OPENING_FENCE.exec(content)
+  if (opening === null) return null
+
+  const rest = content.slice(opening[0].length)
+  const closing = CLOSING_FENCE.exec(rest)
+  if (closing === null) return null
+
+  const raw = rest.slice(0, closing.index).replace(/\r?\n$/, '')
+  return {
+    head: content.slice(0, opening[0].length),
+    lines: raw === '' ? [] : raw.split('\n'),
+    tail: rest.slice(closing.index),
+  }
+}
+
 /**
  * Separate the frontmatter of a markdown file from its body.
  *

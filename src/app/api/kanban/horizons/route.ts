@@ -19,6 +19,7 @@ import {
   registryError,
   removeHorizon,
   renameHorizon,
+  renameHorizonWithBoth,
   setTicketHorizon,
   ticketHorizon,
 } from '@/lib/horizon'
@@ -213,27 +214,71 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
       }
 
-      // The tickets of a horizon that is renamed or removed: the key of every
-      // member is written again — the file is read at the moment of the write,
-      // so a file that changed in the meantime keeps the change of the user.
-      // The members are written before the registry: a write that fails leaves
-      // the registry with the name it had.
-      const memberPaths: string[] = []
-      let restore: Array<{ filePath: string; content: string }> = []
-      if (action === 'rename' || action === 'remove') {
-        const written = await writeMembers(repo, workspaceRoot, name, action === 'rename' ? newName : null)
-        memberPaths.push(...written.paths)
-        restore = written.restore
-      }
-
-      // The registry of the horizons.
+      // The registry of the horizons and the members of a horizon are written
+      // as one transaction as far as it can be: a step that fails restores the
+      // files it changed.
+      //
+      // A rename writes the registry before the members: the new name and the
+      // old one stand next to each other in the list, so a ticket that names
+      // the old horizon stays covered while the members are written, and a
+      // ticket that already names the new horizon finds it there too. A
+      // process that dies in the middle leaves the old name behind as an empty
+      // horizon — the reverse state, a ticket that names a horizon the
+      // registry does not carry, never comes to be.
       const registryPath = path.join(workspaceRoot, HORIZONS_FILE)
+      const registryExisted = fs.existsSync(registryPath)
+      const previousRegistry = registry.content
+      const memberPaths: string[] = []
+      const restoreMembers: Array<{ filePath: string; content: string }> = []
+      let registryChanged = false
+
       try {
-        writeAtomic(registryPath, horizonsFileContent(next, registry.content))
+        if (action === 'rename') {
+          // The new name enters the registry before the members are written:
+          // a ticket never names a horizon that the registry does not carry.
+          // The old name stands next to it until the members are written, so a
+          // ticket that still names the old horizon stays inside the registry.
+          writeAtomic(registryPath, horizonsFileContent(renameHorizonWithBoth(names, name, newName), previousRegistry))
+          registryChanged = true
+        }
+
+        // The tickets of a horizon that is renamed or removed: the key of every
+        // member is written again — the file is read at the moment of the write,
+        // so a file that changed in the meantime keeps the change of the user.
+        if (action === 'rename' || action === 'remove') {
+          const written = await writeMembers(
+            repo,
+            workspaceRoot,
+            name,
+            action === 'rename' ? newName : null,
+            restoreMembers
+          )
+          memberPaths.push(...written)
+        }
+
+        // The registry of the horizons.
+        writeAtomic(registryPath, horizonsFileContent(next, previousRegistry))
+        registryChanged = true
       } catch (error) {
-        // The registry could not be written: the members keep the name they
-        // had, so the registry and the tickets do not drift apart.
-        for (const file of restore) writeAtomic(file.filePath, file.content)
+        // A step of the write failed: the files it changed go back to the
+        // content they had, so the registry and the tickets do not drift apart.
+        // A restore that fails does not stop the other restores, and the error
+        // of the failed step is the one that is reported.
+        for (const file of restoreMembers) {
+          try {
+            writeAtomic(file.filePath, file.content)
+          } catch (restoreError) {
+            console.error('The write of a horizon could not be restored:', restoreError)
+          }
+        }
+        if (registryChanged) {
+          try {
+            if (registryExisted) writeAtomic(registryPath, previousRegistry)
+            else fs.rmSync(registryPath, { force: true })
+          } catch (restoreError) {
+            console.error('The registry of the horizons could not be restored:', restoreError)
+          }
+        }
         throw error
       }
 
@@ -285,39 +330,34 @@ function writeAtomic(filePath: string, content: string): void {
  *
  * The file of a member is read at the moment of the write, so a change of the
  * user that is not committed yet stays in the file. The git paths of the files
- * that changed come back.
+ * that changed come back, the content of every written file is collected in
+ * `restore`, so a failed step of the write can put them back.
  */
 async function writeMembers(
   repo: GitRepo,
   workspaceRoot: string,
   name: string,
-  horizon: string | null
-): Promise<{ paths: string[]; restore: Array<{ filePath: string; content: string }> }> {
+  horizon: string | null,
+  restore: Array<{ filePath: string; content: string }>
+): Promise<string[]> {
   const written: string[] = []
-  const restore: Array<{ filePath: string; content: string }> = []
 
-  try {
-    for (const source of await listProjects(repo, workspaceRoot)) {
-      const files = await ticketFiles(workspaceRoot, `${BOARD_ROOT}/${source.slug}`)
-      for (const file of files) {
-        const filePath = path.join(workspaceRoot, BOARD_ROOT, source.slug, file.relativePath)
-        // The file of the working copy is the truth — it can carry a change of
-        // the user that is not committed yet.
-        const current = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : file.content
-        if (ticketHorizon(current) !== name) continue
+  for (const source of await listProjects(repo, workspaceRoot)) {
+    const files = await ticketFiles(workspaceRoot, `${BOARD_ROOT}/${source.slug}`)
+    for (const file of files) {
+      const filePath = path.join(workspaceRoot, BOARD_ROOT, source.slug, file.relativePath)
+      // The file of the working copy is the truth — it can carry a change of
+      // the user that is not committed yet.
+      const current = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : file.content
+      if (ticketHorizon(current) !== name) continue
 
-        const updated = setTicketHorizon(current, horizon)
-        if (updated === current) continue
+      const updated = setTicketHorizon(current, horizon)
+      if (updated === current) continue
 
-        writeAtomic(filePath, updated)
-        written.push(gitPathFor(workspaceRoot, filePath))
-        restore.push({ filePath, content: current })
-      }
+      writeAtomic(filePath, updated)
+      written.push(gitPathFor(workspaceRoot, filePath))
+      restore.push({ filePath, content: current })
     }
-  } catch (error) {
-    // A write that failed leaves the tickets as they were.
-    for (const file of restore) writeAtomic(file.filePath, file.content)
-    throw error
   }
-  return { paths: written, restore }
+  return written
 }
