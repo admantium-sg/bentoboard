@@ -261,4 +261,30 @@ describe('the horizons of the workspace', () => {
 
     expect(readFileSync(registryPath, 'utf-8')).toContain('# Horizons of the workspace')
   })
+
+  it('refuses to write a registry that cannot be read', async () => {
+    activeRepoDir = await cloneFixture()
+
+    // The frontmatter of the registry is broken: a write would throw the
+    // names of the user away.
+    const registryPath = path.join(activeRepoDir, 'bentoboard', 'horizons.md')
+    const broken = readFileSync(registryPath, 'utf-8').replace('horizons:', 'horizons: [')
+    writeFileSync(registryPath, broken)
+
+    const response = await horizonsRoute.POST(postRequest({ action: 'create', name: 'future' }))
+
+    expect(response.status).toBe(409)
+    expect(readFileSync(registryPath, 'utf-8')).toBe(broken)
+  })
+
+  it('reports a registry that cannot be read', async () => {
+    activeRepoDir = await cloneFixture()
+
+    const registryPath = path.join(activeRepoDir, 'bentoboard', 'horizons.md')
+    writeFileSync(registryPath, readFileSync(registryPath, 'utf-8').replace('horizons:', 'horizons: ['))
+
+    const response = await horizonsRoute.GET(getRequest())
+
+    expect(response.status).toBe(409)
+  })
 })

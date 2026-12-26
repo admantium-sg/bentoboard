@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import {
   addHorizon,
+  HorizonRegistryError,
   horizonsFileContent,
   isValidHorizonName,
   landsBeforeInList,
   moveHorizon,
   parseHorizons,
   PRESET_HORIZONS,
+  registryError,
   removeHorizon,
   renameHorizon,
   setTicketHorizon,
@@ -68,6 +70,34 @@ describe('the registry of the horizons', () => {
   it('writes a registry that does not exist yet', () => {
     const content = horizonsFileContent([...PRESET_HORIZONS])
     expect(parseHorizons(content)).toEqual(['week', 'month', 'future'])
+  })
+
+  it('keeps the other keys and the comments of the registry', () => {
+    const source = `---
+# the horizons of the workspace
+horizons:
+  - week
+owner: Sebastian
+---
+
+# Horizons
+`
+    const content = horizonsFileContent(['week', 'month'], source)
+    expect(parseHorizons(content)).toEqual(['week', 'month'])
+    expect(content).toContain('# the horizons of the workspace')
+    expect(content).toContain('owner: Sebastian')
+    expect(content).toContain('# Horizons')
+  })
+
+  it('names the reason why a registry cannot be read', () => {
+    expect(registryError('---\nhorizons: [week\n---\n')).not.toBeNull()
+    expect(registryError(REGISTRY)).toBeNull()
+    expect(registryError('# Horizons\n')).toBeNull()
+  })
+
+  it('refuses to write a registry that cannot be read', () => {
+    const broken = '---\nhorizons: [week\n---\n\n# Horizons\n'
+    expect(() => horizonsFileContent(['month'], broken)).toThrow(HorizonRegistryError)
   })
 })
 

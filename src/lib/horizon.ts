@@ -18,6 +18,14 @@ export const HORIZON_KEY = 'horizon'
 /** The key of the frontmatter of the registry that carries the horizons. */
 export const HORIZONS_KEY = 'horizons'
 
+/** The registry of the horizons cannot be read, so it cannot be written. */
+export class HorizonRegistryError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'HorizonRegistryError'
+  }
+}
+
 /** The horizons of a workspace that was created today. */
 export const PRESET_HORIZONS = ['week', 'month', 'future'] as const
 
@@ -64,14 +72,59 @@ The horizons of the workspace. The position of a name in the list is its order.
  * The content of the registry of the horizons.
  *
  * The body of an existing registry stays as it is — only the list of the names
- * is written.
+ * is written. The block is written line by line, so the other keys of the
+ * registry and a comment survive the write.
+ *
+ * A registry whose frontmatter cannot be read is never written: the write
+ * would throw the names of the user away.
  */
 export function horizonsFileContent(names: string[], existing?: string): string {
   const fallback = existing ?? ''
-  const { body } = splitFrontmatter(fallback)
-  const text = body.trim() === '' ? DEFAULT_BODY : body
+  const reason = registryError(fallback)
+  if (reason !== null) throw new HorizonRegistryError(reason)
+
+  const block = frontmatterBlock(fallback)
+  if (block === null) {
+    // The registry does not exist yet: it is written with the default body.
+    const body = fallback.trim() === '' ? DEFAULT_BODY : fallback
+    const yaml = stringifyYaml({ [HORIZONS_KEY]: names }, { lineWidth: 0 }).replace(/\n+$/, '')
+    return `---\n${yaml}\n---\n\n${body.replace(/^\s+/, '')}`.replace(/\n+$/, '\n')
+  }
+
+  const lines = block.lines
+  const index = lines.findIndex((line) => HORIZONS_LINE.test(line))
+  if (index === -1) {
+    // The key is not in the block: it is added at its end.
+    const next = [...lines, ...horizonsLines(names)]
+    return `${block.head}${next.join('\n')}\n${block.tail}`
+  }
+
+  // The value of the key spans the rest of its line and the indented lines
+  // behind it — the list of the names.
+  let end = index + 1
+  while (end < lines.length && /^[ \t]+\S/.test(lines[end])) end++
+
+  const next = [...lines.slice(0, index), ...horizonsLines(names), ...lines.slice(end)]
+  return `${block.head}${next.join('\n')}\n${block.tail}`
+}
+
+/**
+ * The reason why the registry of the horizons cannot be read, null when it can.
+ *
+ * A file without a frontmatter holds no registry yet — that is not an error.
+ */
+export function registryError(content: string): string | null {
+  if (content.trim() === '') return null
+  const { fields, error } = splitFrontmatter(content)
+  if (fields !== null) return null
+  if (frontmatterBlock(content) === null) return null
+  return error ?? 'The frontmatter of the registry is not valid YAML'
+}
+
+/** The lines of the frontmatter that carry the list of the names. */
+function horizonsLines(names: string[]): string[] {
   const yaml = stringifyYaml({ [HORIZONS_KEY]: names }, { lineWidth: 0 }).replace(/\n+$/, '')
-  return `---\n${yaml}\n---\n\n${text.replace(/^\s+/, '')}`.replace(/\n+$/, '\n')
+  return yaml.split('\n')
 }
 
 /**
@@ -97,7 +150,10 @@ const OPENING_FENCE = /^---[ \t]*\r?\n/
 const CLOSING_FENCE = /^---[ \t]*(?:\r?\n|$)/m
 
 /** A line of the frontmatter that carries the key of the horizon. */
-const HORIZON_LINE = /^horizon[ \t]*:/i
+const HORIZON_LINE = /^horizon[ \t]*:/
+
+/** A line of the frontmatter that carries the list of the names of the horizons. */
+const HORIZONS_LINE = /^horizons[ \t]*:/
 
 /** The frontmatter block of a file, as the text between the two fences. */
 interface FrontmatterBlock {

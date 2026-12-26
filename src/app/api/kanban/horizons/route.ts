@@ -11,10 +11,12 @@ import { listProjects } from '@/lib/git/project-source'
 import { ticketFiles } from '@/lib/git/ticket-source'
 import {
   addHorizon,
+  HorizonRegistryError,
   horizonsFileContent,
   isValidHorizonName,
   moveHorizon,
   parseHorizons,
+  registryError,
   removeHorizon,
   renameHorizon,
   setTicketHorizon,
@@ -54,6 +56,8 @@ async function readRegistry(repo: GitRepo, workspaceRoot: string): Promise<{ nam
   const filePath = path.join(workspaceRoot, HORIZONS_FILE)
   if (fs.existsSync(filePath)) {
     const content = fs.readFileSync(filePath, 'utf-8')
+    const reason = registryError(content)
+    if (reason !== null) throw new HorizonRegistryError(reason)
     return { names: parseHorizons(content), content }
   }
 
@@ -61,8 +65,11 @@ async function readRegistry(repo: GitRepo, workspaceRoot: string): Promise<{ nam
   if (file === null) return { names: [], content: '' }
   try {
     const content = await readBlob(repo, file.oid)
+    const reason = registryError(content)
+    if (reason !== null) throw new HorizonRegistryError(reason)
     return { names: parseHorizons(content), content }
-  } catch {
+  } catch (error) {
+    if (error instanceof HorizonRegistryError) throw error
     return { names: [], content: '' }
   }
 }
@@ -125,6 +132,9 @@ export async function GET(request: NextRequest) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) return httpErrorResponse(error)
+    if (error instanceof HorizonRegistryError) {
+      return NextResponse.json({ error: error.message }, { status: 409 })
+    }
     console.error('Error in GET /api/kanban/horizons:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
@@ -232,6 +242,9 @@ export async function POST(request: NextRequest) {
     const unsafeStatus = unsafePathStatus(error)
     if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
     if (error instanceof HttpError) return httpErrorResponse(error)
+    if (error instanceof HorizonRegistryError) {
+      return NextResponse.json({ error: error.message }, { status: 409 })
+    }
     console.error('Error in POST /api/kanban/horizons:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
