@@ -92,22 +92,102 @@ export function ticketHorizon(content: string): string | null {
   return name === '' ? null : name
 }
 
+/** The fences of the frontmatter block, the same ones the order of a ticket uses. */
+const OPENING_FENCE = /^---[ \t]*\r?\n/
+const CLOSING_FENCE = /^---[ \t]*(?:\r?\n|$)/m
+
+/** A line of the frontmatter that carries the key of the horizon. */
+const HORIZON_LINE = /^horizon[ \t]*:/i
+
+/** The frontmatter block of a file, as the text between the two fences. */
+interface FrontmatterBlock {
+  /** The whole file up to the end of the opening fence. */
+  head: string
+  /** The lines of the block. */
+  lines: string[]
+  /** The closing fence and everything behind it. */
+  tail: string
+}
+
+/**
+ * The block of the frontmatter of a file, read as lines.
+ *
+ * The block is read as text and not as YAML: a broken block keeps its lines, so
+ * a key that is written into it does not throw the other keys away.
+ */
+function frontmatterBlock(content: string): FrontmatterBlock | null {
+  const opening = OPENING_FENCE.exec(content)
+  if (opening === null) return null
+
+  const rest = content.slice(opening[0].length)
+  const closing = CLOSING_FENCE.exec(rest)
+  if (closing === null) return null
+
+  const raw = rest.slice(0, closing.index).replace(/\r?\n$/, '')
+  return {
+    head: content.slice(0, opening[0].length),
+    lines: raw === '' ? [] : raw.split('\n'),
+    tail: rest.slice(closing.index),
+  }
+}
+
+/** The line of the frontmatter that carries the key of the horizon. */
+function horizonLine(name: string): string {
+  return stringifyYaml({ [HORIZON_KEY]: name }, { lineWidth: 0 }).replace(/\n+$/, '')
+}
+
 /**
  * Write the horizon of a ticket into its file.
  *
  * The key is replaced when the file carries one, it is removed when the horizon
- * is cleared. The body of the ticket and its other keys stay as they are.
+ * is cleared. The body of the ticket and its other keys stay as they are — the
+ * block is written line by line, so a comment, a quoting and a broken block
+ * survive the write.
  */
 export function setTicketHorizon(content: string, horizon: string | null): string {
+  const name = horizon === null ? '' : horizon.trim()
+  const block = frontmatterBlock(content)
+
+  if (block === null) {
+    // The file carries no frontmatter: a block with the key is written in front of it.
+    if (name === '') return content
+    return `---\n${horizonLine(name)}\n---\n\n${content.replace(/^\s+/, '')}`.replace(/\n+$/, '\n')
+  }
+
+  const carries = block.lines.some((line) => HORIZON_LINE.test(line))
+  if (!carries) {
+    // The key sits in a block that no line carries — a flow mapping, for example.
+    const { fields } = splitFrontmatter(content)
+    const field = fields?.find((candidate) => candidate.key === HORIZON_KEY)
+    if (field !== undefined) return setFrontmatterField(content, name === '' ? null : name)
+  }
+
+  const lines =
+    name === ''
+      ? block.lines.filter((line) => !HORIZON_LINE.test(line))
+      : carries
+        ? block.lines.map((line) => (HORIZON_LINE.test(line) ? horizonLine(name) : line))
+        : [...block.lines, horizonLine(name)]
+
+  const written = lines.length === 0 ? '' : `${lines.join('\n')}\n`
+  return `${block.head}${written}${block.tail}`
+}
+
+/**
+ * Write the key of the horizon into a frontmatter that carries it in a shape no
+ * line matches — a flow mapping, for example. The block is written again from
+ * its fields.
+ */
+function setFrontmatterField(content: string, name: string | null): string {
   const { fields, body } = splitFrontmatter(content)
-  if (fields === null && (horizon === null || horizon.trim() === '')) return content
+  if (fields === null) return content
 
   const all: Record<string, unknown> = {}
-  for (const field of fields ?? []) {
+  for (const field of fields) {
     if (field.key === HORIZON_KEY) continue
     all[field.key] = field.value
   }
-  if (horizon !== null && horizon.trim() !== '') all[HORIZON_KEY] = horizon.trim()
+  if (name !== null) all[HORIZON_KEY] = name
 
   const yaml = stringifyYaml(all, { lineWidth: 0 }).replace(/\n+$/, '')
   return `---\n${yaml}\n---\n\n${body.replace(/^\s+/, '')}`.replace(/\n+$/, '\n')

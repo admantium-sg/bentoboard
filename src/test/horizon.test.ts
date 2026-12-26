@@ -109,6 +109,64 @@ describe('the horizon of a ticket', () => {
     expect(ticketHorizon(written)).toBe('week')
     expect(written).toContain('# A ticket')
   })
+
+  it('keeps the comments and the quoting of the other keys', () => {
+    const source = `---
+order: 188
+# the priority of the ticket
+priority: "medium"
+---
+
+# A ticket
+`
+    const written = setTicketHorizon(source, 'week')
+    expect(written).toContain('# the priority of the ticket')
+    expect(written).toContain('priority: "medium"')
+    expect(written).toContain('order: 188')
+    expect(ticketHorizon(written)).toBe('week')
+  })
+
+  it('keeps the keys of a broken frontmatter', () => {
+    const source = `---
+order: 188
+type: [feature
+---
+
+# A ticket
+`
+    const written = setTicketHorizon(source, 'week')
+    expect(written).toContain('order: 188')
+    expect(written).toContain('type: [feature')
+    expect(written).toContain('horizon: week')
+    expect(written).toContain('# A ticket')
+  })
+
+  it('removes the key of a broken frontmatter', () => {
+    const source = `---
+order: 188
+horizon: week
+type: [feature
+---
+
+# A ticket
+`
+    const cleared = setTicketHorizon(source, null)
+    expect(cleared).not.toContain('horizon:')
+    expect(cleared).toContain('order: 188')
+    expect(cleared).toContain('type: [feature')
+  })
+
+  it('removes the key of a frontmatter that holds it in a flow mapping', () => {
+    const source = `---
+{order: 188, horizon: week}
+---
+
+# A ticket
+`
+    const cleared = setTicketHorizon(source, null)
+    expect(ticketHorizon(cleared)).toBeNull()
+    expect(cleared).toContain('order: 188')
+  })
 })
 
 describe('the order of the horizons', () => {
