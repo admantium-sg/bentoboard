@@ -50,6 +50,16 @@ horizon: week
 The body of the ticket.
 `
 
+const TICKET_OF_THE_OTHER_HORIZON = `---
+order: 2
+priority: medium
+type: feature
+horizon: month
+---
+
+# DEMO-002 The second ticket
+`
+
 async function git(args: string[], cwd: string): Promise<string> {
   const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
   return stdout
@@ -73,7 +83,7 @@ async function cloneFixture(): Promise<string> {
   await writeFile(path.join(seedDir, 'bentoboard', 'projects', 'demo', 'to-do', 'DEMO-001-first-ticket.md'), TICKET)
   await writeFile(
     path.join(seedDir, 'bentoboard', 'projects', 'demo', 'backlog', 'DEMO-002-second-ticket.md'),
-    '---\norder: 2\n---\n\n# DEMO-002 The second ticket\n'
+    TICKET_OF_THE_OTHER_HORIZON
   )
   await git(['add', '--', 'bentoboard'], seedDir)
   await git(
@@ -121,11 +131,8 @@ function registryOf(repoDir: string): string[] {
 }
 
 /** The horizon of a ticket, read from the key of its frontmatter. */
-function horizonOfTicket(repoDir: string): string | null {
-  const content = readFileSync(
-    path.join(repoDir, 'bentoboard', 'projects', 'demo', 'to-do', 'DEMO-001-first-ticket.md'),
-    'utf-8'
-  )
+function horizonOfTicket(repoDir: string, file = 'to-do/DEMO-001-first-ticket.md'): string | null {
+  const content = readFileSync(path.join(repoDir, 'bentoboard', 'projects', 'demo', file), 'utf-8')
   const match = content.match(/^horizon:\s*(.+)$/m)
   return match === null ? null : (match[1] ?? '').trim()
 }
@@ -170,7 +177,7 @@ describe('the horizons of the workspace', () => {
     const week = body.horizons.find((horizon: { name: string }) => horizon.name === 'week')
     expect(week.tickets.map((ticket: { id: string }) => ticket.id)).toEqual(['DEMO-001'])
     const month = body.horizons.find((horizon: { name: string }) => horizon.name === 'month')
-    expect(month.tickets).toEqual([])
+    expect(month.tickets.map((ticket: { id: string }) => ticket.id)).toEqual(['DEMO-002'])
   })
 
   it('creates a horizon with a name', async () => {
@@ -207,6 +214,8 @@ describe('the horizons of the workspace', () => {
     expect(response.status).toBe(200)
     expect(registryOf(activeRepoDir)).toEqual(['sprint', 'month'])
     expect(horizonOfTicket(activeRepoDir)).toBe('sprint')
+    // the ticket of the other horizon keeps its horizon
+    expect(horizonOfTicket(activeRepoDir, 'backlog/DEMO-002-second-ticket.md')).toBe('month')
   })
 
   it('reports a horizon that does not exist', async () => {
