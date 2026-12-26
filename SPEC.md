@@ -311,6 +311,8 @@ The rule lives in one module, `src/lib/kanban-order.ts`. It holds pure functions
 | POST | `/api/kanban/ticket/[project]/[id]/order` | Writes the rank of a ticket into its lane. The body carries the index the card takes in the lane, counted from the top. The route writes the rank between the two neighbours and commits the file of the card — one file, one commit. Refuses the two terminal lanes (400), they are ordered by their date. |
 | POST | `/api/kanban/project/[slug]/order` | Writes the order of a project into the frontmatter of its `project.md`. The body carries the index the project takes in the list, counted from the top. The route reads the projects from the repository, writes the order between the two neighbours and commits the file of the project — one file, one commit. |
 | GET | `/api/kanban/stats?project=` | Returns totals, counts per phase, task completion, priority counts and the average task completion percentage. |
+| GET | `/api/kanban/horizons` | Lists the horizons of the workspace with their members — the tickets of every board that carry the `horizon` key. |
+| POST | `/api/kanban/horizons` | Creates, renames, removes or reorders a horizon. The rename writes the new name into the registry and into the `horizon` key of every member ticket, the removal takes the key out of its members — the tickets stay. |
 
 #### The order of the projects
 
@@ -356,6 +358,17 @@ The rule lives in one module, `src/lib/project-order.ts`. It holds pure function
 Shows the id, phase, symbol, task count, the rendered markdown, and the full phase history table. **Edit** switches to a plain textarea; **Save** posts the content with the hash that was loaded, and a 409 shows "File has been modified since you started editing". Retrying uses the hash returned with the 409.
 
 The boxes of the rendered markdown are controls: a click flips the marker of that line in the file of the ticket and writes it through the content endpoint, the same way the board does.
+
+### 6.6 The horizons of the workspace
+
+A horizon is a first-level entity of the workspace, next to the boards: it has a name, it holds tickets of every board, it can be empty, and it is renamed and removed like any other object.
+
+- **The registry of the horizons** is one file of the workspace, `bentoboard/horizons.md`. Its frontmatter carries the list of the names (`horizons`), the position of a name in the list is the order of the horizon. A workspace that is created today starts with `week`, `month` and `future`, in that order.
+- **The membership of a horizon** is the `horizon` key of the frontmatter of the ticket — the file is the truth, git is the history, every other tool reads it. The registry holds the names and their order only.
+- The list of the horizons sits in the Projects section below the cards of the projects: a full-width row per horizon with its name, its tickets in the lanes of the board and the buttons that create, rename, remove and move it. A **drag** moves a horizon to another place of the order, the same way the cards of a lane move.
+- A rename writes the new name into the registry and into the `horizon` key of every member ticket, one commit. The removal writes the key out of its members — the tickets stay on their board.
+- **A write reads the file of the member at the moment of the write**, so a file that changed in the meantime keeps the change of the user.
+- The horizons are for the human user: the automatic flow ignores them and keeps its absolute order (the kind, the priority, the number).
 
 ---
 
@@ -608,6 +621,8 @@ The status codes: **400** for a malformed request (a missing parameter, a body t
 | POST | `/api/kanban/ticket/[project]/[id]/phase` | path `project`, `id`; body `phase`, `notes` — the notes are optional | `{ "success": boolean, "id": string, "fromPhase": string, "toPhase": string, "notes": string, "filePath": string, "modifiedAt": string }` | 400 the project or the id is invalid, the body is not JSON, the phase is unknown or the notes are not a string, 404 the ticket does not exist, 409 a ticket with that name already sits in the target phase, 403 a symlink out of the workspace, 401 no session, 409 no repository connected, 500 |
 | POST | `/api/kanban/ticket/[project]/[id]/order` | path `project`, `id`; body `index` — the zero-based place in the lane | `{ "success": boolean, "id": string, "phase": string, "order": number, "normalized": boolean, "changed": number }` | 400 the project or the id is invalid, the body is not JSON, the index is not a number or the lane is a terminal one, 404 the ticket does not exist, 401 no session, 409 no repository connected, 500 |
 | POST | `/api/kanban/project/[slug]/order` | path `slug` — the project to move; body `index` — the zero-based place in the list of the overview | `{ "success": boolean, "slug": string, "order": number, "normalized": boolean, "changed": number }` | 400 the slug is invalid, the body is not JSON or the index is not a number, 404 the project does not exist, 401 no session, 409 no repository connected, 500 |
+| GET | `/api/kanban/horizons` | — | `{ "horizons": [{ "name": string, "tickets": [{ "id": string, "project": string, "phase": string, "title": string }] }] }` | 401 no session, 409 no repository connected, 500 |
+| POST | `/api/kanban/horizons` | body `action` — `create`, `rename`, `remove` or `reorder`; `name` — the horizon to write; `newName` — the new name of a rename; `index` — the zero-based place of a reorder | `{ "success": boolean, "horizons": [{ "name": string, "tickets": [{ "id": string, "project": string, "phase": string, "title": string }] }] }` | 400 the body is not JSON, the name is not a plain name, the action is unknown or the index is not a number, 404 the horizon does not exist, 409 the horizon already exists, 401 no session, 409 no repository connected, 500 |
 | GET | `/api/kanban/stats` | query `project` — the project to count | `{ "project": string, "stats": { "total": number, "byPhase": { "phase": number }, "completedTasks": number, "totalTasks": number, "byPriority": { "priority": number }, "averageTaskCompletion": number } }` | 400 the project is missing or not a safe segment, 404 the project does not exist, 401 no session, 409 no repository connected, 500 |
 
 ### 12.6 The routes of the leave tracker

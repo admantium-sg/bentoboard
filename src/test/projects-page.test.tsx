@@ -39,6 +39,13 @@ function project(slug: string, extra: Partial<Project> = {}): Project {
 /** The list of the boards grows with every created project. */
 function stubFetch(boards: Project[] = []): ReturnType<typeof vi.fn> {
   const request = vi.fn(async (url: string, init?: RequestInit) => {
+    // the list of the horizons reads its own route
+    if (String(url).includes('/api/kanban/horizons')) {
+      return new Response(JSON.stringify({ horizons: [{ name: 'week', tickets: [] }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
     if (init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as { slug: string; type?: string; repo?: string }
       const created = project(body.slug, { type: body.type ?? null, repo: body.repo ?? null })
@@ -261,6 +268,19 @@ describe('the card of a project', () => {
     await screen.findByText('charlie')
     const cards = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)
     expect(cards).toEqual(['Charlie', 'Alpha', 'Bravo'])
+  })
+
+  it('shows the list of the horizons below the cards of the projects', async () => {
+    stubFetch([project('alpha')])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    const heading = await screen.findByRole('heading', { name: 'Horizons', level: 2 })
+    const card = await screen.findByRole('heading', { level: 3 })
+
+    // the list of the horizons stands below the cards of the projects
+    expect(card.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('has a drag handle on every card', async () => {

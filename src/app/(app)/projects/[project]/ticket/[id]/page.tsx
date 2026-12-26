@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { useBentoStore } from '@/lib/store'
 import { Button } from '@/components/ui/Button'
@@ -10,6 +10,7 @@ import { ChevronLeft, Check, RotateCcw } from 'lucide-react'
 import Link from 'next/link'
 import { MarkdownView } from '@/components/markdown/MarkdownView'
 import { toggleTaskLine } from '@/lib/task-list'
+import { isValidHorizonName, setTicketHorizon, ticketHorizon } from '@/lib/horizon'
 
 export default function TicketDetailPage() {
   const params = useParams()
@@ -26,6 +27,9 @@ export default function TicketDetailPage() {
   const [savedContent, setSavedContent] = useState('')
   const [expectedHash, setExpectedHash] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [horizonNames, setHorizonNames] = useState<string[]>([])
+  const [newHorizonName, setNewHorizonName] = useState('')
+  const [isSavingHorizon, setIsSavingHorizon] = useState(false)
 
   useEffect(() => {
     if (!ticket) return
@@ -80,6 +84,32 @@ export default function TicketDetailPage() {
     loadTicket()
     return () => controller.abort()
   }, [project, ticketId, ticket, upsertTicket])
+
+  // The horizons of the workspace — the list is read once.
+  useEffect(() => {
+    let cancelled = false
+
+    async function fetchHorizons() {
+      try {
+        const res = await fetch('/api/kanban/horizons')
+        if (!res.ok) return
+        const data = await res.json()
+        if (cancelled) return
+        const names = (data.horizons || []).map((horizon: { name: string }) => horizon.name)
+        setHorizonNames(names.filter((name: unknown): name is string => typeof name === 'string'))
+      } catch (horizonError) {
+        if (!cancelled) console.error('Failed to fetch the horizons:', horizonError)
+      }
+    }
+
+    fetchHorizons()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // The horizon of the ticket comes from the frontmatter of its file.
+  const currentHorizon = useMemo(() => ticketHorizon(markdownContent), [markdownContent])
 
   if (!ticket) {
     return (
@@ -175,6 +205,92 @@ export default function TicketDetailPage() {
     }
   }
 
+  /**
+   * Write the horizon of the ticket into the file of the ticket.
+   *
+   * The file is written with the hash of the read, so a file that changed in
+   * the meantime is not overwritten.
+   */
+  async function writeHorizon(name: string | null) {
+    const content = setTicketHorizon(markdownContent, name)
+
+    try {
+      const res = await fetch(`/api/kanban/ticket/${project}/${ticketId}/content`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content, expectedHash }),
+      })
+
+      if (res.status === 409) {
+        const data = await res.json().catch(() => ({}))
+        if (typeof data.currentHash === 'string') setExpectedHash(data.currentHash)
+        showError(data.message || 'Ticket changed since it was read')
+        return
+      }
+      if (!res.ok) {
+        showError('Failed to save the horizon')
+        return
+      }
+
+      const data = await res.json().catch(() => ({}))
+      setMarkdownContent(content)
+      setSavedContent(content)
+      setExpectedHash(data.hash ?? null)
+      upsertTicket({ ...ticket, modifiedAt: data.modifiedAt || new Date().toISOString() })
+    } catch (horizonError) {
+      showError(horizonError instanceof Error ? horizonError.message : 'Failed to save the horizon')
+    }
+  }
+
+  /** Set the horizon of the ticket — `null` clears it. */
+  async function handleSetHorizon(name: string | null) {
+    setIsSavingHorizon(true)
+    try {
+      await writeHorizon(name)
+    } finally {
+      setIsSavingHorizon(false)
+    }
+  }
+
+  /** Create a new horizon and put the ticket into it. */
+  async function handleCreateHorizon() {
+    const name = newHorizonName.trim()
+    if (!isValidHorizonName(name)) {
+      showError('A horizon needs a name of letters, numbers, dashes or underscores')
+      return
+    }
+
+    setIsSavingHorizon(true)
+    try {
+      const res = await fetch('/api/kanban/horizons', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create', name }),
+      })
+      const data = await res.json().catch(() => ({}))
+      // A horizon that exists already (409) is not an error here — the ticket
+      // is put into it all the same.
+      if (!res.ok && res.status !== 409) {
+        showError(typeof data.error === 'string' ? data.error : 'The horizon could not be created')
+        return
+      }
+      setHorizonNames((names) => (names.includes(name) ? names : [...names, name]))
+      setNewHorizonName('')
+      await writeHorizon(name)
+    } catch (createError) {
+      showError(createError instanceof Error ? createError.message : 'The horizon could not be created')
+    } finally {
+      setIsSavingHorizon(false)
+    }
+  }
+
+  // The horizons of the workspace — the horizon of the ticket is in the list
+  // too, even when the registry does not know it (anymore).
+  const horizonOptions =
+    currentHorizon !== null && !horizonNames.includes(currentHorizon)
+      ? [...horizonNames, currentHorizon]
+      : horizonNames
+
   const taskCount = ticket.tasks?.length || 0
   const completedCount = ticket.tasks?.filter((t) => t.checked).length || 0
   const allTasksComplete = taskCount === 0 || completedCount === taskCount
@@ -218,7 +334,7 @@ export default function TicketDetailPage() {
         </div>
       </div>
 
-      <div className="flex items-center gap-2 mb-4">
+      <div className="flex items-center gap-2 mb-4 flex-wrap">
         <span
           className="px-3 py-1 rounded-full text-[12px] font-semibold"
           style={{ background: 'var(--accent-muted)', color: 'var(--accent-text)' }}
@@ -240,6 +356,43 @@ export default function TicketDetailPage() {
             {completedCount}/{taskCount} tasks
           </span>
         )}
+        {/* The horizon of the ticket: a horizon of the workspace or none. */}
+        <div className="flex items-center gap-2 ml-2">
+          <label htmlFor="ticket-horizon" className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+            Horizon
+          </label>
+          <select
+            id="ticket-horizon"
+            value={currentHorizon ?? ''}
+            onChange={(e) => void handleSetHorizon(e.target.value === '' ? null : e.target.value)}
+            disabled={isSavingHorizon}
+            className="input-glass px-2 py-1 text-[13px]"
+            aria-label="Horizon of the ticket"
+          >
+            <option value="">no horizon</option>
+            {horizonOptions.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+          <input
+            id="ticket-horizon-new"
+            type="text"
+            value={newHorizonName}
+            onChange={(e) => setNewHorizonName(e.target.value)}
+            placeholder="new horizon"
+            className="input-glass px-2 py-1 text-[13px] w-32"
+            aria-label="Name of a new horizon"
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleCreateHorizon}
+            loading={isSavingHorizon}
+            disabled={isSavingHorizon || !isValidHorizonName(newHorizonName.trim())}
+          >
+            Set
+          </Button>
+        </div>
       </div>
 
       {isEditing ? (
@@ -249,6 +402,7 @@ export default function TicketDetailPage() {
             onChange={(e) => setMarkdownContent(e.target.value)}
             className="input-glass w-full min-h-[500px] font-mono text-[13px] leading-relaxed p-4"
             placeholder="Enter markdown content..."
+            aria-label="The markdown of the ticket"
           />
           <div className="glass-card p-4 text-[13px]" style={{ color: 'var(--text-muted)' }}>
             Tip: Use markdown syntax for formatting. Tasks use - [x] / - [ ] syntax.
