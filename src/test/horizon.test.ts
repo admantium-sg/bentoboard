@@ -235,6 +235,22 @@ type: [feature
     expect(written).toContain('# A ticket')
   })
 
+  it('writes the key into a frontmatter that holds no map', () => {
+    const source = `---
+- a
+- b
+---
+
+# A ticket
+`
+    // The block is no map: the key is written as a line of it, so the lines of
+    // the block survive the write.
+    const written = setTicketHorizon(source, 'week')
+    expect(written).toContain('- a')
+    expect(written).toContain('horizon: week')
+    expect(written).toContain('# A ticket')
+  })
+
   it('keeps the comments and the quoting of a frontmatter that holds the key in a flow mapping', () => {
     const source = `---
 {order: 188, title: "The: ticket", horizon: week} # the keys of the ticket

@@ -216,16 +216,18 @@ export async function POST(request: NextRequest) {
 
       // The registry of the horizons and the members of a horizon are written
       // as one transaction as far as it can be: a step that fails restores the
-      // files it changed.
+      // files it changed — the registry and the members, in both directions.
       //
-      // A rename writes the registry before the members: the new name and the
-      // old one stand next to each other in the list, so a ticket that names
-      // the old horizon stays covered while the members are written, and a
-      // ticket that already names the new horizon finds it there too. A
-      // process that dies in the middle leaves the old name behind as an empty
-      // horizon — the reverse state, a ticket that names a horizon the
-      // registry does not carry, never comes to be.
+      // The order of the writes leaves no ticket that names a horizon the
+      // registry does not carry: a rename writes the registry first and puts
+      // the old name next to the new one, so a ticket of the old horizon stays
+      // covered while the members are written; a remove writes the members
+      // first, so a ticket of the removed horizon names nothing while the
+      // registry still carries it. A horizon without a member is the lesser
+      // evil.
       const registryPath = path.join(workspaceRoot, HORIZONS_FILE)
+      // The content of the registry before the write: the file goes back to it
+      // when a step of the write fails.
       const registryExisted = fs.existsSync(registryPath)
       const previousRegistry = registry.content
       const memberPaths: string[] = []
@@ -234,10 +236,9 @@ export async function POST(request: NextRequest) {
 
       try {
         if (action === 'rename') {
-          // The new name enters the registry before the members are written:
-          // a ticket never names a horizon that the registry does not carry.
-          // The old name stands next to it until the members are written, so a
-          // ticket that still names the old horizon stays inside the registry.
+          // The new name enters the registry before the members are written and
+          // the old name stands next to it: a ticket never names a horizon that
+          // the registry does not carry.
           writeAtomic(registryPath, horizonsFileContent(renameHorizonWithBoth(names, name, newName), previousRegistry))
           registryChanged = true
         }
@@ -264,6 +265,11 @@ export async function POST(request: NextRequest) {
         // content they had, so the registry and the tickets do not drift apart.
         // A restore that fails does not stop the other restores, and the error
         // of the failed step is the one that is reported.
+        //
+        // The members go back first: a ticket that names the old horizon again
+        // is covered by the registry as long as it carries the old name.
+        //
+        // The rollback covers a failed write, not a crash between two writes.
         for (const file of restoreMembers) {
           try {
             writeAtomic(file.filePath, file.content)
@@ -331,7 +337,9 @@ function writeAtomic(filePath: string, content: string): void {
  * The file of a member is read at the moment of the write, so a change of the
  * user that is not committed yet stays in the file. The git paths of the files
  * that changed come back, the content of every written file is collected in
- * `restore`, so a failed step of the write can put them back.
+ * `restore`, so a failed step of the write can put them back — a member that
+ * cannot be written leaves the members before it written, so they are put back
+ * as well.
  */
 async function writeMembers(
   repo: GitRepo,

@@ -296,6 +296,8 @@ order: 3\npriority: medium\ntype: feature\nhorizon: week\n---\n\n# DEMO-003 The 
 
     // The folder of the other member cannot be written.
     const toDo = path.join(activeRepoDir, 'bentoboard', 'projects', 'demo', 'to-do')
+    const registryPath = path.join(activeRepoDir, 'bentoboard', 'horizons.md')
+    const registryBefore = readFileSync(registryPath, 'utf-8')
     chmodSync(toDo, 0o555)
     try {
       const response = await horizonsRoute.POST(postRequest({ action: 'rename', name: 'week', newName: 'sprint' }))
@@ -304,7 +306,8 @@ order: 3\npriority: medium\ntype: feature\nhorizon: week\n---\n\n# DEMO-003 The 
       chmodSync(toDo, 0o755)
     }
 
-    // The registry keeps the old name and every member keeps its key.
+    // The registry keeps its old names and every member keeps its key.
+    expect(readFileSync(registryPath, 'utf-8')).toBe(registryBefore)
     expect(registryOf(activeRepoDir)).toEqual(['week', 'month'])
     expect(horizonOfTicket(activeRepoDir, 'backlog/DEMO-003-third-ticket.md')).toBe('week')
     expect(horizonOfTicket(activeRepoDir)).toBe('week')
@@ -316,6 +319,8 @@ order: 3\npriority: medium\ntype: feature\nhorizon: week\n---\n\n# DEMO-003 The 
     // The folder of the registry cannot be written: the write of the file
     // fails, the folder of the members stays writable.
     const bentoboard = path.join(activeRepoDir, 'bentoboard')
+    const registryPath = path.join(bentoboard, 'horizons.md')
+    const registryBefore = readFileSync(registryPath, 'utf-8')
     chmodSync(bentoboard, 0o555)
     try {
       const response = await horizonsRoute.POST(postRequest({ action: 'remove', name: 'week' }))
@@ -326,6 +331,7 @@ order: 3\npriority: medium\ntype: feature\nhorizon: week\n---\n\n# DEMO-003 The 
 
     // The member keeps its old key and the registry keeps its names.
     expect(horizonOfTicket(activeRepoDir)).toBe('week')
+    expect(readFileSync(registryPath, 'utf-8')).toBe(registryBefore)
     expect(registryOf(activeRepoDir)).toEqual(['week', 'month'])
   })
 

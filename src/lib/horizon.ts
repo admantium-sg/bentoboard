@@ -200,8 +200,13 @@ export function setTicketHorizon(content: string, horizon: string | null): strin
     // and the other keys keep their place.
     const appended = blockWithKey(block, name)
     if (carriesKey(appended, name)) return appended
-    const document = setFrontmatterValue(content, HORIZON_KEY, name)
-    return carriesKey(document, name) ? document : appended
+    try {
+      const document = setFrontmatterValue(content, HORIZON_KEY, name)
+      if (carriesKey(document, name)) return document
+    } catch {
+      // The block is no map: the line keeps the block readable.
+    }
+    return appended
   }
 
   const lines =
