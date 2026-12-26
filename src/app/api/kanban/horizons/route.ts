@@ -119,13 +119,18 @@ export async function GET(request: NextRequest) {
     const workspaceRoot = workspace.repo.dir
     const repo = workspace.repo
 
-    const { names } = await readRegistry(repo, workspaceRoot)
-    const members = await readMembers(repo, workspaceRoot)
+    // The read waits for a write of the workspace that is running: a rename
+    // writes the registry and the member files, and a read in between would
+    // see the new names with the old members.
+    const horizons = await runSerialized(workspaceRoot, async () => {
+      const { names } = await readRegistry(repo, workspaceRoot)
+      const members = await readMembers(repo, workspaceRoot)
 
-    const horizons: HorizonInfo[] = names.map((name) => ({
-      name,
-      tickets: members.filter((member) => member.horizon === name),
-    }))
+      return names.map((name) => ({
+        name,
+        tickets: members.filter((member) => member.horizon === name),
+      }))
+    })
 
     return NextResponse.json({ horizons })
   } catch (error) {

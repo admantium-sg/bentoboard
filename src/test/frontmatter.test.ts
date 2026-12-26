@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { frontmatterTitle, splitFrontmatter } from '../lib/frontmatter'
+import { frontmatterTitle, setFrontmatterValue, splitFrontmatter } from '../lib/frontmatter'
 
 describe('the frontmatter of a markdown file', () => {
   it('separates the fields from the body', () => {
@@ -122,5 +122,51 @@ describe('the title of a file with frontmatter', () => {
   it('falls back when the file has no frontmatter', () => {
     const { fields } = splitFrontmatter('# Body\n')
     expect(frontmatterTitle(fields, 'fallback')).toBe('fallback')
+  })
+})
+
+describe('a value in the frontmatter of a markdown file', () => {
+  it('writes the value and keeps the other keys', () => {
+    const content = ['---', 'order: 188', 'type: feature', '---', '', '# A ticket', ''].join('\n')
+
+    const written = setFrontmatterValue(content, 'horizon', 'week')
+
+    const { fields } = splitFrontmatter(written)
+    expect(fields).toEqual([
+      { key: 'order', value: 188 },
+      { key: 'type', value: 'feature' },
+      { key: 'horizon', value: 'week' },
+    ])
+    expect(written).toContain('# A ticket')
+  })
+
+  it('keeps the comments and the quoting of the other keys', () => {
+    const content = ['---', '# the order of the card', 'title: "The: ticket"', '---', '', '# A ticket', ''].join(
+      '\n'
+    )
+
+    const written = setFrontmatterValue(content, 'horizon', 'week')
+
+    expect(written).toContain('# the order of the card')
+    expect(written).toContain('"The: ticket"')
+  })
+
+  it('removes the key when the value is null', () => {
+    const content = ['---', 'order: 188', 'horizon: week', '---', '', '# A ticket', ''].join('\n')
+
+    const written = setFrontmatterValue(content, 'horizon', null)
+
+    const { fields } = splitFrontmatter(written)
+    expect(fields).toEqual([{ key: 'order', value: 188 }])
+  })
+
+  it('leaves a file without a frontmatter alone', () => {
+    expect(setFrontmatterValue('# A ticket\n', 'horizon', 'week')).toBe('# A ticket\n')
+  })
+
+  it('leaves a broken frontmatter alone', () => {
+    const content = ['---', 'horizon: [week', 'order: 188', '---', '', '# A ticket', ''].join('\n')
+
+    expect(setFrontmatterValue(content, 'horizon', 'month')).toBe(content)
   })
 })

@@ -1,6 +1,6 @@
 import { stringify as stringifyYaml } from 'yaml'
 
-import { splitFrontmatter } from './frontmatter'
+import { setFrontmatterValue, splitFrontmatter } from './frontmatter'
 
 /**
  * The horizons of the workspace.
@@ -231,22 +231,12 @@ export function setTicketHorizon(content: string, horizon: string | null): strin
 
 /**
  * Write the key of the horizon into a frontmatter that carries it in a shape no
- * line matches — a flow mapping, for example. The block is written again from
- * its fields.
+ * line matches — a flow mapping, for example. The block is read as a YAML
+ * document and written again from it, so the comments and the quoting of the
+ * other keys survive the write.
  */
 function setFrontmatterField(content: string, name: string | null): string {
-  const { fields, body } = splitFrontmatter(content)
-  if (fields === null) return content
-
-  const all: Record<string, unknown> = {}
-  for (const field of fields) {
-    if (field.key === HORIZON_KEY) continue
-    all[field.key] = field.value
-  }
-  if (name !== null) all[HORIZON_KEY] = name
-
-  const yaml = stringifyYaml(all, { lineWidth: 0 }).replace(/\n+$/, '')
-  return `---\n${yaml}\n---\n\n${body.replace(/^\s+/, '')}`.replace(/\n+$/, '\n')
+  return setFrontmatterValue(content, HORIZON_KEY, name)
 }
 
 /** A name that is not in the list yet is added at its end. */

@@ -1,4 +1,4 @@
-import { parse as parseYaml } from 'yaml'
+import { parse as parseYaml, parseDocument, type Document } from 'yaml'
 
 /**
  * The frontmatter of a markdown file.
@@ -69,6 +69,46 @@ export function splitFrontmatter(content: string): Frontmatter {
 
   const fields = Object.entries(parsed as Record<string, unknown>).map(([key, value]) => ({ key, value }))
   return { fields, body, raw: null, error: null }
+}
+
+/**
+ * Write a value into the frontmatter of a file without touching the other keys.
+ *
+ * The block is read as a YAML document and written again from it, so a comment,
+ * a quoting and the shape of the other keys survive the write. A block that
+ * cannot be read comes back unchanged — a write never throws the data of a
+ * file away.
+ *
+ * A value of `null` removes the key.
+ */
+export function setFrontmatterValue(content: string, key: string, value: unknown): string {
+  const opening = OPENING_FENCE.exec(content)
+  if (opening === null) return content
+
+  const rest = content.slice(opening[0].length)
+  const closing = CLOSING_FENCE.exec(rest)
+  if (closing === null) return content
+
+  const raw = rest.slice(0, closing.index).replace(/\r?\n$/, '')
+  const document = parseYamlDocument(raw)
+  if (document === null) return content
+
+  if (value === null) document.delete(key)
+  else document.set(key, value)
+
+  const yaml = document.toString().replace(/\n+$/, '')
+  return `${content.slice(0, opening[0].length)}${yaml}\n${rest.slice(closing.index)}`
+}
+
+/** The block of a frontmatter as a YAML document, null when it cannot be read. */
+function parseYamlDocument(raw: string): Document | null {
+  try {
+    const document = parseDocument(raw)
+    if (document.errors.length > 0) return null
+    return document
+  } catch {
+    return null
+  }
 }
 
 /**

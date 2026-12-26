@@ -197,6 +197,20 @@ type: [feature
     expect(ticketHorizon(cleared)).toBeNull()
     expect(cleared).toContain('order: 188')
   })
+
+  it('keeps the comments and the quoting of a frontmatter that holds the key in a flow mapping', () => {
+    const source = `---
+{order: 188, title: "The: ticket", horizon: week} # the keys of the ticket
+---
+
+# A ticket
+`
+    const written = setTicketHorizon(source, 'month')
+    expect(ticketHorizon(written)).toBe('month')
+    expect(written).toContain('# the keys of the ticket')
+    expect(written).toContain('"The: ticket"')
+    expect(written).toContain('order: 188')
+  })
 })
 
 describe('the order of the horizons', () => {
