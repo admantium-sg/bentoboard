@@ -1,0 +1,276 @@
+import { NextRequest, NextResponse } from 'next/server'
+import 'server-only'
+import fs from 'fs'
+import path from 'path'
+
+import { BOARD_ROOT, HORIZONS_FILE } from '@/lib/board'
+import { commitAndPublish } from '@/lib/git/publish'
+import { runSerialized } from '@/lib/git/queue'
+import { headFile, readBlob, runGit, type GitRepo } from '@/lib/git/repo'
+import { listProjects } from '@/lib/git/project-source'
+import { ticketFiles } from '@/lib/git/ticket-source'
+import {
+  addHorizon,
+  horizonsFileContent,
+  isValidHorizonName,
+  moveHorizon,
+  parseHorizons,
+  removeHorizon,
+  renameHorizon,
+  setTicketHorizon,
+  ticketHorizon,
+} from '@/lib/horizon'
+import { parseTicketMarkdown } from '@/lib/parsers/ticketParser'
+import { isPhase } from '@/lib/phases'
+import { gitPathFor, uuidTempPath, unsafePathStatus } from '@/lib/path-guard'
+import { readJsonObject } from '@/lib/security'
+import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
+
+interface HorizonTicket {
+  id: string
+  project: string
+  phase: string
+  title: string
+  /** The horizon of the ticket — the key of its frontmatter. */
+  horizon: string
+}
+
+interface HorizonInfo {
+  name: string
+  tickets: HorizonTicket[]
+}
+
+/**
+ * The registry of the horizons of the workspace, read from HEAD.
+ *
+ * A workspace without the file holds no horizon — the file is created with the
+ * first write.
+ */
+async function readRegistry(repo: GitRepo): Promise<{ names: string[]; content: string }> {
+  const file = await headFile(repo, HORIZONS_FILE)
+  if (file === null) return { names: [], content: '' }
+  try {
+    const content = await readBlob(repo, file.oid)
+    return { names: parseHorizons(content), content }
+  } catch {
+    return { names: [], content: '' }
+  }
+}
+
+/**
+ * The tickets that carry a horizon, read from HEAD.
+ *
+ * The membership of a ticket is the `horizon` key of its frontmatter — the
+ * tickets of every board are read, a horizon crosses the boards.
+ */
+async function readMembers(repo: GitRepo, workspaceRoot: string): Promise<HorizonTicket[]> {
+  const members: HorizonTicket[] = []
+
+  for (const source of await listProjects(repo, workspaceRoot)) {
+    const files = await ticketFiles(workspaceRoot, `${BOARD_ROOT}/${source.slug}`)
+    for (const file of files) {
+      const horizon = ticketHorizon(file.content)
+      if (horizon === null) continue
+
+      const phase = file.relativePath.split('/')[0] ?? ''
+      const filePath = path.join(workspaceRoot, BOARD_ROOT, source.slug, file.relativePath)
+      const parsed = parseTicketMarkdown(file.content, filePath, {
+        phase: isPhase(phase) ? phase : undefined,
+        project: source.slug,
+      })
+      if (parsed.ticket === undefined) continue
+
+      members.push({
+        id: parsed.ticket.id,
+        project: source.slug,
+        phase,
+        title: parsed.ticket.title,
+        horizon,
+      })
+    }
+  }
+  return members
+}
+
+/**
+ * The horizons of the workspace with their members.
+ * GET /api/kanban/horizons
+ */
+export async function GET(request: NextRequest) {
+  try {
+    const workspace = await workspaceGitForRequest(request)
+    const workspaceRoot = workspace.repo.dir
+    const repo = workspace.repo
+
+    const { names } = await readRegistry(repo)
+    const members = await readMembers(repo, workspaceRoot)
+
+    const horizons: HorizonInfo[] = names.map((name) => ({
+      name,
+      tickets: members.filter((member) => member.horizon === name),
+    }))
+
+    return NextResponse.json({ horizons })
+  } catch (error) {
+    const unsafeStatus = unsafePathStatus(error)
+    if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
+    if (error instanceof HttpError) return httpErrorResponse(error)
+    console.error('Error in GET /api/kanban/horizons:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
+
+/**
+ * The horizons of the workspace: create, rename, remove and reorder.
+ * POST /api/kanban/horizons
+ * Body: { action: 'create' | 'rename' | 'remove' | 'reorder', name, newName?, index? }
+ */
+export async function POST(request: NextRequest) {
+  try {
+    const body = await readJsonObject(request)
+    if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+
+    const action = body.action
+    const name = typeof body.name === 'string' ? body.name.trim() : ''
+    if (!isValidHorizonName(name)) {
+      return NextResponse.json({ error: 'A valid horizon name is required' }, { status: 400 })
+    }
+
+    const newName = typeof body.newName === 'string' ? body.newName.trim() : ''
+    if (action === 'rename' && !isValidHorizonName(newName)) {
+      return NextResponse.json({ error: 'A valid horizon name is required' }, { status: 400 })
+    }
+    const index = body.index
+    if (action === 'reorder' && (typeof index !== 'number' || !Number.isFinite(index) || index < 0)) {
+      return NextResponse.json({ error: 'A valid index is required' }, { status: 400 })
+    }
+    const targetIndex = typeof index === 'number' ? index : 0
+
+    const workspace = await workspaceGitForRequest(request)
+    const workspaceRoot = workspace.repo.dir
+    const repo = workspace.repo
+
+    return await runSerialized(workspaceRoot, async () => {
+      const registry = await readRegistry(repo)
+      const names = registry.names
+
+      let next: string[]
+      let message = ''
+
+      if (action === 'create') {
+        if (names.includes(name)) {
+          return NextResponse.json({ error: 'The horizon already exists' }, { status: 409 })
+        }
+        next = addHorizon(names, name)
+        message = `feat(kanban): create the horizon ${name}`
+      } else if (action === 'rename') {
+        if (!names.includes(name)) {
+          return NextResponse.json({ error: 'Horizon not found' }, { status: 404 })
+        }
+        if (names.includes(newName)) {
+          return NextResponse.json({ error: 'The horizon already exists' }, { status: 409 })
+        }
+        next = renameHorizon(names, name, newName)
+        message = `feat(kanban): rename the horizon ${name} to ${newName}`
+      } else if (action === 'remove') {
+        if (!names.includes(name)) {
+          return NextResponse.json({ error: 'Horizon not found' }, { status: 404 })
+        }
+        next = removeHorizon(names, name)
+        message = `feat(kanban): remove the horizon ${name}`
+      } else if (action === 'reorder') {
+        if (!names.includes(name)) {
+          return NextResponse.json({ error: 'Horizon not found' }, { status: 404 })
+        }
+        next = moveHorizon(names, name, targetIndex)
+        message = `feat(kanban): reorder the horizons`
+      } else {
+        return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
+      }
+
+      // The registry of the horizons.
+      const registryPath = path.join(workspaceRoot, HORIZONS_FILE)
+      writeAtomic(registryPath, horizonsFileContent(next, registry.content))
+
+      // The tickets of a horizon that is renamed or removed: the key of every
+      // member is written again — the file is read at the moment of the write,
+      // so a file that changed in the meantime keeps the change of the user.
+      const memberPaths: string[] = []
+      if (action === 'rename' || action === 'remove') {
+        const written = await writeMembers(repo, workspaceRoot, name, action === 'rename' ? newName : null)
+        memberPaths.push(...written)
+      }
+
+      const gitPaths = [gitPathFor(workspaceRoot, registryPath), ...memberPaths]
+      const status = await runGit(repo, ['status', '--porcelain', '-z', '--no-renames', '--', ...gitPaths])
+      const changed = status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3))
+      if (changed.length > 0) {
+        await commitAndPublish(workspace, changed, message)
+      }
+
+      // The list is read again after the write, so the answer carries the
+      // members of every horizon as they are now.
+      const after = await readRegistry(repo)
+      const afterMembers = await readMembers(repo, workspaceRoot)
+      const horizons: HorizonInfo[] = after.names.map((entry) => ({
+        name: entry,
+        tickets: afterMembers.filter((member) => member.horizon === entry),
+      }))
+      return NextResponse.json({ success: true, horizons })
+    })
+  } catch (error) {
+    const unsafeStatus = unsafePathStatus(error)
+    if (unsafeStatus) return NextResponse.json({ error: 'Invalid path' }, { status: unsafeStatus })
+    if (error instanceof HttpError) return httpErrorResponse(error)
+    console.error('Error in POST /api/kanban/horizons:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
+
+/** Write a file of the workspace without a half-written file in the working copy. */
+function writeAtomic(filePath: string, content: string): void {
+  const dir = path.dirname(filePath)
+  fs.mkdirSync(dir, { recursive: true })
+  const tempPath = uuidTempPath(dir, path.basename(filePath))
+  try {
+    fs.writeFileSync(tempPath, content, 'utf-8')
+    fs.renameSync(tempPath, filePath)
+  } catch (error) {
+    fs.rmSync(tempPath, { force: true })
+    throw error
+  }
+}
+
+/**
+ * Write the horizon of every member of a horizon.
+ *
+ * The file of a member is read at the moment of the write, so a change of the
+ * user that is not committed yet stays in the file. The git paths of the files
+ * that changed come back.
+ */
+async function writeMembers(
+  repo: GitRepo,
+  workspaceRoot: string,
+  name: string,
+  horizon: string | null
+): Promise<string[]> {
+  const written: string[] = []
+
+  for (const source of await listProjects(repo, workspaceRoot)) {
+    const files = await ticketFiles(workspaceRoot, `${BOARD_ROOT}/${source.slug}`)
+    for (const file of files) {
+      if (ticketHorizon(file.content) !== name) continue
+
+      const filePath = path.join(workspaceRoot, BOARD_ROOT, source.slug, file.relativePath)
+      // The file of the working copy is the truth — it can carry a change of
+      // the user that is not committed yet.
+      const current = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : file.content
+      const updated = setTicketHorizon(current, horizon)
+      if (updated === current) continue
+
+      writeAtomic(filePath, updated)
+      written.push(gitPathFor(workspaceRoot, filePath))
+    }
+  }
+  return written
+}

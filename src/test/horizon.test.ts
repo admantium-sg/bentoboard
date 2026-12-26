@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  addHorizon,
+  horizonsFileContent,
+  isValidHorizonName,
+  moveHorizon,
+  parseHorizons,
+  PRESET_HORIZONS,
+  removeHorizon,
+  renameHorizon,
+  setTicketHorizon,
+  ticketHorizon,
+} from '../lib/horizon'
+
+const REGISTRY = `---
+horizons:
+  - week
+  - month
+  - future
+---
+
+# Horizons
+
+The horizons of the workspace.
+`
+
+const TICKET = `---
+order: 188
+priority: medium
+type: feature
+source: "requested 2026-12-24"
+---
+
+# BENTO-188 Manage the Horizons
+
+## Description
+
+The body of the ticket.
+`
+
+describe('the registry of the horizons', () => {
+  it('reads the names in their order', () => {
+    expect(parseHorizons(REGISTRY)).toEqual(['week', 'month', 'future'])
+  })
+
+  it('holds no horizon without a registry', () => {
+    expect(parseHorizons('')).toEqual([])
+    expect(parseHorizons('# Horizons\n')).toEqual([])
+    expect(parseHorizons('---\nnames:\n  - week\n---\n')).toEqual([])
+  })
+
+  it('reads a name that is not a list', () => {
+    expect(parseHorizons('---\nhorizons: week\n---\n')).toEqual(['week'])
+  })
+
+  it('ignores a broken name', () => {
+    expect(parseHorizons('---\nhorizons:\n  - week\n  - ""\n  - 7\n---\n')).toEqual(['week'])
+  })
+
+  it('writes the names and keeps the body', () => {
+    const content = horizonsFileContent(['week', 'month', 'future'], REGISTRY)
+    expect(parseHorizons(content)).toEqual(['week', 'month', 'future'])
+    expect(content).toContain('# Horizons')
+  })
+
+  it('writes a registry that does not exist yet', () => {
+    const content = horizonsFileContent([...PRESET_HORIZONS])
+    expect(parseHorizons(content)).toEqual(['week', 'month', 'future'])
+  })
+})
+
+describe('the horizon of a ticket', () => {
+  it('reads the key of the frontmatter', () => {
+    expect(ticketHorizon(setTicketHorizon(TICKET, 'week'))).toBe('week')
+  })
+
+  it('belongs to no horizon without the key', () => {
+    expect(ticketHorizon(TICKET)).toBeNull()
+    expect(ticketHorizon('')).toBeNull()
+    expect(ticketHorizon('---\nhorizon: ""\n---\n')).toBeNull()
+  })
+
+  it('replaces the key when the file carries one', () => {
+    const once = setTicketHorizon(TICKET, 'week')
+    const twice = setTicketHorizon(once, 'month')
+    expect(ticketHorizon(twice)).toBe('month')
+    expect(twice).not.toContain('week')
+  })
+
+  it('removes the key when the horizon is cleared', () => {
+    const withHorizon = setTicketHorizon(TICKET, 'week')
+    const cleared = setTicketHorizon(withHorizon, null)
+    expect(ticketHorizon(cleared)).toBeNull()
+    expect(cleared).not.toContain('horizon:')
+  })
+
+  it('keeps the body and the other keys', () => {
+    const written = setTicketHorizon(TICKET, 'week')
+    expect(written).toContain('# BENTO-188 Manage the Horizons')
+    expect(written).toContain('## Description')
+    expect(written).toContain('order: 188')
+    expect(written).toContain('type: feature')
+  })
+
+  it('adds the key to a file without a frontmatter', () => {
+    const written = setTicketHorizon('# A ticket\n', 'week')
+    expect(ticketHorizon(written)).toBe('week')
+    expect(written).toContain('# A ticket')
+  })
+})
+
+describe('the order of the horizons', () => {
+  it('adds a name at its end', () => {
+    expect(addHorizon(['week'], 'month')).toEqual(['week', 'month'])
+    expect(addHorizon(['week'], 'week')).toEqual(['week'])
+  })
+
+  it('renames a horizon in its place', () => {
+    expect(renameHorizon(['week', 'month'], 'week', 'future')).toEqual(['future', 'month'])
+  })
+
+  it('removes a horizon and keeps the others', () => {
+    expect(removeHorizon(['week', 'month'], 'week')).toEqual(['month'])
+  })
+
+  it('moves a horizon to another place', () => {
+    expect(moveHorizon(['week', 'month', 'future'], 'week', 2)).toEqual(['month', 'future', 'week'])
+    expect(moveHorizon(['week', 'month'], 'week', 0)).toEqual(['week', 'month'])
+    expect(moveHorizon(['week', 'month'], 'month', 9)).toEqual(['week', 'month'])
+  })
+})
+
+describe('the name of a horizon', () => {
+  it('is a plain name', () => {
+    expect(isValidHorizonName('week')).toBe(true)
+    expect(isValidHorizonName('next-sprint_2')).toBe(true)
+  })
+
+  it('is not a path or an empty name', () => {
+    expect(isValidHorizonName('')).toBe(false)
+    expect(isValidHorizonName('a/b')).toBe(false)
+    expect(isValidHorizonName('a b')).toBe(false)
+    expect(isValidHorizonName('x'.repeat(41))).toBe(false)
+  })
+})

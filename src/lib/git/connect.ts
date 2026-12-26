@@ -5,12 +5,14 @@ import path from 'node:path'
 
 import {
   BOARD_ROOT,
+  HORIZONS_FILE,
   LEGACY_BOARD_ROOT,
   LEGACY_LEAVE_DB_FILE,
   LEGACY_ROOTS,
   WORKSPACE_DIR,
   WORKSPACE_ROOTS,
 } from '../board'
+import { horizonsFileContent, PRESET_HORIZONS } from '../horizon'
 import { AuthStore } from '../auth/session-store'
 import { PHASES, isPhase } from '../phases'
 import { isSafeSegment } from '../path-guard'
@@ -190,6 +192,11 @@ async function createWorkspaceFolders(repo: GitRepo, created: string[]): Promise
     await writeFile(path.join(dir, '.gitkeep'), '')
     created.push(`${folder}/.gitkeep`)
   }
+
+  // The registry of the horizons: the names and their order. A new workspace
+  // starts with the three horizons of the presets.
+  await writeFile(path.join(repo.dir, HORIZONS_FILE), horizonsFileContent([...PRESET_HORIZONS]), 'utf-8')
+  created.push(HORIZONS_FILE)
 }
 
 /**
