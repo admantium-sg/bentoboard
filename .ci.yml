@@ -1,3 +1,5 @@
 gate: hostinger
+bentoboard.project: bentoboard
+git.repo: github.com/admantium-sg/bentoboard
 development.domain: stage-bentoboard.admantium.com
 production.domain: bentoboard.admantium.com
