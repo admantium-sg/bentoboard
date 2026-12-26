@@ -19,7 +19,7 @@ import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
-import { isValidHorizonName } from '@/lib/horizon'
+import { isValidHorizonName, landsBeforeInList } from '@/lib/horizon'
 import { PHASES } from '@/lib/phases'
 
 /** A ticket that belongs to a horizon. */
@@ -310,7 +310,9 @@ export function HorizonList() {
 
     const activeRect = active.rect.current.translated
     const overRect = over.rect
-    const landsBefore = activeRect !== null && activeRect.top + activeRect.height / 2 < overRect.top + overRect.height / 2
+    const landsBefore =
+      activeRect !== null &&
+      landsBeforeInList({ y: activeRect.top + activeRect.height / 2 }, overRect)
     const targetIndex = landsBefore ? overIndex : overIndex + 1
 
     setIsBusy(true)

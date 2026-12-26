@@ -4,6 +4,7 @@ import {
   addHorizon,
   horizonsFileContent,
   isValidHorizonName,
+  landsBeforeInList,
   moveHorizon,
   parseHorizons,
   PRESET_HORIZONS,
@@ -142,5 +143,20 @@ describe('the name of a horizon', () => {
     expect(isValidHorizonName('a/b')).toBe(false)
     expect(isValidHorizonName('a b')).toBe(false)
     expect(isValidHorizonName('x'.repeat(41))).toBe(false)
+  })
+})
+
+describe('the place of a dropped horizon', () => {
+  it('lands before the target when the pointer is above its centre', () => {
+    expect(landsBeforeInList({ y: 40 }, { top: 50, height: 100 })).toBe(true)
+  })
+
+  it('lands after the target when the pointer is below its centre', () => {
+    expect(landsBeforeInList({ y: 120 }, { top: 50, height: 100 })).toBe(false)
+  })
+
+  it('lands after the target when the pointer is on its centre', () => {
+    // the centre of the target is the border: the pointer is not above it
+    expect(landsBeforeInList({ y: 100 }, { top: 50, height: 100 })).toBe(false)
   })
 })

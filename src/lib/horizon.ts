@@ -140,3 +140,18 @@ export function moveHorizon(names: string[], name: string, index: number): strin
   const target = Math.max(0, Math.min(Math.floor(index), rest.length))
   return [...rest.slice(0, target), name, ...rest.slice(target)]
 }
+
+/**
+ * The place a horizon lands when it is dropped on another one.
+ *
+ * The rows of the list are read top to bottom: the row lands before the row it
+ * was dropped on when the pointer is above its centre, after it otherwise.
+ *
+ * The rule is pure and free of node imports, so the browser and the tests use
+ * the same one — the same standard as the order of the projects, where the
+ * helper `landsBefore` of `src/lib/project-order.ts` carries the rule of the
+ * grid.
+ */
+export function landsBeforeInList(pointer: { y: number }, target: { top: number; height: number }): boolean {
+  return pointer.y < target.top + target.height / 2
+}
