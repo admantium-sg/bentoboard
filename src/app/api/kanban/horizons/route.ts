@@ -41,12 +41,22 @@ interface HorizonInfo {
 }
 
 /**
- * The registry of the horizons of the workspace, read from HEAD.
+ * The registry of the horizons of the workspace.
+ *
+ * The file of the working copy is the truth of a write: a registry that a user
+ * changed without committing keeps its change. A workspace whose working copy
+ * does not hold the file (a fresh clone) reads it from HEAD.
  *
  * A workspace without the file holds no horizon — the file is created with the
  * first write.
  */
-async function readRegistry(repo: GitRepo): Promise<{ names: string[]; content: string }> {
+async function readRegistry(repo: GitRepo, workspaceRoot: string): Promise<{ names: string[]; content: string }> {
+  const filePath = path.join(workspaceRoot, HORIZONS_FILE)
+  if (fs.existsSync(filePath)) {
+    const content = fs.readFileSync(filePath, 'utf-8')
+    return { names: parseHorizons(content), content }
+  }
+
   const file = await headFile(repo, HORIZONS_FILE)
   if (file === null) return { names: [], content: '' }
   try {
@@ -102,7 +112,7 @@ export async function GET(request: NextRequest) {
     const workspaceRoot = workspace.repo.dir
     const repo = workspace.repo
 
-    const { names } = await readRegistry(repo)
+    const { names } = await readRegistry(repo, workspaceRoot)
     const members = await readMembers(repo, workspaceRoot)
 
     const horizons: HorizonInfo[] = names.map((name) => ({
@@ -151,7 +161,7 @@ export async function POST(request: NextRequest) {
     const repo = workspace.repo
 
     return await runSerialized(workspaceRoot, async () => {
-      const registry = await readRegistry(repo)
+      const registry = await readRegistry(repo, workspaceRoot)
       const names = registry.names
 
       let next: string[]
@@ -210,7 +220,7 @@ export async function POST(request: NextRequest) {
 
       // The list is read again after the write, so the answer carries the
       // members of every horizon as they are now.
-      const after = await readRegistry(repo)
+      const after = await readRegistry(repo, workspaceRoot)
       const afterMembers = await readMembers(repo, workspaceRoot)
       const horizons: HorizonInfo[] = after.names.map((entry) => ({
         name: entry,
@@ -259,12 +269,12 @@ async function writeMembers(
   for (const source of await listProjects(repo, workspaceRoot)) {
     const files = await ticketFiles(workspaceRoot, `${BOARD_ROOT}/${source.slug}`)
     for (const file of files) {
-      if (ticketHorizon(file.content) !== name) continue
-
       const filePath = path.join(workspaceRoot, BOARD_ROOT, source.slug, file.relativePath)
       // The file of the working copy is the truth — it can carry a change of
       // the user that is not committed yet.
       const current = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : file.content
+      if (ticketHorizon(current) !== name) continue
+
       const updated = setTicketHorizon(current, horizon)
       if (updated === current) continue
 
