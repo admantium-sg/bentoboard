@@ -1,5 +1,6 @@
 ci: hostinger
-bentoboard.project: bentoboard
+bentoboard:
+  project: bentoboard
 git:
   repo: github.com/admantium-sg/bentoboard
 development:
