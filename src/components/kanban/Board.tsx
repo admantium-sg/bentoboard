@@ -132,6 +132,17 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
   }, [readEdges])
 
   /**
+   * Read the edges when a lane folds.
+   *
+   * A folded lane is a bar of 40 pixels: the content of the board gets
+   * narrower, the board can fit into the window without a scroll. The arrows
+   * follow the content of the board, not the state from before the fold.
+   */
+  useEffect(() => {
+    readEdges()
+  }, [foldedLanes, readEdges])
+
+  /**
    * Scroll the board by about one lane.
    *
    * The step is the width of a lane plus the gap behind it, so the next lane
@@ -148,7 +159,12 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     const step = width > 0 ? width + LANE_GAP : laneScrollStep()
     const max = element.scrollWidth - element.clientWidth
     const next = Math.max(0, Math.min(max, element.scrollLeft + direction * step))
-    if (next === element.scrollLeft) return
+    if (next === element.scrollLeft) {
+      // The board cannot scroll in that direction: the edges are read again,
+      // the board may have become narrower since the last read.
+      readEdges()
+      return
+    }
     scrollToPosition(element, next)
     readEdges()
   }, [readEdges])
@@ -316,6 +332,16 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     const newPhase = overData?.phase as KanbanPhase | undefined
 
     if (!ticket || !newPhase) return
+
+    // A card that is dropped on a folded lane is refused: the lane is a bar,
+    // the card would fall into the lane next to it and change its phase
+    // without a warning.
+    if (overData?.type === 'folded') {
+      showError(
+        `The lane ${PHASE_CONFIG[newPhase].label} is folded, unfold it before you drop a card`
+      )
+      return
+    }
 
     // A drop on a card of the same lane: the card changes its place in the
     // lane, the rank of the card is written.

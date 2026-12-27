@@ -1,6 +1,7 @@
 'use client'
 
 import { useDroppable } from '@dnd-kit/core'
+import { ChevronLeft } from 'lucide-react'
 import type { KanbanPhase, KanbanTicket, TicketTask } from '@/lib/types'
 import { LANE_FOLDED_WIDTH, LANE_MIN_WIDTH, LANE_WIDTH } from '@/lib/kanban-board'
 import { TicketCard } from './TicketCard'
@@ -19,6 +20,16 @@ interface ColumnProps {
   onToggleFold?: () => void
 }
 
+/**
+ * The number of the cards of a lane in words.
+ *
+ * The name of the button of the fold names the cards of the lane: the number
+ * on the button of the header is the number of the cards.
+ */
+function cardCount(count: number): string {
+  return `${count} card${count === 1 ? '' : 's'}`
+}
+
 export function Column({
   phase,
   config,
@@ -35,29 +46,38 @@ export function Column({
     disabled: folded,
   })
 
+  // The bar of a folded lane knows that it is a bar: a card that is dropped
+  // on it is refused, it does not fall into the lane next to it.
+  const { setNodeRef: setFoldRef } = useDroppable({
+    id: `folded:${phase}`,
+    data: { type: 'folded', phase },
+    disabled: !folded,
+  })
+
   const isBlocked = phase === 'blocked'
   const isDone = phase === 'done'
 
   /**
-   * The header of an open lane.
+   * The header of a lane.
    *
-   * The label is a heading or a span: a heading cannot sit in a button, and
-   * the header of a lane that cannot be folded stays a heading.
+   * The name of the phase is a heading of level two, next to the button of
+   * the fold: a heading cannot sit in a button, and the board of a project
+   * needs a heading for every lane.
    */
-  const header = (Label: 'h2' | 'span') => (
+  const header = (
     <>
       <div
         className="w-2 h-2 rounded-full"
         style={{ backgroundColor: config.color }}
       />
-      <Label className="text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+      <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
         {config.label}
-      </Label>
+      </h2>
       <span
         className="ml-auto text-[12px] font-semibold px-2 py-0.5 rounded-md"
         style={{
           backgroundColor: `${config.color}18`,
-          color: config.color,
+          color: 'var(--text-primary)',
         }}
       >
         {tickets.length}
@@ -71,11 +91,12 @@ export function Column({
     return (
       <button
         type="button"
+        ref={setFoldRef}
         data-lane={phase}
         data-folded="true"
-        aria-label={`Unfold the lane ${config.label}`}
+        aria-label={`Unfold the lane ${config.label}, ${cardCount(tickets.length)}`}
         onClick={onToggleFold}
-        className="flex flex-col items-center justify-start gap-2 rounded-xl py-2 flex-shrink-0 h-full cursor-pointer"
+        className="flex flex-col items-center justify-start gap-2 rounded-xl py-2 flex-shrink-0 h-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 enabled:hover:bg-[var(--glass-bg-hover)]"
         style={{
           width: LANE_FOLDED_WIDTH,
           minWidth: LANE_FOLDED_WIDTH,
@@ -83,16 +104,21 @@ export function Column({
           flex: '0 0 auto',
           backgroundColor: `${config.color}33`,
           border: `1px solid ${config.color}88`,
-          color: config.color,
+          // The name of the phase wears the text colour of the theme: the
+          // colour of the phase on a tint of it does not reach the contrast
+          // of 4.5:1 in the light theme.
+          color: 'var(--text-primary)',
         }}
       >
         <span
           className="text-[12px] font-semibold"
-          style={{ writingMode: 'vertical-rl', textOrientation: 'mixed' }}
+          style={{ writingMode: 'vertical-rl', textOrientation: 'mixed', color: 'var(--text-primary)' }}
         >
           {config.label}
         </span>
-        <span className="text-[12px] font-semibold">{tickets.length}</span>
+        <span className="text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+          {tickets.length}
+        </span>
       </button>
     )
   }
@@ -112,20 +138,25 @@ export function Column({
       }}
     >
       {/* Column Header */}
-      {onToggleFold ? (
-        <button
-          type="button"
-          aria-label={`Fold the lane ${config.label}`}
-          onClick={onToggleFold}
-          className="flex items-center gap-2.5 mb-4 px-1 flex-shrink-0 w-full text-left cursor-pointer"
-        >
-          {header('span')}
-        </button>
-      ) : (
-        <div className="flex items-center gap-2.5 mb-4 px-1 flex-shrink-0">
-          {header('h2')}
-        </div>
-      )}
+      <div className="flex items-center gap-2.5 mb-4 px-1 flex-shrink-0">
+        {header}
+        {onToggleFold ? (
+          <button
+            type="button"
+            aria-label={`Fold the lane ${config.label}, ${cardCount(tickets.length)}`}
+            title={`Fold the lane ${config.label}`}
+            onClick={onToggleFold}
+            className="inline-flex items-center justify-center w-6 h-6 rounded-lg transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 enabled:hover:bg-[var(--glass-bg-hover)]"
+            style={{
+              color: 'var(--text-secondary)',
+              background: 'var(--glass-bg)',
+              border: '1px solid var(--border-subtle)',
+            }}
+          >
+            <ChevronLeft size={14} />
+          </button>
+        ) : null}
+      </div>
 
       {/* Drop Zone */}
       <div

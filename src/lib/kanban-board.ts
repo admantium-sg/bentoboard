@@ -46,8 +46,8 @@ export function lanesThatFit(viewportWidth: number, sidebarWidth: number): numbe
  *
  * One lane plus the gap behind it: the next lane comes fully into view.
  */
-export function laneScrollStep(laneWidth: number = LANE_WIDTH, gap: number = LANE_GAP): number {
-  return laneWidth + gap
+export function laneScrollStep(lane: number = LANE_WIDTH, gap: number = LANE_GAP): number {
+  return lane + gap
 }
 
 /**
