@@ -15,6 +15,9 @@ export interface AppVersion {
   label: string
 }
 
+/** The name of the service: the name of the package. */
+export const APP_NAME = 'bentoboard'
+
 /** The version of a build without a `package.json` version. */
 export const UNKNOWN_VERSION = '0.0.0'
 
