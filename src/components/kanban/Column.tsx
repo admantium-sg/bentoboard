@@ -11,9 +11,11 @@ interface ColumnProps {
   tickets: KanbanTicket[]
   /** The click of the marker of a task — the board writes the file. */
   onToggleTask?: (ticket: KanbanTicket, task: TicketTask) => void
+  /** The cards name their project — the board of a horizon holds the cards of many boards. */
+  showProject?: boolean
 }
 
-export function Column({ phase, config, tickets, onToggleTask }: ColumnProps) {
+export function Column({ phase, config, tickets, onToggleTask, showProject = false }: ColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: phase,
     data: { type: 'column', phase },
@@ -90,7 +92,7 @@ export function Column({ phase, config, tickets, onToggleTask }: ColumnProps) {
           </div>
         ) : (
           tickets.map((ticket) => (
-            <TicketCard key={ticket.id} ticket={ticket} onToggleTask={onToggleTask} />
+            <TicketCard key={ticket.id} ticket={ticket} onToggleTask={onToggleTask} showProject={showProject} />
           ))
         )}
       </div>

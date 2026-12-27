@@ -13,21 +13,13 @@ import {
   scrollToPosition,
 } from '@/lib/kanban-board'
 import type { KanbanTicket, KanbanPhase, TicketTask } from '@/lib/types'
+import { PHASE_CONFIG } from '@/lib/kanban-phase-config'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
 import { DndContext, DragEndEvent, DragStartEvent, DragOverlay, closestCenter } from '@dnd-kit/core'
 import { BoardToolbar, EdgeFade } from './BoardToolbar'
 import { Column } from './Column'
+import { ALL_HORIZONS, HorizonSelector } from './HorizonSelector'
 
-const PHASE_CONFIG: Record<KanbanPhase, { label: string; color: string; className: string }> = {
-  backlog: { label: 'Backlog', color: '#60A5FA', className: 'bg-blue-500' },
-  'to-do': { label: 'To Do', color: '#A78BFA', className: 'bg-purple-500' },
-  'in-progress': { label: 'In Progress', color: '#F59E0B', className: 'bg-amber-500' },
-  'in-review': { label: 'In Review', color: '#EC4899', className: 'bg-pink-500' },
-  'pull-request': { label: 'Pull Request', color: '#8B5CF6', className: 'bg-violet-500' },
-  blocked: { label: 'Blocked', color: '#EF4444', className: 'bg-red-500' },
-  cancelled: { label: 'Cancelled', color: '#6B7280', className: 'bg-gray-500' },
-  done: { label: 'Done', color: '#10B981', className: 'bg-emerald-500' },
-}
 
 interface BoardProps {
   project: string
@@ -53,6 +45,8 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
   const { error, showError, dismissError } = useErrorPopup()
   const [activeTicket, setActiveTicket] = useState<KanbanTicket | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  /** The horizon that narrows the lanes — `all` shows every ticket of the board. */
+  const [horizon, setHorizon] = useState(ALL_HORIZONS)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   /** The scroll position of the board — kept across a refresh of the tickets. */
   const scrollLeftRef = useRef(0)
@@ -214,6 +208,9 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
 
     Object.values(tickets).forEach((ticket) => {
       if (ticket.project === project) {
+        // A chosen horizon narrows the lanes to the tickets of this board
+        // that are in it.
+        if (horizon !== ALL_HORIZONS && ticket.horizon !== horizon) return
         grouped[ticket.phase]?.push(ticket)
       }
     })
@@ -225,7 +222,7 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     }
 
     return grouped
-  }, [tickets, project])
+  }, [tickets, project, horizon])
 
   function handleDragStart(event: DragStartEvent) {
     const ticket = event.active.data.current as KanbanTicket
@@ -338,11 +335,14 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
         onDragStart={handleDragStart}
       >
         <div className="relative">
-          <BoardToolbar
-            canScrollLeft={canScrollLeft}
-            canScrollRight={canScrollRight}
-            onScrollByLane={scrollByLane}
-          />
+          <div className="flex items-start justify-between gap-2">
+            <HorizonSelector value={horizon} onChange={setHorizon} />
+            <BoardToolbar
+              canScrollLeft={canScrollLeft}
+              canScrollRight={canScrollRight}
+              onScrollByLane={scrollByLane}
+            />
+          </div>
 
           <div className="relative -mx-4 px-4">
             <div

@@ -18,6 +18,21 @@ export const HORIZON_KEY = 'horizon'
 /** The key of the frontmatter of the registry that carries the horizons. */
 export const HORIZONS_KEY = 'horizons'
 
+/** The number of characters of the name of a horizon that a pill of a card holds. */
+export const HORIZON_PILL_LENGTH = 10
+
+/**
+ * The name of a horizon as it stands on the pill of a card.
+ *
+ * A name of ten characters stands as it is. A longer name is cut to nine
+ * characters and ends with `>` — the full name is in the tooltip of the pill.
+ */
+export function horizonPillText(name: string): string {
+  return name.length <= HORIZON_PILL_LENGTH
+    ? name
+    : `${name.slice(0, HORIZON_PILL_LENGTH - 1)}>`
+}
+
 /** The registry of the horizons cannot be read, so it cannot be written. */
 export class HorizonRegistryError extends Error {
   constructor(message: string) {

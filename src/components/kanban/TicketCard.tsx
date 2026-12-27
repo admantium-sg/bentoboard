@@ -7,12 +7,15 @@ import { GripVertical } from 'lucide-react'
 import { useBentoStore } from '@/lib/store'
 import { creationDate, newestPhaseEntry, cardTaskOrder, cardCriteriaOrder } from '@/lib/kanban-card'
 import { newestPhaseEntries } from '@/lib/kanban-order'
+import { horizonPillText } from '@/lib/horizon'
 import type { TicketTask } from '@/lib/types'
 
 interface TicketCardProps {
   ticket: KanbanTicket
   /** The click of the marker of a task — the board writes the file. */
   onToggleTask?: (ticket: KanbanTicket, task: TicketTask) => void
+  /** The card names its project — the board of a horizon holds the cards of many boards. */
+  showProject?: boolean
 }
 
 /**
@@ -63,7 +66,7 @@ function TaskMarker({ task, onToggle }: { task: TicketTask; onToggle?: () => voi
   )
 }
 
-export function TicketCard({ ticket, onToggleTask }: TicketCardProps) {
+export function TicketCard({ ticket, onToggleTask, showProject = false }: TicketCardProps) {
   const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
     id: ticket.id,
     data: ticket,
@@ -118,6 +121,12 @@ export function TicketCard({ ticket, onToggleTask }: TicketCardProps) {
         ? { background: 'var(--warning)', color: 'white' }
         : { background: 'var(--tag-bg)', color: 'var(--text-secondary)' }
 
+  // The horizon of the ticket. A ticket without a horizon wears no pill.
+  const horizonName =
+    ticket.horizon ??
+    Object.entries(ticket.metadata ?? {}).find(([key]) => key.toLowerCase() === 'horizon')?.[1] ??
+    null
+
   return (
     <div
       ref={setDropRef}
@@ -163,7 +172,26 @@ export function TicketCard({ ticket, onToggleTask }: TicketCardProps) {
                   {ticket.symbol}
                 </span>
               )}
+              {showProject && (
+                <span
+                  className="text-[11px] truncate"
+                  style={{ color: 'var(--text-muted)' }}
+                  title={ticket.project}
+                >
+                  {ticket.project}
+                </span>
+              )}
             </div>
+            {/* The horizon of the ticket: a pill on the top row, right-aligned. */}
+            {horizonName !== null && (
+              <span
+                className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap"
+                style={{ background: 'var(--tag-bg)', color: 'var(--text-secondary)' }}
+                title={horizonName}
+              >
+                {horizonPillText(horizonName)}
+              </span>
+            )}
           </div>
 
           {/* Title — the card keeps its width: the title is clamped, the full text is in the tooltip. */}

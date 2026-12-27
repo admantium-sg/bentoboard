@@ -241,6 +241,7 @@ export function parseTicketMarkdown(
     }
 
     const priorityEntry = Object.entries(metadata).find(([key]) => key.toLowerCase() === 'priority')
+    const horizonEntry = Object.entries(metadata).find(([key]) => key.toLowerCase() === 'horizon')
 
     return {
       ticket: {
@@ -255,6 +256,7 @@ export function parseTicketMarkdown(
         questions,
         assumptions,
         priority: priorityEntry?.[1] ?? 'medium',
+        horizon: horizonEntry?.[1],
         metadata,
         phase: context.phase ?? 'backlog',
         phaseHistory,

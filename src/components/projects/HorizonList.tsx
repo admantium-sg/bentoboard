@@ -113,9 +113,14 @@ function HorizonRow({ horizon, onRename, onRemove }: HorizonRowProps) {
         >
           <GripVertical size={16} />
         </div>
-        <span className="text-[15px] font-semibold truncate" style={{ color: 'var(--text-primary)' }} title={horizon.name}>
+        <Link
+          href={`/horizons/${encodeURIComponent(horizon.name)}`}
+          className="text-[15px] font-semibold truncate hover:underline"
+          style={{ color: 'var(--text-primary)' }}
+          title={horizon.name}
+        >
           {horizon.name}
-        </span>
+        </Link>
       </div>
 
       {/* The lanes of the board: the tickets of the horizon, grouped by phase. */}
