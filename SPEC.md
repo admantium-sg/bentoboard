@@ -64,7 +64,7 @@ The loop is the safety net, not the way the work leaves the app: it commits the 
 Runs on every request except static assets. Two rules:
 
 1. *Origin check.* Any method other than GET, HEAD or OPTIONS must come from `BENTOBOARD_APP_ORIGIN`, or carries `sec-fetch-site: cross-site`. This blocks cross-site writes.
-2. *Session check.* `/`, `/api/me`, `/api/logout` and `/api/auth/github*` are public. Every other path needs a `bb_session` cookie, otherwise the browser is redirected to `/`.
+2. *Session check.* `/`, `/api/me`, `/api/logout`, `/api/health` and `/api/auth/github*` are public. Every other path needs a `bb_session` cookie, otherwise the browser is redirected to `/`.
 
 ### 2.4 Workspace resolution per request (`src/lib/workspace-request.ts`)
 
@@ -656,3 +656,11 @@ The status codes: **400** for a malformed request (a missing parameter, a body t
 | POST | `/api/logout` | header `accept` — `application/json` asks for the answer as JSON | with the JSON header: `{ "success": boolean, "removed": string[] }`; without it: a redirect to `/` | 401 no session, 500 |
 | GET | `/api/auth/github` | query `restart` — `1` drops a sign-in that is pending | a redirect to the authorisation of GitHub — the header `Location` holds the URL; when a sign-in is already in flight: the HTML of the pending page, with the header `content-type` | — |
 | GET | `/api/auth/github/callback` | query `code`, `state` | a redirect to `/inbox` when a repository is connected, otherwise a redirect to `/connect` — the header `Location` holds the URL; a failure redirects to `/?auth=error` | — |
+
+### 12.9 The route of the health check
+
+The health check is public: it answers without a session cookie and without a connected repository. It reads no workspace and no repository — the answer carries the build metadata of the running build, the same values the version badge of the app shows.
+
+| Method | Route | Parameters | Answer | Errors |
+|---|---|---|---|---|
+| GET | `/api/health` | — | `{ "application": string, "version": string, "commit": string }` | — |
