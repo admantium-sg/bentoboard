@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { parseTicketMarkdown, parseTicketName, ticketIdFromFilename } from '../lib/parsers/ticketParser'
+import { ticketHorizon } from '../lib/horizon'
 
 describe('ticketParser', () => {
   it('parses the visible sections of a ticket', () => {
@@ -85,6 +86,38 @@ Add a toggle.
     expect(result.ticket?.phaseHistory).toEqual([
       { phase: 'backlog', date: '2026-04-20 18:24:00', notes: 'Self-drafted' },
     ])
+  })
+})
+
+describe('the horizon of a parsed ticket', () => {
+  it('reads the horizon in the reader of the model of the horizons', () => {
+    const content = `---
+Horizon: week
+---
+
+# DASH-019 Dark Mode
+`
+    const result = parseTicketMarkdown(content, '/workspace/projects/dashboard/in-progress/DASH-019-dark-mode.md', {
+      phase: 'in-progress',
+      project: 'dashboard',
+    })
+
+    // The reader of the model and the parser name the same horizon, so the
+    // card of the ticket and the members of the horizon agree.
+    expect(result.ticket?.horizon).toBe('week')
+    expect(ticketHorizon(content)).toBe('week')
+  })
+
+  it('reads no horizon out of a ticket without the key', () => {
+    const content = `---
+priority: low
+---
+
+# DASH-019 Dark Mode
+`
+    const result = parseTicketMarkdown(content, '/workspace/projects/dashboard/in-progress/DASH-019-dark-mode.md')
+
+    expect(result.ticket?.horizon).toBeUndefined()
   })
 })
 

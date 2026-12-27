@@ -45,6 +45,8 @@ export interface KanbanTicket {
   questions: string[]
   assumptions: string[]
   priority?: string
+  /** The horizon of the ticket — the name of the group it belongs to. */
+  horizon?: string
   metadata: Record<string, string>
   phase: KanbanPhase
   phaseHistory: PhaseHistoryEntry[]

@@ -1,6 +1,7 @@
 import type { AcceptanceCriterion, KanbanTicket, KanbanPhase } from '@/lib/types'
 import { isPhase } from '@/lib/phases'
 import { splitFrontmatter } from '@/lib/frontmatter'
+import { ticketHorizon } from '@/lib/horizon'
 
 export interface ParseResult {
   ticket?: KanbanTicket
@@ -241,6 +242,10 @@ export function parseTicketMarkdown(
     }
 
     const priorityEntry = Object.entries(metadata).find(([key]) => key.toLowerCase() === 'priority')
+    // The horizon of the ticket is read in one place — the reader of the model
+    // of the horizons, so the card of a ticket and the members of a horizon
+    // agree on the horizon of a ticket.
+    const horizon = ticketHorizon(content) ?? undefined
 
     return {
       ticket: {
@@ -255,6 +260,7 @@ export function parseTicketMarkdown(
         questions,
         assumptions,
         priority: priorityEntry?.[1] ?? 'medium',
+        horizon,
         metadata,
         phase: context.phase ?? 'backlog',
         phaseHistory,

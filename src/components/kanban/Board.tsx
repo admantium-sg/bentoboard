@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ticketKey, useBentoStore } from '@/lib/store'
 import { PHASES } from '@/lib/phases'
-import { sortLaneTickets } from '@/lib/kanban-order'
+import { sortLaneTickets, dropIndexInLane } from '@/lib/kanban-order'
 import { toggleTicketTask } from '@/lib/kanban-task-toggle'
 import {
   canScrollLeft as canScrollLeftAt,
@@ -13,21 +13,13 @@ import {
   scrollToPosition,
 } from '@/lib/kanban-board'
 import type { KanbanTicket, KanbanPhase, TicketTask } from '@/lib/types'
+import { PHASE_CONFIG } from '@/lib/kanban-phase-config'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
 import { DndContext, DragEndEvent, DragStartEvent, DragOverlay, closestCenter } from '@dnd-kit/core'
 import { BoardToolbar, EdgeFade } from './BoardToolbar'
 import { Column } from './Column'
+import { ALL_HORIZONS, HorizonSelector } from './HorizonSelector'
 
-const PHASE_CONFIG: Record<KanbanPhase, { label: string; color: string; className: string }> = {
-  backlog: { label: 'Backlog', color: '#60A5FA', className: 'bg-blue-500' },
-  'to-do': { label: 'To Do', color: '#A78BFA', className: 'bg-purple-500' },
-  'in-progress': { label: 'In Progress', color: '#F59E0B', className: 'bg-amber-500' },
-  'in-review': { label: 'In Review', color: '#EC4899', className: 'bg-pink-500' },
-  'pull-request': { label: 'Pull Request', color: '#8B5CF6', className: 'bg-violet-500' },
-  blocked: { label: 'Blocked', color: '#EF4444', className: 'bg-red-500' },
-  cancelled: { label: 'Cancelled', color: '#6B7280', className: 'bg-gray-500' },
-  done: { label: 'Done', color: '#10B981', className: 'bg-emerald-500' },
-}
 
 interface BoardProps {
   project: string
@@ -53,6 +45,8 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
   const { error, showError, dismissError } = useErrorPopup()
   const [activeTicket, setActiveTicket] = useState<KanbanTicket | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  /** The horizon that narrows the lanes — `all` shows every ticket of the board. */
+  const [horizon, setHorizon] = useState(ALL_HORIZONS)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   /** The scroll position of the board — kept across a refresh of the tickets. */
   const scrollLeftRef = useRef(0)
@@ -206,26 +200,46 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     [refresh, showError]
   )
 
-  const ticketsByPhase = useMemo(() => {
+  /**
+   * The lanes of the project — every ticket of the board, without a filter.
+   *
+   * The route of the order counts the index of a drop in the lane of the
+   * project, so the lane of the board has to hold the same cards.
+   */
+  const laneTickets = useMemo(() => {
     const grouped = PHASES.reduce((acc, phase) => {
       acc[phase] = []
       return acc
     }, {} as Record<KanbanPhase, KanbanTicket[]>)
 
-    Object.values(tickets).forEach((ticket) => {
-      if (ticket.project === project) {
-        grouped[ticket.phase]?.push(ticket)
-      }
-    })
+    for (const ticket of Object.values(tickets)) {
+      if (ticket.project !== project) continue
+      grouped[ticket.phase]?.push(ticket)
+    }
 
-    // The lane order: the cards of a lane are sorted by their rank, the two
-    // terminal lanes by the date the card entered them.
     for (const phase of PHASES) {
       grouped[phase] = sortLaneTickets(grouped[phase])
     }
 
     return grouped
   }, [tickets, project])
+
+  const ticketsByPhase = useMemo(() => {
+    const grouped = PHASES.reduce((acc, phase) => {
+      acc[phase] = []
+      return acc
+    }, {} as Record<KanbanPhase, KanbanTicket[]>)
+
+    for (const phase of PHASES) {
+      // A chosen horizon narrows the lanes to the tickets of this board
+      // that are in it.
+      grouped[phase] = laneTickets[phase].filter(
+        (ticket) => horizon === ALL_HORIZONS || ticket.horizon === horizon
+      )
+    }
+
+    return grouped
+  }, [laneTickets, horizon])
 
   function handleDragStart(event: DragStartEvent) {
     const ticket = event.active.data.current as KanbanTicket
@@ -239,17 +253,18 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
   async function handleReorder(ticket: KanbanTicket, phase: KanbanPhase, overTicketId: string, event: DragEndEvent) {
     if (overTicketId === ticket.id) return
 
-    const lane = ticketsByPhase[phase].filter((entry) => entry.id !== ticket.id)
-    const overIndex = lane.findIndex((entry) => entry.id === overTicketId)
-    if (overIndex < 0) return
-
+    const lane = laneTickets[phase] ?? []
     const overRect = event.over?.rect
     const activeRect = event.active.rect.current.translated
     const below =
       overRect && activeRect
         ? activeRect.top + activeRect.height / 2 > overRect.top + overRect.height / 2
         : false
-    const targetIndex = below ? overIndex + 1 : overIndex
+    // The index is counted in the lane of the project: a board that is
+    // narrowed by a horizon writes the place of the card in the whole lane,
+    // so the hidden cards of the other horizons keep their place.
+    const targetIndex = dropIndexInLane(lane, ticket.id, overTicketId, below)
+    if (targetIndex === null) return
 
     try {
       const res = await fetch(`/api/kanban/ticket/${project}/${ticket.id}/order`, {
@@ -338,11 +353,14 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
         onDragStart={handleDragStart}
       >
         <div className="relative">
-          <BoardToolbar
-            canScrollLeft={canScrollLeft}
-            canScrollRight={canScrollRight}
-            onScrollByLane={scrollByLane}
-          />
+          <div className="flex items-start justify-between gap-2">
+            <HorizonSelector value={horizon} onChange={setHorizon} />
+            <BoardToolbar
+              canScrollLeft={canScrollLeft}
+              canScrollRight={canScrollRight}
+              onScrollByLane={scrollByLane}
+            />
+          </div>
 
           <div className="relative -mx-4 px-4">
             <div

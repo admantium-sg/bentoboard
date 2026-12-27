@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 
 import {
   ORDER_GAP_THRESHOLD,
+  dropIndexInLane,
   effectiveRank,
   formatOrder,
   isTerminalPhase,
@@ -347,5 +348,42 @@ Add a toggle.
     expect(formatOrder(20.5)).toBe('20.5')
     expect(formatOrder(21)).toBe('21')
     expect(formatOrder(20.9990234375)).toBe('20.9990234375')
+  })
+})
+
+describe('kanban-order: the index of a drop', () => {
+  /**
+   * The lane of a project: the cards of every horizon, the two cards of the
+   * horizon `week` among them.
+   */
+  function projectLane(): KanbanTicket[] {
+    return [
+      makeTicket({ number: 1, metadata: { order: '30' } }),
+      makeTicket({ number: 2, metadata: { order: '20' }, horizon: 'week' }),
+      makeTicket({ number: 3, metadata: { order: '10' } }),
+      makeTicket({ number: 4, metadata: { order: '5' }, horizon: 'week' }),
+    ]
+  }
+
+  it('counts the index in the lane of the project', () => {
+    const lane = projectLane()
+
+    expect(dropIndexInLane(lane, 'DASH-002', 'DASH-004', false)).toBe(2)
+    expect(dropIndexInLane(lane, 'DASH-002', 'DASH-004', true)).toBe(3)
+    expect(dropIndexInLane(lane, 'DASH-004', 'DASH-002', false)).toBe(1)
+  })
+
+  it('does not count the index in the lane that a horizon narrows down', () => {
+    const lane = projectLane()
+    const narrowed = lane.filter((ticket) => ticket.horizon === 'week')
+
+    // The narrowed lane would count the index 0 — the write would land on the
+    // place of a card of another horizon.
+    expect(dropIndexInLane(narrowed, 'DASH-002', 'DASH-004', false)).toBe(0)
+    expect(dropIndexInLane(lane, 'DASH-002', 'DASH-004', false)).toBe(2)
+  })
+
+  it('gives null when the card was not dropped on a card of the lane', () => {
+    expect(dropIndexInLane(projectLane(), 'DASH-002', 'DASH-999', false)).toBeNull()
   })
 })

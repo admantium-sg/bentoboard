@@ -122,6 +122,18 @@ describe('the horizon of a ticket', () => {
     expect(ticketHorizon(setTicketHorizon(TICKET, 'week'))).toBe('week')
   })
 
+  it('reads the key of the horizon whatever the case it is written in', () => {
+    expect(ticketHorizon('---\nHorizon: week\n---\n')).toBe('week')
+  })
+
+  it('replaces the key of the horizon when it is written in another case', () => {
+    const written = setTicketHorizon('---\nHorizon: week\n---\n', 'month')
+
+    expect(ticketHorizon(written)).toBe('month')
+    expect(written.match(/^horizon:/gim)).toHaveLength(1)
+    expect(written).not.toContain('Horizon')
+  })
+
   it('belongs to no horizon without the key', () => {
     expect(ticketHorizon(TICKET)).toBeNull()
     expect(ticketHorizon('')).toBeNull()

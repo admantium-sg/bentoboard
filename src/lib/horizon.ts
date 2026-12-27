@@ -1,6 +1,12 @@
 import { stringify as stringifyYaml } from 'yaml'
 
-import { frontmatterBlock, setFrontmatterValue, splitFrontmatter, type FrontmatterBlock } from './frontmatter'
+import {
+  frontmatterBlock,
+  setFrontmatterValue,
+  splitFrontmatter,
+  type FrontmatterBlock,
+  type FrontmatterField,
+} from './frontmatter'
 
 /**
  * The horizons of the workspace.
@@ -17,6 +23,21 @@ export const HORIZON_KEY = 'horizon'
 
 /** The key of the frontmatter of the registry that carries the horizons. */
 export const HORIZONS_KEY = 'horizons'
+
+/** The number of characters of the name of a horizon that a pill of a card holds. */
+export const HORIZON_PILL_LENGTH = 10
+
+/**
+ * The name of a horizon as it stands on the pill of a card.
+ *
+ * A name of ten characters stands as it is. A longer name is cut to nine
+ * characters and ends with `>` — the full name is in the tooltip of the pill.
+ */
+export function horizonPillText(name: string): string {
+  return name.length <= HORIZON_PILL_LENGTH
+    ? name
+    : `${name.slice(0, HORIZON_PILL_LENGTH - 1)}>`
+}
 
 /** The registry of the horizons cannot be read, so it cannot be written. */
 export class HorizonRegistryError extends Error {
@@ -129,6 +150,18 @@ function horizonsLines(names: string[]): string[] {
 }
 
 /**
+ * The field of the frontmatter that carries the horizon.
+ *
+ * The key is read whatever the case it is written in — `Horizon` names the
+ * same horizon as `horizon`. The reader of the horizon of a ticket is the
+ * only place that decides this, so the members of a horizon and the cards of
+ * a board agree on the horizon of a ticket.
+ */
+function horizonField(fields: FrontmatterField[]): FrontmatterField | undefined {
+  return fields.find((candidate) => candidate.key.trim().toLowerCase() === HORIZON_KEY)
+}
+
+/**
  * The horizon of a ticket: the `horizon` key of its frontmatter.
  *
  * A ticket without the key, with a broken key or with a key that holds
@@ -138,7 +171,7 @@ export function ticketHorizon(content: string): string | null {
   const { fields } = splitFrontmatter(content)
   if (fields === null) return null
 
-  const field = fields.find((candidate) => candidate.key === HORIZON_KEY)
+  const field = horizonField(fields)
   if (field === undefined) return null
   if (typeof field.value !== 'string') return null
 
@@ -146,8 +179,13 @@ export function ticketHorizon(content: string): string | null {
   return name === '' ? null : name
 }
 
-/** A line of the frontmatter that carries the key of the horizon. */
-const HORIZON_LINE = /^horizon[ \t]*:/
+/**
+ * A line of the frontmatter that carries the key of the horizon.
+ *
+ * The case of the key does not matter — a line with `Horizon:` is the line of
+ * the horizon, so a write replaces it instead of adding a second key.
+ */
+const HORIZON_LINE = /^horizon[ \t]*:/i
 
 /** A line of the frontmatter that carries the list of the names of the horizons. */
 const HORIZONS_LINE = /^horizons[ \t]*:/
@@ -156,7 +194,7 @@ const HORIZONS_LINE = /^horizons[ \t]*:/
 function horizonLine(name: string, old?: string): string {
   const line = stringifyYaml({ [HORIZON_KEY]: name }, { lineWidth: 0 }).replace(/\n+$/, '')
   // A comment behind the key survives the write.
-  const comment = old === undefined ? '' : (old.match(/^(horizon[ \t]*:[ \t]*[^#]*?)([ \t]+#.*)$/)?.[2] ?? '')
+  const comment = old === undefined ? '' : (old.match(/^(horizon[ \t]*:[ \t]*[^#]*?)([ \t]+#.*)$/i)?.[2] ?? '')
   return `${line}${comment}`
 }
 
@@ -186,8 +224,13 @@ export function setTicketHorizon(content: string, horizon: string | null): strin
   if (!carries) {
     // The key sits in a block that no line carries — a flow mapping, for example.
     const { fields } = splitFrontmatter(content)
-    const field = fields?.find((candidate) => candidate.key === HORIZON_KEY)
-    if (field !== undefined) return setFrontmatterField(content, name === '' ? null : name)
+    const field = fields === null ? undefined : horizonField(fields)
+    if (field !== undefined) {
+      // The key is written in another case — it is taken away and the key of
+      // the horizon is written, so the file carries one key.
+      const withoutOld = setFrontmatterValue(content, field.key, null)
+      return setFrontmatterField(withoutOld, name === '' ? null : name)
+    }
     if (name === '') {
       // The key is nowhere in the block: there is nothing to remove.
       return content
@@ -228,7 +271,7 @@ function blockWithKey(block: FrontmatterBlock, name: string): string {
 function carriesKey(content: string, name: string): boolean {
   const { fields } = splitFrontmatter(content)
   if (fields === null) return false
-  const field = fields.find((candidate) => candidate.key === HORIZON_KEY)
+  const field = horizonField(fields)
   return field !== undefined && field.value === name
 }
 
