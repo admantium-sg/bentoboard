@@ -7,7 +7,7 @@
  */
 
 /** The width of a lane of the board. */
-export const LANE_WIDTH = 220
+export const LANE_WIDTH = 330
 
 /** The gap between two lanes. */
 export const LANE_GAP = 16
@@ -16,18 +16,19 @@ export const LANE_GAP = 16
 export const BOARD_PADDING = 16
 
 /** The smallest width of a lane: below it the cards of the lane break. */
-export const LANE_MIN_WIDTH = 200
+export const LANE_MIN_WIDTH = 290
 
-/** The share of the window a lane takes, until it reaches its maximum. */
-export const LANE_SHARE = 0.11
+/** The width of a folded lane: a slim bar with the name of the phase on it. */
+export const LANE_FOLDED_WIDTH = 40
 
 /**
- * The width of a lane for a window of a given width.
+ * The width of a lane of the board.
  *
- * The same rule as the style of the lane: `clamp(200px, 11vw, 220px)`.
+ * The lane has a width of its own: the window does not share it any more, so
+ * the width of the lane is the same in every window.
  */
-export function laneWidth(viewportWidth: number): number {
-  return Math.min(LANE_WIDTH, Math.max(LANE_MIN_WIDTH, viewportWidth * LANE_SHARE))
+export function laneWidth(): number {
+  return LANE_WIDTH
 }
 
 /**
@@ -37,7 +38,7 @@ export function laneWidth(viewportWidth: number): number {
  */
 export function lanesThatFit(viewportWidth: number, sidebarWidth: number): number {
   const usable = viewportWidth - sidebarWidth - BOARD_PADDING * 2
-  return Math.max(0, Math.floor((usable + LANE_GAP) / (laneWidth(viewportWidth) + LANE_GAP)))
+  return Math.max(0, Math.floor((usable + LANE_GAP) / (laneWidth() + LANE_GAP)))
 }
 
 /**
