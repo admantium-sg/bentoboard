@@ -11,6 +11,7 @@ import { FolderOpen, Plus } from 'lucide-react'
 import { BOARD_ROOT } from '@/lib/board'
 import { landsBefore } from '@/lib/project-order'
 import { ProjectCard, type ProjectCardData } from '@/components/projects/ProjectCard'
+import { HorizonList } from '@/components/projects/HorizonList'
 
 /** The boards of the workspace. */
 type ProjectInfo = ProjectCardData
@@ -304,6 +305,7 @@ export default function ProjectsPage() {
             Projects are managed by AI agents in the projects folder.
           </p>
         </div>
+        <HorizonList />
         {newProjectDialog}
       </div>
     )
@@ -360,6 +362,8 @@ export default function ProjectsPage() {
           ) : null}
         </DragOverlay>
       </DndContext>
+
+      <HorizonList />
 
       {newProjectDialog}
       <ErrorPopup error={error} onDismiss={dismissError} />

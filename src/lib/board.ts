@@ -41,6 +41,9 @@ export const LEGACY_BOARD_ROOT = 'projects'
 
 export const LEGACY_ROOTS = [LEGACY_BOARD_ROOT, ...WORKSPACE_FOLDER_NAMES.slice(1)]
 
+/** The file that holds the horizons of the workspace and their order. */
+export const HORIZONS_FILE = `${WORKSPACE_DIR}/horizons.md`
+
 /** The file that holds the state of the leave tracker. */
 export const LEAVE_DB_FILE = `${WORKSPACE_DIR}/.leave-db.jsonl`
 

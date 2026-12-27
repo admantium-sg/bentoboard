@@ -22,6 +22,10 @@ const LOGIN = 'alice'
 /** The four folders of the workspace, in the folder of the app. */
 const FOLDERS = ['inbox', 'projects', 'research', 'skills']
 const KEEPS = FOLDERS.map((folder) => `bentoboard/${folder}/.gitkeep`)
+/** The registry of the horizons — it comes with every new workspace. */
+const HORIZONS = 'bentoboard/horizons.md'
+/** The files a new workspace holds. */
+const WORKSPACE = [HORIZONS, ...KEEPS]
 const DEFAULT_LANES = PHASES.map((phase) => `bentoboard/projects/default/${phase}/.gitkeep`)
 
 let root: string
@@ -161,7 +165,7 @@ describe('startConnect', () => {
 
     // The folder `projects` of the user holds no board: it stays where it is.
     expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual(
-      lines(['note.md', 'projects/existing.md', ...KEEPS, ...DEFAULT_LANES].join('\n'))
+      lines(['note.md', 'projects/existing.md', ...WORKSPACE, ...DEFAULT_LANES].join('\n'))
     )
     expect((await git(['show', 'HEAD:projects/existing.md'], repoDir)).trim()).toBe('keep me')
   })
@@ -185,7 +189,9 @@ describe('startConnect', () => {
     expect(status.stage).toBe('done')
     expect((await git(['rev-list', '--count', 'main'], remoteDir)).trim()).toBe('1')
     const tree = lines(await git(['ls-tree', '-r', '--name-only', 'main'], remoteDir))
-    expect(tree.filter((path) => !path.startsWith('bentoboard/projects/default/'))).toEqual(KEEPS)
+    expect(tree.filter((path) => !path.startsWith('bentoboard/projects/default/'))).toEqual(
+      lines(WORKSPACE.join('\n'))
+    )
     expect(tree.filter((path) => path.startsWith('bentoboard/projects/default/'))).toHaveLength(8)
     expect((await git(['rev-list', '--count', 'HEAD'], repoDir)).trim()).toBe('1')
   })
@@ -377,7 +383,7 @@ describe('startConnect', () => {
     expect((await git(['show', 'HEAD:local.md'], repoDir)).trim()).toBe('local work')
     expect((await git(['show', 'main:local.md'], remoteDir)).trim()).toBe('local work')
     expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual(
-      lines(['local.md', 'note.md', ...KEEPS, ...DEFAULT_LANES].join('\n'))
+      lines(['local.md', 'note.md', ...WORKSPACE, ...DEFAULT_LANES].join('\n'))
     )
   })
 

@@ -80,7 +80,11 @@ describe('ticket detail page', () => {
     render(createElement(TicketDetailPage))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: '# Edited' } })
+    // The page carries a second textbox — the name of a new horizon — so the
+    // editor is asked for by its name.
+    fireEvent.change(screen.getByRole('textbox', { name: 'The markdown of the ticket' }), {
+      target: { value: '# Edited' },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(posts).toHaveLength(1))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
