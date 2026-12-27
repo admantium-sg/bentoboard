@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The ci-gate of the repository: the lint, the typecheck and the tests of the
-# board.
 set -uo pipefail
 
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 1
