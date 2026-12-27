@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ticketKey, useBentoStore } from '@/lib/store'
 import { PHASES } from '@/lib/phases'
-import { sortLaneTickets } from '@/lib/kanban-order'
+import { sortLaneTickets, dropIndexInLane } from '@/lib/kanban-order'
 import { toggleTicketTask } from '@/lib/kanban-task-toggle'
 import {
   canScrollLeft as canScrollLeftAt,
@@ -200,29 +200,46 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     [refresh, showError]
   )
 
+  /**
+   * The lanes of the project — every ticket of the board, without a filter.
+   *
+   * The route of the order counts the index of a drop in the lane of the
+   * project, so the lane of the board has to hold the same cards.
+   */
+  const laneTickets = useMemo(() => {
+    const grouped = PHASES.reduce((acc, phase) => {
+      acc[phase] = []
+      return acc
+    }, {} as Record<KanbanPhase, KanbanTicket[]>)
+
+    for (const ticket of Object.values(tickets)) {
+      if (ticket.project !== project) continue
+      grouped[ticket.phase]?.push(ticket)
+    }
+
+    for (const phase of PHASES) {
+      grouped[phase] = sortLaneTickets(grouped[phase])
+    }
+
+    return grouped
+  }, [tickets, project])
+
   const ticketsByPhase = useMemo(() => {
     const grouped = PHASES.reduce((acc, phase) => {
       acc[phase] = []
       return acc
     }, {} as Record<KanbanPhase, KanbanTicket[]>)
 
-    Object.values(tickets).forEach((ticket) => {
-      if (ticket.project === project) {
-        // A chosen horizon narrows the lanes to the tickets of this board
-        // that are in it.
-        if (horizon !== ALL_HORIZONS && ticket.horizon !== horizon) return
-        grouped[ticket.phase]?.push(ticket)
-      }
-    })
-
-    // The lane order: the cards of a lane are sorted by their rank, the two
-    // terminal lanes by the date the card entered them.
     for (const phase of PHASES) {
-      grouped[phase] = sortLaneTickets(grouped[phase])
+      // A chosen horizon narrows the lanes to the tickets of this board
+      // that are in it.
+      grouped[phase] = laneTickets[phase].filter(
+        (ticket) => horizon === ALL_HORIZONS || ticket.horizon === horizon
+      )
     }
 
     return grouped
-  }, [tickets, project, horizon])
+  }, [laneTickets, horizon])
 
   function handleDragStart(event: DragStartEvent) {
     const ticket = event.active.data.current as KanbanTicket
@@ -236,17 +253,18 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
   async function handleReorder(ticket: KanbanTicket, phase: KanbanPhase, overTicketId: string, event: DragEndEvent) {
     if (overTicketId === ticket.id) return
 
-    const lane = ticketsByPhase[phase].filter((entry) => entry.id !== ticket.id)
-    const overIndex = lane.findIndex((entry) => entry.id === overTicketId)
-    if (overIndex < 0) return
-
+    const lane = laneTickets[phase] ?? []
     const overRect = event.over?.rect
     const activeRect = event.active.rect.current.translated
     const below =
       overRect && activeRect
         ? activeRect.top + activeRect.height / 2 > overRect.top + overRect.height / 2
         : false
-    const targetIndex = below ? overIndex + 1 : overIndex
+    // The index is counted in the lane of the project: a board that is
+    // narrowed by a horizon writes the place of the card in the whole lane,
+    // so the hidden cards of the other horizons keep their place.
+    const targetIndex = dropIndexInLane(lane, ticket.id, overTicketId, below)
+    if (targetIndex === null) return
 
     try {
       const res = await fetch(`/api/kanban/ticket/${project}/${ticket.id}/order`, {

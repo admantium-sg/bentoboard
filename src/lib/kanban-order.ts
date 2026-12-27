@@ -267,6 +267,30 @@ export function orderForIndex(lane: KanbanTicket[], moved: KanbanTicket, index: 
 }
 
 /**
+ * The index in the lane where a dropped card lands.
+ *
+ * The lane holds every card of the lane of the project — the cards of the
+ * other horizons are in it too. The route of the order counts the index in
+ * this lane, so the index is counted here as well: a board that is narrowed
+ * by a horizon does not write the ranks of the hidden cards.
+ *
+ * The index is the place of the card among the lane without the moved card,
+ * the same place the route of the order expects. `null` when the card was
+ * not dropped on a card of the lane.
+ */
+export function dropIndexInLane(
+  lane: KanbanTicket[],
+  movedId: string,
+  overTicketId: string,
+  below: boolean
+): number | null {
+  const rest = lane.filter((ticket) => ticket.id !== movedId)
+  const overIndex = rest.findIndex((ticket) => ticket.id === overTicketId)
+  if (overIndex < 0) return null
+  return below ? overIndex + 1 : overIndex
+}
+
+/**
  * The lane with the moved card put at the given index.
  * The lane keeps its order, the card changes its place.
  */

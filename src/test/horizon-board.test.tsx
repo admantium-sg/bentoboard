@@ -8,6 +8,7 @@ import { TicketCard } from '../components/kanban/TicketCard'
 import { HorizonBoard } from '../components/kanban/HorizonBoard'
 import { Board } from '../components/kanban/Board'
 import { HorizonList } from '../components/projects/HorizonList'
+import { ALL_HORIZONS } from '../components/kanban/HorizonSelector'
 import { PHASES } from '../lib/phases'
 import type { KanbanTicket } from '../lib/types'
 
@@ -180,6 +181,34 @@ describe('the board of a horizon', () => {
   })
 })
 
+describe('a failed read of the horizons', () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the error of the read and not a missing horizon', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) }))
+    )
+
+    render(createElement(HorizonBoard, { name: 'week' }))
+
+    await waitFor(() => expect(screen.getByText('The horizons could not be read.')).toBeTruthy())
+    expect(screen.queryByText('The horizon does not exist.')).toBeNull()
+  })
+
+  it('shows a missing horizon when the registry holds no such horizon', async () => {
+    stubFetch({ horizons: [{ name: 'month', tickets: [] }], boards: {} })
+
+    render(createElement(HorizonBoard, { name: 'week' }))
+
+    await waitFor(() => expect(screen.getByText('The horizon does not exist.')).toBeTruthy())
+    expect(screen.queryByText('The horizons could not be read.')).toBeNull()
+  })
+})
+
 describe('the selector of a horizon in a board', () => {
   afterEach(() => {
     cleanup()
@@ -214,7 +243,7 @@ describe('the selector of a horizon in a board', () => {
     await waitFor(() => expect(screen.queryByText('DEMO-002')).toBeNull())
     expect(screen.getByText('DEMO-001')).toBeTruthy()
 
-    fireEvent.change(selector, { target: { value: 'all' } })
+    fireEvent.change(selector, { target: { value: ALL_HORIZONS } })
     await waitFor(() => expect(screen.getByText('DEMO-002')).toBeTruthy())
   })
 
@@ -229,7 +258,36 @@ describe('the selector of a horizon in a board', () => {
     const selector = (await screen.findByLabelText('Horizon')) as HTMLSelectElement
     await waitFor(() => expect([...selector.querySelectorAll('option')].map((option) => option.value)).toContain('week'))
     const values = [...selector.querySelectorAll('option')].map((option) => option.value)
-    expect(values).toEqual(['all', 'week'])
+    expect(values).toEqual([ALL_HORIZONS, 'week'])
+  })
+
+  it('lets a horizon named all be chosen', async () => {
+    stubFetch({
+      horizons: [{ name: 'all', tickets: [] }],
+      boards: {
+        demo: [
+          ticket({ id: 'DEMO-001', project: 'demo', title: 'One', horizon: 'all' }),
+          ticket({ id: 'DEMO-002', project: 'demo', title: 'Two' }),
+        ],
+      },
+    })
+
+    render(createElement(Board, { project: 'demo' }))
+
+    await waitFor(() => expect(screen.getByText('DEMO-001')).toBeTruthy())
+    const selector = screen.getByLabelText('Horizon') as HTMLSelectElement
+    await waitFor(() =>
+      expect([...selector.querySelectorAll('option')].map((option) => option.value)).toContain('all')
+    )
+
+    // The name of the horizon is not the value that shows every ticket.
+    expect(selector.querySelector('option[value="all"]')).toBeTruthy()
+    expect(ALL_HORIZONS).not.toBe('all')
+
+    fireEvent.change(selector, { target: { value: 'all' } })
+
+    await waitFor(() => expect(screen.queryByText('DEMO-002')).toBeNull())
+    expect(screen.getByText('DEMO-001')).toBeTruthy()
   })
 })
 

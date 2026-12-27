@@ -73,6 +73,8 @@ export function HorizonBoard({ name }: { name: string }) {
   const [horizon, setHorizon] = useState<Horizon | null>(null)
   const [tickets, setTickets] = useState<KanbanTicket[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  /** The reason why the horizon could not be read — null when it could. */
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [activeTicket, setActiveTicket] = useState<KanbanTicket | null>(null)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
@@ -156,8 +158,12 @@ export function HorizonBoard({ name }: { name: string }) {
       setIsLoading(true)
       try {
         await load()
+        if (!cancelled) setLoadError(null)
       } catch (error) {
+        // A failed read is not a missing horizon — the two answers are apart,
+        // so the user is told that the horizons could not be read.
         console.error('Failed to fetch the horizon:', error)
+        if (!cancelled) setLoadError('The horizons could not be read.')
       } finally {
         if (!cancelled) setIsLoading(false)
       }
@@ -225,6 +231,16 @@ export function HorizonBoard({ name }: { name: string }) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="animate-spin rounded-full h-8 w-8 border-2 border-transparent border-t-[var(--accent)]" />
+      </div>
+    )
+  }
+
+  if (loadError !== null) {
+    return (
+      <div className="glass-card p-8 text-center">
+        <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
+          {loadError}
+        </p>
       </div>
     )
   }

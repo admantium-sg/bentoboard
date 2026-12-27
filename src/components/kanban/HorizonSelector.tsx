@@ -2,11 +2,17 @@
 
 import { useEffect, useState } from 'react'
 
-/** The value of the selector that shows every ticket of the board. */
-export const ALL_HORIZONS = 'all'
+/**
+ * The value of the selector that shows every ticket of the board.
+ *
+ * The name of a horizon holds letters, digits, a dash or an underscore — no
+ * horizon can carry this value. A horizon named `all` is a horizon of its own
+ * and can be chosen like every other horizon.
+ */
+export const ALL_HORIZONS = '*'
 
 interface HorizonSelectorProps {
-  /** The horizon that is shown — `all` shows every ticket of the board. */
+  /** The horizon that is shown — `ALL_HORIZONS` shows every ticket of the board. */
   value: string
   /** A horizon is chosen. */
   onChange: (horizon: string) => void
