@@ -1,4 +1,4 @@
-gate: hostinger
+ci-gate: hostinger
 bentoboard.project: bentoboard
 git.repo: github.com/admantium-sg/bentoboard
 development.domain: stage-bentoboard.admantium.com
