@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useBentoStore } from '@/lib/store'
 
@@ -26,6 +26,24 @@ interface DocumentImage {
   path: string
   name: string
   size: number
+}
+
+/**
+ * The shortcut of a button, next to its label.
+ *
+ * The hint is hidden from the screen reader: the label of the button stays the
+ * name of the button, the shortcut is a help for the eyes.
+ */
+function ShortcutHint({ keys }: { keys: string }) {
+  return (
+    <kbd
+      aria-hidden="true"
+      className="ml-1 rounded px-1 font-sans"
+      style={{ border: '1px solid var(--border-subtle)', color: 'var(--text-muted)', fontSize: '10px' }}
+    >
+      {keys}
+    </kbd>
+  )
 }
 
 export default function DocEditorPage() {
@@ -435,6 +453,53 @@ export default function DocEditorPage() {
   // the user is committed by the user, not by the upload.
   const canSave = unsavedChanges || persistedUpload
 
+  /**
+   * The shortcuts of the document: `Alt+e` opens the editor, `Alt+Enter` saves it.
+   *
+   * The keys are read on the document, so the shortcut works wherever the focus
+   * is. The keys are the same as the ones of the buttons: `Alt+e` calls the
+   * click of the Edit button, `Alt+Enter` the click of the Save button — there is
+   * no second write path. The keys of the textarea are not swallowed: `Alt+Enter`
+   * in the text saves the file and inserts no newline.
+   *
+   * The listener is registered once and reads the state of the current render:
+   * a handler that closes over the values of an older render would save the text
+   * of an older render.
+   */
+  const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (!event.altKey || event.ctrlKey || event.metaKey) return
+    // A dialog of the view has the keys: the shortcut waits until it is closed.
+    if (isAttachmentsOpen || isDeleteDialogOpen) return
+    if (isLoading) return
+
+    if (event.key === 'Enter') {
+      // The view has no text: there is nothing to save.
+      if (!isEditing) return
+      // The textarea must not get a newline from the shortcut.
+      event.preventDefault()
+      // The Save button is disabled in the same cases.
+      if (isSaving || !canSave) return
+      void handleSave()
+      return
+    }
+
+    if (event.key.toLowerCase() === 'e') {
+      // The text of the textarea must not get the letter of the shortcut.
+      event.preventDefault()
+      // Opening the editor of an open editor changes nothing.
+      setIsEditing(true)
+    }
+  })
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      handleShortcut(event)
+    }
+
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   if (isLoading) {
     return (
       <div className="animate-fade-in max-w-5xl">
@@ -524,8 +589,9 @@ export default function DocEditorPage() {
                 icon={isSaving ? undefined : <Check size={14} />}
                 onClick={handleSave}
                 disabled={isSaving || !canSave}
+                title="Save the document (Alt+Enter)"
               >
-                {isSaving ? 'Saving...' : 'Save'}
+                {isSaving ? 'Saving...' : <>Save <ShortcutHint keys="Alt+Enter" /></>}
               </Button>
             </>
           ) : (
@@ -533,8 +599,9 @@ export default function DocEditorPage() {
               variant="secondary"
               size="sm"
               onClick={() => setIsEditing(true)}
+              title="Edit the document (Alt+E)"
             >
-              Edit
+              Edit <ShortcutHint keys="Alt+E" />
             </Button>
           )}
         </div>
