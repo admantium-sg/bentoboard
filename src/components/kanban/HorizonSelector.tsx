@@ -61,8 +61,11 @@ export function HorizonSelector({ value, onChange }: HorizonSelectorProps) {
   }, [])
 
   // A horizon that is chosen and no longer exists stays in the list, so the
-  // selector does not jump back to `all` under the user.
-  const names = horizons.includes(value) || value === ALL_HORIZONS ? horizons : [value, ...horizons]
+  // selector does not jump back to `all` under the user. The value that shows
+  // every ticket is no horizon of the list — a hand-written registry cannot
+  // put it into the list twice.
+  const known = horizons.filter((name) => name !== ALL_HORIZONS)
+  const names = known.includes(value) || value === ALL_HORIZONS ? known : [value, ...known]
 
   return (
     <label className="flex items-center gap-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
