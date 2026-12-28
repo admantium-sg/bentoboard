@@ -101,7 +101,6 @@ describe('leave-tracker', () => {
     await commitAll()
     await markDone(workspace, 'note.md')
 
-    // The edit dropped the marker: the file is open again.
     fs.writeFileSync(path.join(workspace, 'note.md'), '# Note without a marker')
     await commitAll()
 
@@ -118,9 +117,7 @@ describe('leave-tracker', () => {
     await commitAll()
 
     const scanned = await scanWorkspace(workspace)
-    // The change is seen: the hash of the file is a different one.
     expect(scanned.find((item) => item.path === 'note.md')?.md5).not.toBe(before)
-    // A binary file carries no marker, so it is open.
     expect(scanned.find((item) => item.path === 'note.md')?.status).toBe('open')
   })
 

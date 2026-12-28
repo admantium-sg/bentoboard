@@ -10,22 +10,12 @@ interface ColumnProps {
   phase: KanbanPhase
   config: { label: string; color: string; className: string }
   tickets: KanbanTicket[]
-  /** The click of the marker of a task — the board writes the file. */
   onToggleTask?: (ticket: KanbanTicket, task: TicketTask) => void
-  /** The cards name their project — the board of a horizon holds the cards of many boards. */
   showProject?: boolean
-  /** The lane is folded into a slim bar: its cards are not on the screen. */
   folded?: boolean
-  /** The user folds the lane or unfolds it — every lane has its own state. */
   onToggleFold?: () => void
 }
 
-/**
- * The number of the cards of a lane in words.
- *
- * The name of the button of the fold names the cards of the lane: the number
- * on the button of the header is the number of the cards.
- */
 function cardCount(count: number): string {
   return `${count} card${count === 1 ? '' : 's'}`
 }
@@ -42,12 +32,9 @@ export function Column({
   const { setNodeRef, isOver } = useDroppable({
     id: phase,
     data: { type: 'column', phase },
-    // A folded lane is not a drop target: a card cannot be dropped into it.
     disabled: folded,
   })
 
-  // The bar of a folded lane knows that it is a bar: a card that is dropped
-  // on it is refused, it does not fall into the lane next to it.
   const { setNodeRef: setFoldRef } = useDroppable({
     id: `folded:${phase}`,
     data: { type: 'folded', phase },
@@ -57,13 +44,6 @@ export function Column({
   const isBlocked = phase === 'blocked'
   const isDone = phase === 'done'
 
-  /**
-   * The header of a lane.
-   *
-   * The name of the phase is a heading of level two, next to the button of
-   * the fold: a heading cannot sit in a button, and the board of a project
-   * needs a heading for every lane.
-   */
   const header = (
     <>
       <div
@@ -85,8 +65,6 @@ export function Column({
     </>
   )
 
-  // A folded lane is a slim bar with the colour of the phase, the name of the
-  // phase written along it and the number of the cards. A click unfolds it.
   if (folded) {
     return (
       <button
@@ -104,9 +82,6 @@ export function Column({
           flex: '0 0 auto',
           backgroundColor: `${config.color}33`,
           border: `1px solid ${config.color}88`,
-          // The name of the phase wears the text colour of the theme: the
-          // colour of the phase on a tint of it does not reach the contrast
-          // of 4.5:1 in the light theme.
           color: 'var(--text-primary)',
         }}
       >
@@ -124,9 +99,6 @@ export function Column({
   }
 
   return (
-    // The lane has a width of its own: a card of the lane stays readable. The
-    // lane does not grow with the window — the rest of the window stays empty
-    // instead of stretching a lane.
     <div
       className="flex flex-col h-full"
       data-lane={phase}
@@ -137,7 +109,6 @@ export function Column({
         flex: '0 0 auto',
       }}
     >
-      {/* Column Header */}
       <div className="flex items-center gap-2.5 mb-4 px-1 flex-shrink-0">
         {header}
         {onToggleFold ? (
@@ -158,7 +129,6 @@ export function Column({
         ) : null}
       </div>
 
-      {/* Drop Zone */}
       <div
         ref={setNodeRef}
         className="flex flex-col gap-2.5 flex-1 min-h-0 rounded-2xl p-2.5 transition-colors overflow-y-auto"

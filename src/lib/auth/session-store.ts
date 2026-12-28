@@ -28,36 +28,25 @@ export interface ConnectionRecord {
   defaultBranch: string
   repoPath: string
   githubToken: string
-  /** ISO date when the GitHub token runs out, empty when it does not expire. */
   tokenExpiresAt?: string | null
-  /** The refresh token of GitHub, empty when GitHub issued none. */
   refreshToken?: string
 }
 
-/** What a new token brings with it. */
 export interface TokenUpdate {
-  /** ISO date when the token runs out. `null` clears the known expiry. */
   expiresAt?: string | null
-  /** The refresh token. `null` or an empty string clears it. */
   refreshToken?: string | null
-  /** The id of the sign-in this token belongs to. `null` keeps the current one. */
   id?: string | null
 }
 
 interface StoredSession {
   login: string
   expiresAt: string
-  /** The id of the sign-in the session belongs to. */
   tokenId?: string
 }
 
-/** The state of a session, for the cleanup of the local auth data. */
 export interface SessionState {
-  /** The login the session belongs to. */
   login: string
-  /** The session ran out. */
   expired: boolean
-  /** A newer sign-in replaced the one the session belongs to. */
   superseded: boolean
 }
 
@@ -65,17 +54,8 @@ interface StoredState {
   expiresAt: string
 }
 
-/** The state of a stored sign-in state. */
 export type OAuthStateStatus = 'unknown' | 'expired' | 'live'
 
-/**
- * The store of the app.
- *
- * It holds the index of the logins, the sessions and the sign-in states — nothing
- * that belongs to a single login alone. The credentials of a login live in the store
- * of that login: `<stateDir>/users/<login>/auth.json`, with the key that decrypts the
- * token right next to it.
- */
 interface StoredAuth {
   users: Record<string, UserProfile>
   sessions: Record<string, StoredSession>
@@ -90,7 +70,6 @@ const KEY_BYTES = 32
 const FILE_MODE = 0o600
 const DIR_MODE = 0o700
 
-/** The migration of the older store runs once per state directory. */
 const migrations = new Map<string, Promise<void>>()
 
 function emptyAuth(): StoredAuth {
@@ -176,12 +155,10 @@ function randomToken(): string {
   return randomBytes(KEY_BYTES).toString('base64url')
 }
 
-/** The id of a sign-in: a new sign-in gets a new one, a refresh keeps it. */
 export function newSignInId(): string {
   return randomBytes(16).toString('hex')
 }
 
-/** The layout of the store before it was moved into the directories of the logins. */
 interface LegacyAuth {
   connections: Record<string, LegacyConnection>
   tokens: Record<string, LegacyToken>
@@ -191,7 +168,6 @@ interface LegacyConnection {
   githubRepoId: number
   repoFullName: string
   defaultBranch: string
-  /** The token used to live in the connection record. */
   token?: TokenEnvelope
 }
 
@@ -248,8 +224,6 @@ function legacyAuth(parsed: Record<string, unknown>): LegacyAuth | null {
   const connections = parseLegacyConnections(parsed.connections)
   const tokens = parseLegacyTokens(parsed.tokens)
 
-  // The token used to live in the connection record. It moves into its own field, so a
-  // repository can be disconnected without losing the sign-in.
   for (const [login, connection] of Object.entries(connections)) {
     if (connection.token === undefined) continue
     if (tokens[login] === undefined) tokens[login] = { access: connection.token }
@@ -272,10 +246,6 @@ export class AuthStore {
     this.ready = this.prepare()
   }
 
-  /**
-   * The state directory exists, only the owner of the host reads it, and the store of
-   * an older version is moved into the directories of the logins.
-   */
   private async prepare(): Promise<void> {
     await mkdir(this.stateDir, { recursive: true, mode: DIR_MODE })
     await chmod(this.stateDir, DIR_MODE).catch(() => {})
@@ -285,7 +255,6 @@ export class AuthStore {
     await this.migrateLegacy()
   }
 
-  /** The store of one login. */
   private userStore(login: string): UserStore | null {
     if (!isSafeSegment(login)) return null
     return UserStore.for(this.stateDir, login)
@@ -341,13 +310,6 @@ export class AuthStore {
     })
   }
 
-  /**
-   * The state of a stored sign-in state.
-   *
-   * `live` means a sign-in is in flight: the callback of that sign-in still
-   * belongs to it. `expired` and `unknown` mean that the attempt was abandoned —
-   * the cookie outlived the sign-in, or the state was never stored.
-   */
   stateStatus(raw: string): Promise<OAuthStateStatus> {
     return this.serialize(async () => {
       const auth = await this.readAuth()
@@ -357,7 +319,6 @@ export class AuthStore {
     })
   }
 
-  /** Forget a sign-in state: the attempt behind it is given up. */
   deleteState(raw: string): Promise<void> {
     return this.serialize(async () => {
       const auth = await this.readAuth()
@@ -376,7 +337,6 @@ export class AuthStore {
       const id = tokenId ?? (await this.currentTokenId(login))
 
       if (id !== undefined) {
-        // A new sign-in ends the sessions of the earlier ones.
         for (const [key, session] of Object.entries(auth.sessions)) {
           if (session.login !== login) continue
           delete auth.sessions[key]
@@ -407,7 +367,6 @@ export class AuthStore {
 
       if (session.tokenId !== undefined) {
         const current = await this.currentTokenId(session.login)
-        // A newer sign-in replaced the one this session belongs to.
         if (current !== undefined && current !== session.tokenId) {
           delete auth.sessions[hashToken(raw)]
           await this.writeAuth(auth)
@@ -419,13 +378,6 @@ export class AuthStore {
     })
   }
 
-  /**
-   * The state of a session.
-   *
-   * A session that ran out belongs to a login whose local auth data is cleaned up.
-   * A session that a newer sign-in replaced does not: the credentials of the active
-   * sign-in stay untouched, only the stale cookie is worthless.
-   */
   sessionState(raw: string): Promise<SessionState | null> {
     return this.serialize(async () => {
       const auth = await this.readAuth()
@@ -454,7 +406,6 @@ export class AuthStore {
     })
   }
 
-  /** Every session of a login is gone: the logout works everywhere. */
   deleteSessionsOfLogin(login: string): Promise<void> {
     return this.serialize(async () => {
       const auth = await this.readAuth()
@@ -469,10 +420,6 @@ export class AuthStore {
     })
   }
 
-  /**
-   * All the local auth data of a login is gone: the sessions, the token and the
-   * connection record. The clone is workspace data and stays.
-   */
   deleteAuthData(login: string): Promise<void> {
     return this.serialize(async () => {
       const auth = await this.readAuth()
@@ -496,7 +443,6 @@ export class AuthStore {
       const key = await store.key()
       const current = await store.read()
       const token: UserToken = { access: encryptToken(connection.githubToken, key) }
-      // The id of the sign-in belongs to the token, a new repository does not change it.
       const id = current?.token?.id
       if (id !== undefined) token.id = id
       const expiresAt = connection.tokenExpiresAt
@@ -514,13 +460,6 @@ export class AuthStore {
     })
   }
 
-  /**
-   * The GitHub token of a login, kept apart from the connection: a repository can be
-   * disconnected without losing the sign-in.
-   *
-   * The lifetime and the refresh token of the token are kept with it, so a session
-   * that outlives the token can refresh it instead of failing.
-   */
   setGitHubToken(login: string, token: string, update: TokenUpdate = {}): Promise<void> {
     return this.serialize(async () => {
       const store = this.userStore(login)
@@ -566,10 +505,6 @@ export class AuthStore {
     })
   }
 
-  /**
-   * The repository of a login is disconnected. The GitHub token stays, so another
-   * repository can be picked without a new sign-in.
-   */
   deleteConnection(login: string): Promise<void> {
     return this.serialize(async () => {
       const store = this.userStore(login)
@@ -595,8 +530,6 @@ export class AuthStore {
         githubRepoId: details?.githubRepoId ?? 0,
         repoFullName: details?.repoFullName ?? '',
         defaultBranch: details?.defaultBranch ?? '',
-        // The path of the clone comes from the login and the state directory, never
-        // from a file that can be edited.
         repoPath: details === undefined ? '' : repoPathFor(this.stateDir, login),
         githubToken: token === undefined ? '' : decryptToken(token.access, key),
         tokenExpiresAt: token?.expiresAt ?? null,
@@ -606,7 +539,6 @@ export class AuthStore {
     })
   }
 
-  /** The id of the sign-in the token of a login belongs to. */
   private async currentTokenId(login: string): Promise<string | undefined> {
     const store = this.userStore(login)
     if (store === null) return undefined
@@ -649,14 +581,6 @@ export class AuthStore {
     }
   }
 
-  /**
-   * The store of an older version held the token of every login in one file, with one
-   * key that decrypted all of them. The tokens move into the store of their own login,
-   * each with a key of its own, and the shared key is gone.
-   *
-   * A login that cannot be migrated — its key is gone or unreadable — loses its token:
-   * the user signs in again.
-   */
   private async migrateLegacy(): Promise<void> {
     const running = migrations.get(this.stateDir)
     if (running !== undefined) {
@@ -723,7 +647,6 @@ export class AuthStore {
       }
     }
 
-    // The store of the app keeps the index of the logins, the sessions and the states.
     const index = parseAuth(JSON.stringify({
       users: parsed.users ?? {},
       sessions: parsed.sessions ?? {},
@@ -733,10 +656,6 @@ export class AuthStore {
     await unlink(path.join(this.stateDir, LEGACY_KEY_FILE)).catch(() => {})
   }
 
-  /**
-   * A token of the older store: encrypted with the shared key. It is decrypted with
-   * that key and encrypted again with the key of the login.
-   */
   private migrateToken(
     value: LegacyToken,
     legacyKey: Buffer | null,
@@ -759,7 +678,6 @@ export class AuthStore {
       try {
         token.refresh = encryptToken(decryptToken(refresh, legacyKey), key)
       } catch {
-        // A refresh token that cannot be read is dropped, the sign-in still works.
       }
     }
     if (typeof value.expiresAt === 'string' && value.expiresAt !== '') {
@@ -769,7 +687,6 @@ export class AuthStore {
     return token
   }
 
-  /** The key of the older store: it decrypts every token of every login. */
   private async readLegacyKey(): Promise<Buffer | null> {
     try {
       const key = await readFile(path.join(this.stateDir, LEGACY_KEY_FILE))

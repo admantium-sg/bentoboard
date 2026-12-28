@@ -32,7 +32,6 @@ async function git(args: string[], cwd: string): Promise<string> {
   return stdout
 }
 
-/** A clone of a repository with one note in it. */
 async function cloneFixture(name: string, note: string = NOTE): Promise<void> {
   const remoteDir = path.join(root, `${name}.git`)
   const seedDir = path.join(root, `${name}-seed`)
@@ -98,12 +97,10 @@ describe('the images of a document', () => {
     expect(body.path).toBe('note.assets/photo.png')
     expect(body.link).toBe('note.assets/photo.png')
 
-    // The file is in the repository.
     const repo: GitRepo = { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', path.join(root, 'state')) }
     expect(await readFile(path.join(repoDir, 'note.assets', 'photo.png'))).toEqual(Buffer.from(PNG, 'base64'))
     expect(await runGit(repo, ['ls-tree', '-r', '--name-only', 'HEAD'])).toContain('note.assets/photo.png')
 
-    // The list holds the image.
     const list = await imagesRoute.GET(
       new NextRequest('http://localhost/api/fs/images?document=note.md', {
         headers: { cookie: 'bb_session=token' },
@@ -116,7 +113,6 @@ describe('the images of a document', () => {
   it('are read from HEAD, not from the working copy', async () => {
     await cloneFixture('image-head')
 
-    // The image is in the working copy, but it was never committed.
     await mkdir(path.join(repoDir, 'note.assets'), { recursive: true })
     await writeFile(path.join(repoDir, 'note.assets', 'ghost.png'), Buffer.from(PNG, 'base64'))
 
@@ -161,7 +157,6 @@ describe('the images of a document', () => {
     const body = await response.json()
     expect(body.message).toBe('File has been modified since you started editing')
 
-    // Nothing was deleted.
     const repo: GitRepo = { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', path.join(root, 'state')) }
     expect(await runGit(repo, ['ls-tree', '-r', '--name-only', 'HEAD'])).toContain('note.assets/photo.png')
   })
@@ -190,7 +185,6 @@ describe('the images of a document', () => {
     expect(body.content).not.toContain('note.assets/photo.png')
     expect(body.content).toContain('The body.')
 
-    // The file is gone, the document is saved.
     await expect(readFile(path.join(repoDir, 'note.assets', 'photo.png'))).rejects.toThrow()
     expect(await runGit(repo, ['show', 'HEAD:note.md'])).not.toContain('note.assets/photo.png')
   })
@@ -214,7 +208,6 @@ describe('the upload of an image with the document it goes into', () => {
     expect(body.hash).toBe((await import('../lib/security')).sha256(body.content))
 
     const repo: GitRepo = { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', path.join(root, 'state')) }
-    // The document and the picture sit in one commit.
     const files = (await runGit(repo, ['show', '--name-only', '--format=%H', 'HEAD'])).split('\n')
     expect(files.filter((file) => file.endsWith('.png') || file === 'note.md').sort()).toEqual([
       'note.assets/photo.png',
@@ -240,7 +233,6 @@ describe('the upload of an image with the document it goes into', () => {
     expect(body.message).toBe('File has been modified since you started editing')
 
     const repo: GitRepo = { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', path.join(root, 'state')) }
-    // Neither the document nor the picture was written.
     expect(await runGit(repo, ['show', 'HEAD:note.md'])).toBe(NOTE)
     expect(await runGit(repo, ['ls-tree', '-r', '--name-only', 'HEAD'])).not.toContain('note.assets/photo.png')
     await expect(readFile(path.join(repoDir, 'note.assets', 'photo.png'))).rejects.toThrow()
@@ -270,7 +262,6 @@ describe('the upload of an image with the document it goes into', () => {
     expect(response.status).toBe(400)
     expect((await response.json()).error).toBe('Content too large')
 
-    // Neither the document nor the picture was written.
     const repo: GitRepo = { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', path.join(root, 'state')) }
     expect(await runGit(repo, ['show', 'HEAD:note.md'])).toBe(NOTE)
     await expect(readFile(path.join(repoDir, 'note.assets', 'photo.png'))).rejects.toThrow()

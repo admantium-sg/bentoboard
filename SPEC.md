@@ -64,7 +64,9 @@ The loop is the safety net, not the way the work leaves the app: it commits the 
 Runs on every request except static assets. Two rules:
 
 1. *Origin check.* Any method other than GET, HEAD or OPTIONS must come from `BENTOBOARD_APP_ORIGIN`, or carries `sec-fetch-site: cross-site`. This blocks cross-site writes.
-2. *Session check.* `/`, `/api/me`, `/api/logout`, `/api/health` and `/api/auth/github*` are public. Every other path needs a `bb_session` cookie, otherwise the browser is redirected to `/`.
+2. *Session check.* `/`, `/connect`, `/api/me`, `/api/logout`, `/api/health` and `/api/auth/github*` are public. Every other path needs a `bb_session` cookie, otherwise the browser is redirected to `/`.
+
+`/connect` is public because the session cookie is `strict`: it is not sent on the redirect that follows the sign-in with GitHub. The page itself asks the API, and the API answers with the session. `/api/health` is public because a health check carries no cookie.
 
 ### 2.4 Workspace resolution per request (`src/lib/workspace-request.ts`)
 
@@ -101,9 +103,9 @@ The environment is built per operation, so two logins never share it. The enviro
 
 ### 3.1 GitHub sign-in
 
-`GET /api/auth/github` creates a one-time state token (10 minute lifetime), stores it as the `bb_oauth_state` cookie and redirects to GitHub's authorize endpoint with the `repo read:user` scope. If a sign-in is already pending, it returns 409 instead of starting a second one.
+`GET /api/auth/github` creates a one-time state token (10 minute lifetime), stores it as the `bb_oauth_state` cookie and redirects to GitHub's authorize endpoint with the `repo read:user` scope. A second tab must not silently overwrite a sign-in that is in flight — the callback of that sign-in belongs to it. The route answers such a request with the HTML of a pending page that offers the restart instead of a dead end: the user starts over, and the old attempt is dropped. `GET /api/auth/github?restart=1` drops the pending state and starts a new sign-in. A state that was abandoned — stale or unknown — is dropped as well, and the sign-in starts again with a fresh cookie.
 
-`GET /api/auth/github/callback` verifies that the returned state matches the cookie and has not been consumed, exchanges the code for a token, fetches the GitHub profile, stores the user and the encrypted token, creates a 7-day session and redirects to `/connect`. Any failure redirects to `/?auth=error`.
+`GET /api/auth/github/callback` verifies that the returned state matches the cookie and has not been consumed, exchanges the code for a token, fetches the GitHub profile, stores the user and the encrypted token, creates a 7-day session and redirects to `/inbox` when the login has a connected repository, otherwise to `/connect`. A login that already has a connection record does not need the connect page: the workspace is there, the connect page is for a login without one. The lifetime of the token is kept with it, so a session that outlives the token refreshes it instead of failing every push. The id of the sign-in binds the session to it: a later sign-in ends this session. Any failure redirects to `/?auth=error`.
 
 A GitHub user id may not be moved to a different login name; that is rejected.
 
@@ -520,6 +522,13 @@ The rules live in `src/lib/image-links.ts` and are pure — the browser and the 
 
 The document editor and the ticket detail page tell the pipeline which document they render: the editor knows its path from the URL, the ticket page gets the path of its file from the content endpoint. The same rule works in both.
 
+### 9.11 The reload of the page (`src/lib/reload.ts`)
+
+Two helpers reload the page, and both load it in full. The router keeps the state of the client alive, so a router push would keep the stale connection state — a full load rebuilds it.
+
+- `reloadToStartPage()` loads the start page `/` in full.
+- `reloadToWorkspace()` loads the workspace `/inbox` in full. The connection lands here and not on the start page: the start page is the sign-in screen of a signed-out user, and a signed-in user that sees the "Sign in with GitHub" button there reads it as a lost session.
+
 ---
 
 ## 10. Known gaps in the current code
@@ -549,6 +558,8 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 - the pictures of a document: a relative link is resolved against the folder of the document and points at the raw route, a link of the web stays as it is, and a link out of the workspace shows its alt text.
 
 `npm run lint`, `npm run typecheck` and `npm run build` are clean. The build runs the lint, the type check and the tests before it builds the app, so the build of Hostinger is the ci-gate of a branch.
+
+The host rewrites the config of a Next.js app before the build: it copies the config of the repository next to it and puts a wrapper in its place. The copy tells that the rewrite happened, so the wrapper in the place of the file of the repository is skipped by the lint there (`eslint.config.mjs` ignores `next.config.ts` when the copy is next to it). At home the file of the repository is linted as every other file.
 
 ---
 
@@ -588,17 +599,17 @@ The status codes: **400** for a malformed request (a missing parameter, a body t
 
 | Method | Route | Parameters | Answer | Errors |
 |---|---|---|---|---|
-| GET | `/api/fs/file-explorer` | query `path` — the folder to list, relative to the workspace root, empty for the root | a folder: `{ "path": string, "entries": [{ "name": string, "path": string, "type": "file" or "directory", "size": number, "modifiedAt": string }], "count": number }`; a file: the entry of the file itself | 400 an unsafe path, 403 a symlink out of the workspace, 404 the path is not in the repository, 401 no session, 409 no repository connected, 500 |
-| GET | `/api/fs/file-list` | query `path` — the folder the tree starts at, relative to the workspace root, empty for the root | `{ "path": string, "tree": [{ "path": string, "type": "directory" }], "count": number }` — a folder of the tree; a file of the tree is `{ "path": string, "type": "file", "size": number, "modifiedAt": string, "done": boolean }` | 400 an unsafe path, 403 a symlink out of the workspace, 401 no session, 409 no repository connected, 500 |
+| GET | `/api/fs/file-explorer` | query `path` — the folder to list, relative to the workspace root, empty for the root | a folder: `{ "path": string, "entries": [{ "name": string, "path": string, "type": "file" or "directory", "size": number, "modifiedAt": string }], "count": number }`; a file: the entry of the file itself. The explorer shows one level at a time, the file list has its own route with the whole tree. The date of an entry is the date of its last change — the same source the file list uses, so the two views tell the same story | 400 an unsafe path, 403 a symlink out of the workspace, 404 the path is not in the repository, 401 no session, 409 no repository connected, 500 |
+| GET | `/api/fs/file-list` | query `path` — the folder the tree starts at, relative to the workspace root, empty for the root | `{ "path": string, "tree": [{ "path": string, "type": "directory" }], "count": number }` — a folder of the tree; a file of the tree is `{ "path": string, "type": "file", "size": number, "modifiedAt": string, "done": boolean }`. The tree starts at the repository root and holds every folder of the repository — no folder is treated specially. The `done` marker of a file lives in its frontmatter, only a markdown file can carry one. The date of a file comes out of the history of the repository, not out of the time of the working copy: a fresh clone gives every file the same time | 400 an unsafe path, 403 a symlink out of the workspace, 401 no session, 409 no repository connected, 500 |
 | GET | `/api/fs/read` | query `path` — the file to read, relative to the workspace root | `{ "path": string, "content": string, "hash": string, "modifiedAt": string, "size": number }` | 400 the path is missing or the file is too large, 403 a symlink out of the workspace, 404 the file is not in the repository, 401 no session, 409 no repository connected, 500 |
 | POST | `/api/fs/write` | body `path`, `content`, `expectedHash` | `{ "success": boolean, "path": string, "hash": string, "modifiedAt": string, "size": number }` | 400 the body is not JSON, a field is missing or the content is too large, 403 a symlink out of the workspace, 409 the file changed since it was read, 401 no session, 409 no repository connected, 500 |
 | POST | `/api/fs/file` | body `path`, `content` — the content is optional and empty by default | `{ "success": boolean, "path": string, "modifiedAt": string }` | 400 the body is not JSON, a field is missing or the content is too large, 403 a symlink out of the workspace, 409 the file already exists, 401 no session, 409 no repository connected, 500 |
 | POST | `/api/fs/mkdir` | body `path` | `{ "success": boolean, "path": string }` | 400 the body is not JSON or the path is missing, 403 a symlink out of the workspace, 409 the directory already exists, 401 no session, 409 no repository connected, 500 |
 | DELETE | `/api/fs/delete` | body `path` | `{ "success": boolean, "path": string, "type": "file" or "directory" }` | 400 the body is not JSON, the path is missing or it is the root of the workspace, 403 a symlink out of the workspace, 404 the path is not in the repository, 401 no session, 409 no repository connected, 500 |
-| GET | `/api/fs/raw` | query `path` — the file to read, relative to the workspace root | the bytes of the file — the header `content-type` holds the type of the file, there is no JSON body | 400 the path is missing or the file is too large, 403 a symlink out of the workspace, 404 the file is not in the repository, 401 no session, 409 no repository connected, 500 |
-| GET | `/api/fs/images` | query `document` — the document whose images are listed | `{ "folder": string, "images": [{ "path": string, "name": string, "size": number }] }` | 400 the document is missing, 403 a symlink out of the workspace, 401 no session, 409 no repository connected, 500 |
-| POST | `/api/fs/images` | body `document`, `name`, `content` — the content is base64 | `{ "success": boolean, "path": string, "name": string, "link": string, "size": number }` | 400 the body is not JSON, a field is missing, the image is empty, the image is too large or the format is not allowed, 403 a symlink out of the workspace, 401 no session, 409 no repository connected, 500 |
-| DELETE | `/api/fs/images` | body `document`, `image`, `content`, `expectedHash` — the content is the document without the image | `{ "success": boolean, "path": string, "content": string, "hash": string }` | 400 the body is not JSON, a field is missing or the image does not belong to the document, 403 a symlink out of the workspace, 409 the document changed since it was read, 401 no session, 409 no repository connected, 500 |
+| GET | `/api/fs/raw` | query `path` — the file to read, relative to the workspace root | the bytes of the file — the header `content-type` holds the type of the file, there is no JSON body. The commits of the workspace are read in order: `HEAD` first, the remote ref of the branch second — a clone whose `HEAD` is behind the branch holds the file in the second one | 400 the path is missing or the file is too large, 403 a symlink out of the workspace, 404 the file is not in the repository, 401 no session, 409 no repository connected, 500 |
+| GET | `/api/fs/images` | query `document` — the document whose images are listed | `{ "folder": string, "images": [{ "path": string, "name": string, "size": number }] }` — the images live in the folder next to the document, the sibling `<name>.assets/` | 400 the document is missing, 403 a symlink out of the workspace, 401 no session, 409 no repository connected, 500 |
+| POST | `/api/fs/images` | body `document`, `name`, `content` — the content is base64 | `{ "success": boolean, "path": string, "name": string, "link": string, "size": number }` — an upload is a commit like every other write, and the link of the picture goes into the document in the same commit, so a picture never sits in the repository without a link | 400 the body is not JSON, a field is missing, the image is empty, the image is too large or the format is not allowed, 403 a symlink out of the workspace, 401 no session, 409 no repository connected, 500 |
+| DELETE | `/api/fs/images` | body `document`, `image`, `content`, `expectedHash` — the content is the document without the image | `{ "success": boolean, "path": string, "content": string, "hash": string }` — the image belongs to the folder of the document, nothing else can be deleted | 400 the body is not JSON, a field is missing or the image does not belong to the document, 403 a symlink out of the workspace, 409 the document changed since it was read, 401 no session, 409 no repository connected, 500 |
 
 ### 12.4 The routes of the documents
 

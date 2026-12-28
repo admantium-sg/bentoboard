@@ -21,7 +21,6 @@ describe('the thumbnail of an attachment', () => {
 
     fireEvent.error(container.querySelector('img') as HTMLImageElement)
 
-    // The box keeps its size: the row does not become a column of wrapped text.
     const box = container.firstElementChild as HTMLElement
     expect(box.className).toContain('h-12')
     expect(box.className).toContain('w-12')

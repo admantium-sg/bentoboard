@@ -1,6 +1,3 @@
-// ============================================
-// FILE SYSTEM TYPES
-// ============================================
 
 export type KanbanPhase =
   | 'backlog'
@@ -14,14 +11,6 @@ export type KanbanPhase =
 
 export type ContentType = 'kanban-ticket' | 'markdown-doc' | 'session-registry' | 'status-file'
 
-/**
- * The size of a card on the kanban board.
- *
- * - `compact`: the new default — the heading, a short description, the task
- *   status, the newest phase entry and the two pills.
- * - `ultra-slim`: the heading and the two pills, nothing else.
- * - `full`: every part of the card, the view of the earlier releases.
- */
 export type KanbanCardSize = 'compact' | 'ultra-slim' | 'full'
 
 export interface FileNode {
@@ -34,10 +23,10 @@ export interface FileNode {
 }
 
 export interface KanbanTicket {
-  id: string                  // e.g., "DASH-019"
-  project: string           // e.g., "openclaw-kanban-dashboard"
-  acronym: string          // e.g., "DASH"
-  number: number           // e.g., 19
+  id: string                  
+  project: string           
+  acronym: string          
+  number: number           
   title: string
   description: string
   tasks: TicketTask[]
@@ -45,21 +34,19 @@ export interface KanbanTicket {
   questions: string[]
   assumptions: string[]
   priority?: string
-  /** The horizon of the ticket — the name of the group it belongs to. */
   horizon?: string
   metadata: Record<string, string>
   phase: KanbanPhase
   phaseHistory: PhaseHistoryEntry[]
   attempts: AttemptEntry[]
-  symbol?: string          // e.g., "⏳" or "❌"
-  filePath: string         // Absolute path to file
+  symbol?: string          
+  filePath: string         
   modifiedAt: string
 }
 
 export interface TicketTask {
   checked: boolean
   text: string
-  /** The line of the task in the file of the ticket, counted from 1. */
   line?: number
 }
 
@@ -106,7 +93,7 @@ export interface MarkdownDoc {
   path: string
   title: string
   content?: string
-  category: string       // e.g., "research-findings", "feature-ideas", "run-report"
+  category: string       
   project: string
   modifiedAt: string
 }

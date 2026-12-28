@@ -71,7 +71,6 @@ describe('file list', () => {
     expect(await screen.findByText('projects')).toBeTruthy()
     expect(screen.getByText('research')).toBeTruthy()
     expect(screen.getByText('README.md')).toBeTruthy()
-    // the folders of the root are open, so the workspace shows its own folders
     expect(screen.getAllByText('bentoboard').length).toBeGreaterThan(0)
   })
 
@@ -86,7 +85,6 @@ describe('file list', () => {
 
     fireEvent.click(projects)
 
-    // the project folder of the board holds the ticket
     await waitFor(() => expect(screen.getAllByText('bentoboard').length).toBe(2))
     fireEvent.click(screen.getAllByText('bentoboard')[1])
 
@@ -134,12 +132,10 @@ describe('file list', () => {
     render(createElement(FileListPage))
 
     const check = await screen.findByLabelText('Done')
-    // the checkmark stands next to the file icon, on the left of the row
     const row = check.closest('div')
     expect(row?.textContent).toContain('done.md')
     expect(row?.getAttribute('style')).toContain('var(--done-bg)')
 
-    // an open file keeps its row as it was
     const open = (await screen.findByText('README.md')).closest('div')
     expect(open?.getAttribute('style') ?? '').not.toContain('var(--done-bg)')
     expect(screen.getAllByLabelText('Done').length).toBe(1)
@@ -154,7 +150,6 @@ describe('file list', () => {
     const readme = await screen.findByText('README.md')
     const row = readme.closest('div')
     expect(row?.textContent).toContain('2026-12-02 19:13')
-    // a file without a timestamp shows the placeholder, not an empty cell
     const config = (await screen.findByText('config.xml')).closest('div')
     expect(config?.textContent).toContain('—')
   })
@@ -189,7 +184,6 @@ describe('file list', () => {
 
     expect(await screen.findByText('README.md')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Delete README.md' })).toBeTruthy()
-    // a file without a viewer is plain text, it has no link, but it can be deleted
     expect(screen.getByText('config.xml')).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'config.xml' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Delete config.xml' })).toBeTruthy()
@@ -213,7 +207,6 @@ describe('file list', () => {
     const trash = await screen.findByRole('button', { name: 'Delete config.xml' })
     fireEvent.click(trash)
 
-    // the dialog names the file before anything is deleted
     expect(await screen.findByText(/This deletes the file "config.xml"/)).toBeTruthy()
     expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'DELETE')).toHaveLength(0)
 
@@ -227,7 +220,6 @@ describe('file list', () => {
       expect(JSON.parse(String(init.body))).toEqual({ path: 'config.xml' })
     })
 
-    // the tree is loaded again after the delete
     await waitFor(() => {
       const trees = fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/fs/file-list'))
       expect(trees.length).toBeGreaterThan(1)

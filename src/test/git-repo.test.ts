@@ -19,7 +19,6 @@ import {
   type GitRepo,
 } from '../lib/git/repo'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)
@@ -107,8 +106,6 @@ beforeAll(async () => {
   stateDir = path.join(root, 'state')
   savedStateDir = process.env.BENTOBOARD_STATE_DIR
   process.env.BENTOBOARD_STATE_DIR = stateDir
-  // The identity of the host would change the author of a commit, so it is
-  // taken away for the tests of this file.
   savedAuthorName = process.env.BENTOBOARD_GIT_AUTHOR_NAME
   savedAuthorEmail = process.env.BENTOBOARD_GIT_AUTHOR_EMAIL
   delete process.env.BENTOBOARD_GIT_AUTHOR_NAME
@@ -134,8 +131,6 @@ describe('makeGitEnv', () => {
     expect(env.GIT_TERMINAL_PROMPT).toBe('0')
     expect((await stat(askpass)).mode & 0o777).toBe(0o700)
 
-    // The script runs through the shell of the host: some hosts mount the temp
-    // directory without the permission to run a file from it.
     const { stdout } = await execFileAsync('sh', [askpass, "Username for 'https://github.example': "], {
       env: { ...process.env, ...env },
       encoding: 'utf8',
@@ -192,14 +187,11 @@ describe('git repository wrapper', () => {
     const repo: GitRepo = { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', stateDir) }
     expect((await runGit(repo, ['rev-parse', '--is-shallow-repository'])).trim()).toBe('false')
     expect((await runGit(repo, ['rev-list', '--count', 'HEAD'])).trim()).toBe('2')
-    // the file of the first commit keeps its own commit — a shallow clone would
-    // only know the tip
     expect((await runGit(repo, ['log', '--format=%s', '--', 'note.md'])).trim()).toBe('chore: seed')
   })
 
   it('pushes a repository that was cloned shallow by an older version', async () => {
     const { repo, repoDir, remoteDir } = await cloneFixture('clone-shallow')
-    // an older version of the app cloned the repository shallow
     await git(['fetch', '--depth', '1', 'origin', 'main'], repoDir)
     await git(['reset', '--hard', 'FETCH_HEAD'], repoDir)
     expect((await runGit(repo, ['rev-parse', '--is-shallow-repository'])).trim()).toBe('true')
@@ -212,7 +204,6 @@ describe('git repository wrapper', () => {
     expect((await git(['rev-parse', 'main'], remoteDir)).trim()).toBe(
       (await runGit(repo, ['rev-parse', 'HEAD'])).trim()
     )
-    // the push filled the history of the shallow clone
     expect((await runGit(repo, ['rev-parse', '--is-shallow-repository'])).trim()).toBe('false')
   })
 
@@ -251,7 +242,6 @@ describe('git repository wrapper', () => {
 
     const dates = await lastCommitDates(repo, '')
 
-    // The dates are in UTC, so the browser and the server read the same string.
     expect(dates.get('note.md')).toBe(new Date((await git(['show', '-s', '--format=%cI', 'HEAD'], repoDir)).trim()).toISOString())
     expect(dates.get('shared.md')).toBe(new Date((await git(['show', '-s', '--format=%cI', 'HEAD^'], repoDir)).trim()).toISOString())
   })

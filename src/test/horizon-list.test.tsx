@@ -26,11 +26,6 @@ interface Write {
   body: Record<string, unknown>
 }
 
-/**
- * The registry of the horizons answers every read and every write.
- *
- * The writes are collected, so a test can look at the body that was sent.
- */
 function stubFetch(): { request: ReturnType<typeof vi.fn>; writes: Write[] } {
   const writes: Write[] = []
   const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -48,7 +43,6 @@ function stubFetch(): { request: ReturnType<typeof vi.fn>; writes: Write[] } {
   return { request, writes }
 }
 
-/** The row of a horizon: the card that carries the name and the buttons. */
 function rowOf(name: string): HTMLElement {
   const button = screen.getByRole('button', { name: `Rename ${name}` })
   const row = button.closest('.glass-card')
@@ -56,7 +50,6 @@ function rowOf(name: string): HTMLElement {
   return row as HTMLElement
 }
 
-/** The dialog that is open. */
 function openDialog(): HTMLElement {
   return screen.getByRole('dialog')
 }
@@ -99,13 +92,11 @@ describe('the list of the horizons', () => {
     await waitFor(() => expect(screen.getByText('sprint')).toBeTruthy())
 
     const row = rowOf('sprint')
-    // every lane of the board is there, none of them holds a ticket
     for (const phase of PHASES) {
       expect(within(row).getByText(phase)).toBeTruthy()
     }
     expect(within(row).getAllByText('—')).toHaveLength(PHASES.length)
 
-    // the lane of the ticket of the other horizon is not empty
     const filled = rowOf('week')
     expect(within(filled).getAllByText('—')).toHaveLength(PHASES.length - 1)
   })
@@ -180,7 +171,6 @@ describe('the dialog of a removed horizon', () => {
 
     const dialog = openDialog()
     expect(within(dialog).getByText('Remove Horizon')).toBeTruthy()
-    // the confirmation names the horizon that is removed
     expect(within(dialog).getByText('week')).toBeTruthy()
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))

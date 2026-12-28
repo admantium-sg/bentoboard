@@ -14,7 +14,6 @@ import { loadConfig, type GitHubConfig } from '../lib/git/config'
 import { cloneProject, makeGitEnv, runGit, type GitRepo } from '../lib/git/repo'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)
@@ -75,14 +74,12 @@ function postOrderRequest(slug: string, body: unknown): NextRequest {
   })
 }
 
-/** The order of every project of the list, in the order of the list. */
 async function listedOrder(): Promise<string[]> {
   const response = await projectsRoute.GET(getRequest())
   const body = await response.json()
   return body.projects.map((project: { slug: string }) => project.slug)
 }
 
-/** The order out of the frontmatter of a project. */
 function orderOf(repoDir: string, slug: string): string | null {
   const file = path.join(repoDir, 'bentoboard', 'projects', slug, 'project.md')
   if (!existsSync(file)) return null
@@ -141,9 +138,7 @@ describe('the order of the projects', () => {
       })
     )
 
-    // the new project carries an order
     expect(orderOf(repoDir, 'bravo')).toBe('0')
-    // the list is in the alphabetical order, the projects without an order
     expect(await listedOrder()).toEqual(['alpha', 'bravo'])
   })
 
@@ -161,7 +156,6 @@ describe('the order of the projects', () => {
       )
     }
 
-    // charlie to the top of the list
     const response = await orderRoute.POST(postOrderRequest('charlie', { index: 0 }), {
       params: Promise.resolve({ slug: 'charlie' }),
     })
@@ -170,12 +164,9 @@ describe('the order of the projects', () => {
     const body = await response.json()
     expect(body.success).toBe(true)
 
-    // the order is in the frontmatter of the project
     expect(orderOf(repoDir, 'charlie')).not.toBe(null)
-    // the list has the new order
     expect(await listedOrder()).toEqual(['charlie', 'alpha', 'bravo'])
 
-    // one file, one commit
     const changed = await runGit(repo, ['show', '--name-only', '--format=', 'HEAD'])
     expect(changed.trim().split('\n').filter((line) => line !== '')).toEqual([
       'bentoboard/projects/charlie/project.md',

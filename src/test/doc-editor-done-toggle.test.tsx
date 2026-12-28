@@ -23,10 +23,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/**
- * The stub answers the document and the leave tracker. A request that fails can be
- * marked per action, so the "done" call succeeds and the "open" call does not.
- */
 function stubFetch(options: { content?: string; failAction?: 'done' | 'open'; error?: string } = {}) {
   const calls: Array<{ url: string; method: string; body: unknown }> = []
 
@@ -102,7 +98,6 @@ describe('the document viewer: the done button is a toggle', () => {
     await waitFor(() => {
       expect(screen.getByText('File not found in the repository: BENTO-063-note.md')).toBeTruthy()
     })
-    // The file is still done: the button keeps its state.
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Done' }).getAttribute('aria-pressed')).toBe('true')
   })

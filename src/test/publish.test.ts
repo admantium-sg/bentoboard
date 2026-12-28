@@ -41,7 +41,6 @@ interface Fixture {
   target: PublishTarget
 }
 
-/** The clone of the app: shallow, single branch, no checkout. */
 async function fixture(name: string): Promise<Fixture> {
   const base = path.join(root, name)
   const remoteDir = path.join(base, 'remote.git')
@@ -72,7 +71,6 @@ async function fixture(name: string): Promise<Fixture> {
   }
 }
 
-/** Wait until the remote holds the commit. */
 async function waitForRemote(remoteDir: string, subject: string, timeoutMs = 20_000): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
@@ -114,12 +112,10 @@ describe('the publish of a write', () => {
   it('resets the clone to the remote when the two cannot be merged', async () => {
     const f = await fixture('publish-conflict')
 
-    // The other writer touches the same file.
     await writeFile(path.join(f.peerDir, 'shared.md'), 'remote\n')
     await commitAll(f.peerDir, 'docs: remote edit')
     await git(['push', 'origin', 'main'], f.peerDir)
 
-    // The app touches it as well.
     await writeFile(path.join(f.repoDir, 'shared.md'), 'app\n')
     await commitAndPublish(f.target, ['shared.md'], 'docs: app edit')
 
@@ -132,7 +128,6 @@ describe('the publish of a write', () => {
     expect(status?.lastResult).toBe('reset')
     expect(status?.conflict).toContain('shared.md')
 
-    // The clone follows the remote, the app commit is gone.
     expect(await subjects(f.repoDir)).toEqual(['chore: seed', 'docs: remote edit'])
     expect((await git(['show', 'HEAD:shared.md'], f.repoDir)).trim()).toBe('remote')
     expect((await git(['status', '--porcelain'], f.repoDir)).trim()).toBe('')

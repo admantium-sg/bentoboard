@@ -15,7 +15,6 @@ import { cloneProject, makeGitEnv, runGit, type GitRepo } from '../lib/git/repo'
 import { PHASES } from '../lib/phases'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)
@@ -117,7 +116,6 @@ describe('creating a project', () => {
     expect(body.project.slug).toBe('new-board')
     expect(body.project.name).toBe('New Board')
 
-    // every phase folder exists with a .gitkeep
     for (const phase of PHASES) {
       const keep = path.join(repoDir, 'bentoboard', 'projects', 'new-board', phase, '.gitkeep')
       expect(existsSync(keep)).toBe(true)
@@ -127,7 +125,6 @@ describe('creating a project', () => {
       expect(listed).toContain(`bentoboard/projects/new-board/${phase}/.gitkeep`)
     }
 
-    // the folders are committed
     const message = await runGit(repo, ['log', '-1', '--format=%s'])
     expect(message.trim()).toBe('feat(kanban): create project new-board')
   })
@@ -193,7 +190,6 @@ describe('creating a project', () => {
     expect(content).toContain('type: dev')
     expect(content).toContain('repo: github.com/admantium-sg/dev-board')
 
-    // the file is committed with the folders
     const listed = await runGit(repo, ['ls-tree', '-r', '--name-only', 'HEAD'])
     expect(listed).toContain('bentoboard/projects/dev-board/project.md')
   })
@@ -244,7 +240,6 @@ describe('creating a project', () => {
     const { repoDir } = await cloneFixture()
     activeRepoDir = repoDir
 
-    // a board that was created before the project file existed
     await mkdir(path.join(repoDir, 'bentoboard', 'projects', 'legacy-board', 'backlog'), { recursive: true })
     await writeFile(path.join(repoDir, 'bentoboard', 'projects', 'legacy-board', 'backlog', '.gitkeep'), '')
     await git(['add', '--', 'bentoboard/projects/legacy-board'], repoDir)

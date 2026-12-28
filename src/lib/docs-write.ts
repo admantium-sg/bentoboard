@@ -10,32 +10,14 @@ import { gitPathFor, realInside, uuidTempPath } from './path-guard'
 import { sha256 } from './security'
 import { HttpError, type WorkspaceGit } from './workspace-request'
 
-/**
- * The write of a document.
- *
- * Every change that reaches a file of the repository goes through here: the editor
- * saves a document, and the marker of a done file is written into the frontmatter.
- * The change is committed and published, so the file in the repository carries it.
- */
 
 export interface WrittenDocument {
-  /** The hash of the new content. */
   hash: string
-  /** The time of the write. */
   modifiedAt: string
-  /** The path of the file, relative to the repository. */
   path: string
-  /** Something was written; false when the content was already there. */
   changed: boolean
 }
 
-/**
- * Write a document into the repository.
- *
- * The write is serialized with the other writes of the workspace, so two requests
- * cannot write the same file at the same time. A file that changed since the
- * client read it is refused with a conflict — the client decides what to do.
- */
 export async function writeDocument(
   workspace: WorkspaceGit,
   docPath: string,
@@ -65,7 +47,6 @@ export async function writeDocument(
         throw new HttpError(400, 'content and expectedHash are required')
       }
 
-      // A change in the working copy that is not committed yet must not be lost.
       if (current !== null && workingCopyDiffers(fullPath, currentContent)) {
         throw new HttpError(409, 'The file has uncommitted changes')
       }

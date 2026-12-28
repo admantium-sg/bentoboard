@@ -85,7 +85,6 @@ export default function TicketDetailPage() {
     return () => controller.abort()
   }, [project, ticketId, ticket, upsertTicket])
 
-  // The horizons of the workspace — the list is read once.
   useEffect(() => {
     let cancelled = false
 
@@ -108,7 +107,6 @@ export default function TicketDetailPage() {
     }
   }, [])
 
-  // The horizon of the ticket comes from the frontmatter of its file.
   const currentHorizon = useMemo(() => ticketHorizon(markdownContent), [markdownContent])
 
   if (!ticket) {
@@ -166,13 +164,6 @@ export default function TicketDetailPage() {
     setIsEditing(false)
   }
 
-  /**
-   * Flip the marker of a task in the file of the ticket.
-   *
-   * The line comes from the markdown view: it is the line of the file. The
-   * file is written with the hash of the read, so a file that changed in the
-   * meantime is not overwritten.
-   */
   async function handleToggleTask(line: number) {
     const flipped = toggleTaskLine(markdownContent, line)
     if (flipped === null) return
@@ -205,12 +196,6 @@ export default function TicketDetailPage() {
     }
   }
 
-  /**
-   * Write the horizon of the ticket into the file of the ticket.
-   *
-   * The file is written with the hash of the read, so a file that changed in
-   * the meantime is not overwritten.
-   */
   async function writeHorizon(name: string | null) {
     const content = setTicketHorizon(markdownContent, name)
 
@@ -242,7 +227,6 @@ export default function TicketDetailPage() {
     }
   }
 
-  /** Set the horizon of the ticket — `null` clears it. */
   async function handleSetHorizon(name: string | null) {
     setIsSavingHorizon(true)
     try {
@@ -252,7 +236,6 @@ export default function TicketDetailPage() {
     }
   }
 
-  /** Create a new horizon and put the ticket into it. */
   async function handleCreateHorizon() {
     const name = newHorizonName.trim()
     if (!isValidHorizonName(name)) {
@@ -268,8 +251,6 @@ export default function TicketDetailPage() {
         body: JSON.stringify({ action: 'create', name }),
       })
       const data = await res.json().catch(() => ({}))
-      // A horizon that exists already (409) is not an error here — the ticket
-      // is put into it all the same.
       if (!res.ok && res.status !== 409) {
         showError(typeof data.error === 'string' ? data.error : 'The horizon could not be created')
         return
@@ -284,8 +265,6 @@ export default function TicketDetailPage() {
     }
   }
 
-  // The horizons of the workspace — the horizon of the ticket is in the list
-  // too, even when the registry does not know it (anymore).
   const horizonOptions =
     currentHorizon !== null && !horizonNames.includes(currentHorizon)
       ? [...horizonNames, currentHorizon]
@@ -356,7 +335,6 @@ export default function TicketDetailPage() {
             {completedCount}/{taskCount} tasks
           </span>
         )}
-        {/* The horizon of the ticket: a horizon of the workspace or none. */}
         <div className="flex items-center gap-2 ml-2">
           <label htmlFor="ticket-horizon" className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
             Horizon

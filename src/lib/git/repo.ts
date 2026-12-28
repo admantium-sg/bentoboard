@@ -25,23 +25,14 @@ case "$1" in
 esac
 `
 
-/** The mode of the askpass script: only the owner of the host runs it. */
 const ASKPASS_MODE = 0o700
-/** The mode of a directory that holds private data. */
 const DIR_MODE = 0o700
 
 export interface GitRepo {
   dir: string
-  /** The environment of the git process. */
   env: GitEnv
 }
 
-/**
- * The environment of a git process.
- *
- * It is a plain record: the git process needs a handful of variables, not the
- * environment of the app.
- */
 export type GitEnv = Record<string, string | undefined>
 
 export interface TreeEntry {
@@ -52,13 +43,6 @@ export interface TreeEntry {
   path: string
 }
 
-/**
- * The environment a git process gets.
- *
- * It carries what git needs and nothing else: the secrets of the deployment do not
- * reach a git process, and a git process does not pass them to a hook, a filter or a
- * credential helper.
- */
 export function baseGitEnv(): GitEnv {
   return {
     PATH: process.env.PATH ?? '',
@@ -67,13 +51,6 @@ export function baseGitEnv(): GitEnv {
   }
 }
 
-/**
- * The environment of the git operations of a login.
- *
- * The askpass script lives in the directory of the login, so the operations of two
- * logins never write over each other. It holds no token: it prints the token from the
- * environment of the git process.
- */
 export function makeGitEnv(
   token: string,
   username = 'x-access-token',
@@ -94,12 +71,6 @@ export function makeGitEnv(
   }
 }
 
-/**
- * Write the askpass script.
- *
- * The script goes into a temp file and is renamed into place, so a git process never
- * finds it half written and prints an empty password.
- */
 function writeAskpass(askpassPath: string): void {
   const tempPath = path.join(
     path.dirname(askpassPath),
@@ -112,7 +83,6 @@ function writeAskpass(askpassPath: string): void {
     try {
       unlinkSync(tempPath)
     } catch {
-      // The temp file is gone already.
     }
   }
   chmodSync(askpassPath, ASKPASS_MODE)
@@ -142,18 +112,6 @@ export async function runGit(repo: GitRepo, args: string[]): Promise<string> {
   }
 }
 
-/**
- * Clone the repository of a workspace.
- *
- * The clone holds the whole history of the branch: the app reads the last
- * change of every file out of it (the dates of the file list, BENTO-119), and
- * a shallow clone shows only the tip commit — the tip looks like a commit
- * that added every file, so every file gets the date of the tip.
- *
- * The history is downloaded by the first push anyway (`git fetch --unshallow`),
- * so the deep clone does not cost more in total — it only moves the work to
- * the connect.
- */
 export async function cloneProject(input: {
   dir: string
   remoteUrl: string
@@ -172,7 +130,6 @@ export async function cloneProject(input: {
     input.remoteUrl,
     input.dir,
   ])
-  // The clone holds a private repository: only the owner of the host reads it.
   await chmod(input.dir, DIR_MODE).catch(() => {})
 }
 
@@ -225,10 +182,6 @@ export function listTreeRecursive(
   return listTreeEntries(repo, treeish, treePath, true)
 }
 
-/**
- * List every file and folder below a path, folders included.
- * A folder that holds nothing but a `.gitkeep` still shows up.
- */
 export function listTreeRecursiveWithDirs(
   repo: GitRepo,
   treeish: string,
@@ -241,20 +194,8 @@ export async function readBlob(repo: GitRepo, oid: string): Promise<string> {
   return runGit(repo, ['cat-file', 'blob', oid])
 }
 
-/**
- * The bytes of one blob are read into the memory of the server: a blob that
- * is bigger than this is refused instead of filling it.
- */
 const MAX_BLOB_BYTES = 64 * 1024 * 1024
 
-/**
- * The raw bytes of a blob, for content hashes.
- *
- * The bytes are read with `spawn` and collected as buffers: a blob of a
- * picture is not text, and a path that hands the bytes over as a string
- * loses every byte that is not UTF-8 — a picture that comes back empty or
- * broken while the repository holds it whole.
- */
 export async function readBlobBytes(repo: GitRepo, oid: string, maxBytes = MAX_BLOB_BYTES): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const child = spawn('git', ['cat-file', 'blob', oid], {
@@ -293,12 +234,6 @@ export async function readBlobBytes(repo: GitRepo, oid: string, maxBytes = MAX_B
   })
 }
 
-/**
- * Run a git process that reads its input from the standard input.
- *
- * `git cat-file --batch` answers with the content of every blob it was asked
- * for, in one process.
- */
 function runGitWithInput(repo: GitRepo, args: string[], input: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn('git', args, { cwd: repo.dir, env: repo.env as NodeJS.ProcessEnv })
@@ -311,19 +246,12 @@ function runGitWithInput(repo: GitRepo, args: string[], input: string): Promise<
         reject(new Error(`git failed: git ${args[0] ?? ''} exited with ${code}`))
         return
       }
-      // The bytes are read as they are: the content of a blob can be binary.
       resolve(Buffer.concat(chunks).toString('binary'))
     })
     child.stdin.end(input)
   })
 }
 
-/**
- * Read several blobs at once.
- *
- * One process reads all of them: the file list of the board holds hundreds of
- * files, and a process per file is slow.
- */
 export async function readBlobs(repo: GitRepo, oids: string[]): Promise<Map<string, Buffer>> {
   const contents = new Map<string, Buffer>()
   const unique = [...new Set(oids)]
@@ -331,7 +259,6 @@ export async function readBlobs(repo: GitRepo, oids: string[]): Promise<Map<stri
 
   const output = await runGitWithInput(repo, ['cat-file', '--batch'], `${unique.join('\n')}\n`)
 
-  // The answer of every blob: "<oid> <type> <size>\n<content>\n"
   let offset = 0
   for (const oid of unique) {
     const newline = output.indexOf('\n', offset)
@@ -344,10 +271,6 @@ export async function readBlobs(repo: GitRepo, oids: string[]): Promise<Map<stri
   return contents
 }
 
-/**
- * The blob of a file in HEAD, with its size.
- * Returns null when the path holds no file in HEAD.
- */
 export async function headFile(
   repo: GitRepo,
   gitPath: string,
@@ -360,14 +283,6 @@ export async function headFile(
   return { oid: entry.oid, size: entry.size }
 }
 
-/**
- * A file of the repository, with its bytes.
- *
- * The one helper that reads a file of the repository: the head of the file in
- * `HEAD` and the blob behind it. The route that serves the bytes of a file
- * reads it through this helper, so the bytes are the bytes of the file that the
- * list of the attachments names. `null` says that the path holds no file.
- */
 export async function readRepositoryFile(
   repo: GitRepo,
   gitPath: string,
@@ -378,24 +293,10 @@ export async function readRepositoryFile(
   return { oid: head.oid, size: head.size, data: await readBlobBytes(repo, head.oid) }
 }
 
-/** The time of the last commit of the repository. */
 export async function lastCommitTime(repo: GitRepo): Promise<string> {
   return (await runGit(repo, ['log', '-1', '--format=%cI'])).trim()
 }
 
-/**
- * The date of the last commit that touched a path.
- *
- * The whole history is read: one `git log` pass holds the commit date and
- * the paths of every commit, so every file gets the date of its last
- * change. The log is newest first, so the first hit for a path is its last
- * change. The keys are the paths of the repository root, the values are
- * ISO dates in UTC.
- *
- * The history of a repository with a long past is expensive to read, so the
- * map is kept in memory and is only extended with the commits that came
- * after the last read.
- */
 export async function lastCommitDates(
   repo: GitRepo,
   gitPath: string
@@ -411,22 +312,13 @@ export async function lastCommitDates(
   return dates
 }
 
-/** The dates of the history of a repository, with the commit they were read at. */
 interface HistoryDates {
   head: string
   dates: Map<string, string>
 }
 
-/** The history of every repository that was read, by the directory of the clone. */
 const historyCache = new Map<string, HistoryDates>()
 
-/**
- * The date of the last change of every file of the repository.
- *
- * The map is cached per clone and is extended with the commits that came
- * after the last read — a repository that is pushed to every few minutes
- * costs one pass over its history, not one pass per request.
- */
 async function historyDates(repo: GitRepo): Promise<Map<string, string>> {
   const head = (await runGit(repo, ['rev-parse', 'HEAD'])).trim()
   const cached = historyCache.get(repo.dir)
@@ -434,8 +326,6 @@ async function historyDates(repo: GitRepo): Promise<Map<string, string>> {
 
   const dates = new Map<string, string>()
   if (cached !== undefined && (await isAncestor(repo, cached.head, head))) {
-    // The commits that came after the last read are the newest ones, so they
-    // win over the date that is already in the map.
     for (const [path, date] of cached.dates) dates.set(path, date)
     await readHistory(repo, [`${cached.head}..${head}`], dates)
   } else {
@@ -446,13 +336,6 @@ async function historyDates(repo: GitRepo): Promise<Map<string, string>> {
   return dates
 }
 
-/**
- * Read the history of the repository into the map.
- *
- * The log is newest first, so the first hit for a path is its last change.
- * A path that is already in the map is overwritten — the commits of this
- * walk are newer than the ones that were read before.
- */
 async function readHistory(
   repo: GitRepo,
   range: string[],
@@ -476,21 +359,12 @@ async function readHistory(
   }
 }
 
-/**
- * The date of a commit in UTC.
- *
- * The commit date carries the offset of the machine that made the commit:
- * `2026-12-13T09:03:35+01:00` is 08:03 UTC. Two dates in the same format can
- * only be compared as points in time, so the offset is taken away once and
- * the browser and the server read the same string.
- */
 function toUtcIso(date: string): string {
   const time = Date.parse(date)
   if (Number.isNaN(time)) return date
   return new Date(time).toISOString()
 }
 
-/** Whether the first commit is an ancestor of the second one. */
 async function isAncestor(repo: GitRepo, older: string, newer: string): Promise<boolean> {
   try {
     await runGit(repo, ['merge-base', '--is-ancestor', older, newer])
@@ -500,17 +374,12 @@ async function isAncestor(repo: GitRepo, older: string, newer: string): Promise<
   }
 }
 
-/** Whether a path holds anything in HEAD. */
 export async function headHasPath(repo: GitRepo, gitPath: string): Promise<boolean> {
   if (gitPath === '') return true
   const entries = await listTree(repo, 'HEAD', gitPath).catch(() => [])
   return entries.length > 0
 }
 
-/**
- * Whether the working copy of a file differs from its committed content.
- * A write must not silently overwrite a change that is not committed yet.
- */
 export function workingCopyDiffers(fullPath: string, headContent: string): boolean {
   if (!existsSync(fullPath)) return false
   try {
@@ -552,13 +421,6 @@ export async function commitPaths(
   return (await runGit(repo, ['rev-parse', 'HEAD'])).trim()
 }
 
-/**
- * Commit a move that was staged by hand.
- *
- * The old path does not exist on the disk any more, so it cannot be staged
- * again. The commit needs both sides of the move: without the old path the
- * files would stay in the commit and exist twice.
- */
 export async function commitMovedPaths(
   repo: GitRepo,
   newPaths: string[],
@@ -589,18 +451,9 @@ export async function fetchBranch(repo: GitRepo, branch: string): Promise<void> 
 
 export interface BranchPreparation {
   ok: boolean
-  /** What went wrong, when something did. */
   error?: string
 }
 
-/**
- * Make sure a commit lands on the default branch and on top of the remote.
- *
- * A clone that sits on another branch or on a detached HEAD would publish the wrong
- * thing. A branch that fell behind is fast-forwarded, so the commit sits on the
- * remote. A branch that cannot be fast-forwarded is left alone: the publish
- * integrates the remote on its own.
- */
 export async function prepareDefaultBranch(
   repo: GitRepo,
   branch: string
@@ -626,7 +479,6 @@ export async function prepareDefaultBranch(
   const failure = await fastForward()
   if (failure === null) return { ok: true }
 
-  // A shallow clone cannot fast-forward: the history it needs is not on the disk yet.
   const shallow = await runGit(repo, ['rev-parse', '--is-shallow-repository']).catch(() => '')
   if (shallow.trim() === 'true') {
     await runGit(repo, ['fetch', '--unshallow']).catch(() => '')
@@ -640,15 +492,9 @@ export async function prepareDefaultBranch(
 
 export interface RebaseResult {
   ok: boolean
-  /** The files the rebase stopped on. */
   files: string[]
 }
 
-/**
- * Rebase the local branch onto the remote branch.
- * A conflict is not a failure of the rebase: the files are reported and the rebase
- * is aborted, the working tree stays as it was.
- */
 export async function rebaseOnto(repo: GitRepo, branch: string): Promise<RebaseResult> {
   try {
     await runGit(repo, [
@@ -673,16 +519,11 @@ export async function pushBranch(repo: GitRepo, branch: string): Promise<void> {
   await runGit(repo, ['push', 'origin', `HEAD:refs/heads/${branch}`])
 }
 
-/** Whether a push was rejected because the remote branch moved ahead. */
 export function isNonFastForward(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
   return message.includes('non-fast-forward') || message.includes('fetch first')
 }
 
-/**
- * Push the branch and, when the remote moved ahead, rebase onto it and push once more.
- * The original error is thrown when the rebase does not work out.
- */
 export async function pushBranchWithRetry(repo: GitRepo, branch: string): Promise<void> {
   try {
     await pushBranch(repo, branch)
@@ -696,7 +537,6 @@ export async function pushBranchWithRetry(repo: GitRepo, branch: string): Promis
   }
 }
 
-/** The paths that differ from HEAD, untracked files included, the files of the app excluded. */
 export async function changedPaths(repo: GitRepo): Promise<string[]> {
   const output = await runGit(repo, [
     'status', '--porcelain', '-z', '--untracked-files=all', '--no-renames',

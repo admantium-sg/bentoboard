@@ -20,7 +20,6 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="h-full antialiased" suppressHydrationWarning>
-      {/* Inline script runs before React hydrates — eliminates theme flash */}
       <head>
         <script
           dangerouslySetInnerHTML={{

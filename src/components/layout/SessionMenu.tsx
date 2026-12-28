@@ -5,12 +5,6 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { reloadToStartPage } from '@/lib/reload'
 
-/**
- * The state of the app session, as the browser sees it.
- *
- * `checking` is a real state: while the session is read, the app must not show the
- * sign-in button. A user that still has the cookie would read it as a lost session.
- */
 export type SessionState = 'checking' | 'signed-in' | 'signed-out' | 'error'
 
 export interface SessionUser {
@@ -31,13 +25,6 @@ function readUser(payload: unknown): SessionUser | null {
   return { login: user.login, name }
 }
 
-/**
- * The session of the browser.
- *
- * `GET /api/me` answers with the live session. Only a **401** means "there is no
- * session" — every other answer is an error of the server and must not show the
- * sign-in button.
- */
 export function useSession(): {
   state: SessionState
   user: SessionUser | null
@@ -89,16 +76,9 @@ async function logOut(): Promise<void> {
     method: 'POST',
     headers: { Accept: 'application/json' },
   })
-  // The cookie is gone: the start page shows the sign-in button again.
   reloadToStartPage()
 }
 
-/**
- * The sign-in state of the start page and of the workspace chrome.
- *
- * The landing is a server component, so the session is read in this client
- * component and the static content of the landing stays server-rendered.
- */
 export function SessionMenu({ variant }: { variant: 'landing' | 'sidebar' }) {
   const { state, user, reload } = useSession()
   const [busy, setBusy] = useState(false)
@@ -170,7 +150,6 @@ export function SessionMenu({ variant }: { variant: 'landing' | 'sidebar' }) {
     )
   }
 
-  // The sidebar of the workspace.
   if (state === 'checking') return null
 
   if (state === 'error') {
@@ -187,8 +166,6 @@ export function SessionMenu({ variant }: { variant: 'landing' | 'sidebar' }) {
   }
 
   if (state === 'signed-out') {
-    // The workspace needs a session. A signed-out user never reaches this bar:
-    // the proxy sends them to the start page, where the sign-in button is.
     return null
   }
 

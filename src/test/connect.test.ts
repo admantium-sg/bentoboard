@@ -13,18 +13,14 @@ import { cloneProject } from '../lib/git/repo'
 import { getConnectStatus, startConnect } from '../lib/git/connect'
 import { PHASES } from '../lib/phases'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)
 const TOKEN = 'glpat-task6-secret-token-654321'
 const LOGIN = 'alice'
-/** The four folders of the workspace, in the folder of the app. */
 const FOLDERS = ['inbox', 'projects', 'research', 'skills']
 const KEEPS = FOLDERS.map((folder) => `bentoboard/${folder}/.gitkeep`)
-/** The registry of the horizons — it comes with every new workspace. */
 const HORIZONS = 'bentoboard/horizons.md'
-/** The files a new workspace holds. */
 const WORKSPACE = [HORIZONS, ...KEEPS]
 const DEFAULT_LANES = PHASES.map((phase) => `bentoboard/projects/default/${phase}/.gitkeep`)
 
@@ -65,7 +61,6 @@ async function createRemote(name: string, seed: 'none' | 'note' | 'folder' | 'us
       await writeFile(path.join(seedDir, 'projects', 'existing.md'), 'keep me\n')
     }
     if (seed === 'user-projects') {
-      // A folder of the user that only looks like the board from the outside.
       const notes = path.join(seedDir, 'projects', 'notes')
       await mkdir(notes, { recursive: true })
       await writeFile(path.join(notes, 'readme.md'), 'my notes\n')
@@ -163,7 +158,6 @@ describe('startConnect', () => {
     await startConnect(input)
     const repoDir = path.join(input.stateDir, 'users', LOGIN, 'repo')
 
-    // The folder `projects` of the user holds no board: it stays where it is.
     expect(lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))).toEqual(
       lines(['note.md', 'projects/existing.md', ...WORKSPACE, ...DEFAULT_LANES].join('\n'))
     )
@@ -227,7 +221,6 @@ describe('startConnect', () => {
     const lanes = tree.filter((path) => path.startsWith('bentoboard/projects/default/'))
     expect(lanes).toHaveLength(8)
     expect(lanes).toContain('bentoboard/projects/default/backlog/.gitkeep')
-    // The four folders of the app live in the folder of the app.
     expect(tree.filter((path) => path.endsWith('/.gitkeep') && path.split('/').length === 3)).toEqual(KEEPS)
   })
 
@@ -255,12 +248,10 @@ describe('startConnect', () => {
     const tree = lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))
     expect(tree).toContain('bentoboard/projects/demo/backlog/DEMO-001-one.md')
     expect(tree.some((entry) => entry.startsWith('projects/'))).toBe(false)
-    // The move is one commit: the history of the files stays intact.
     expect((await git(['rev-list', '--count', 'HEAD'], repoDir)).trim()).toBe('2')
     expect((await git(['log', '-1', '--format=%s'], repoDir)).trim()).toBe(
       'chore: move the workspace into the bentoboard folder'
     )
-    // The file of the ticket is on the disk in its new place.
     expect(
       await readFile(path.join(repoDir, 'bentoboard', 'projects', 'demo', 'backlog', 'DEMO-001-one.md'), 'utf8')
     ).toContain('DEMO-001')
@@ -274,11 +265,9 @@ describe('startConnect', () => {
 
     expect(status.stage).toBe('done')
     const tree = lines(await git(['ls-tree', '-r', '--name-only', 'HEAD'], repoDir))
-    // The folder of the user stays where it is, the app gets its own folder.
     expect(tree).toContain('projects/notes/readme.md')
     expect(tree.some((entry) => entry.startsWith('bentoboard/projects/notes/'))).toBe(false)
     expect(tree.filter((entry) => entry.startsWith('bentoboard/projects/default/'))).toHaveLength(8)
-    // The move of the workspace would be a second commit.
     expect((await git(['rev-list', '--count', 'HEAD'], repoDir)).trim()).toBe('2')
     expect((await git(['log', '-1', '--format=%s'], repoDir)).trim()).toBe('chore: add workspace folders')
     expect((await git(['show', 'HEAD:projects/notes/readme.md'], repoDir)).trim()).toBe('my notes')
@@ -301,7 +290,6 @@ describe('startConnect', () => {
       'bentoboard/skills/kept.md',
       'note.md',
     ])
-    // The root of the repository holds nothing of the app any more.
     expect(await readdir(repoDir)).not.toContain('projects')
     expect(await readdir(repoDir)).not.toContain('research')
   })
@@ -317,8 +305,6 @@ describe('startConnect', () => {
   })
 
   it('reports an idle state for a login without a connect job', () => {
-    // No job ran for this login: the in-memory map has no entry. That is idle, not a
-    // failed connection.
     const status = getConnectStatus('nobody')
 
     expect(status.stage).toBe('idle')
@@ -403,7 +389,6 @@ describe('startConnect', () => {
 
     expect(status.stage).toBe('done')
     expect((await git(['remote', 'get-url', 'origin'], repoDir)).trim()).toBe(remoteUrlFor(input))
-    // The copy that was moved aside is gone. The files of the login stay.
     const leftovers = (await readdir(userDir)).filter((name) =>
       name.startsWith('repo.previous-')
     )
@@ -416,7 +401,6 @@ describe('startConnect', () => {
     await startConnect(input)
 
     expect(await readdir(path.join(input.stateDir, 'users', LOGIN, 'repo'))).toContain('.git')
-    // The script belongs to the login, not to the state directory of everyone.
     expect(await readdir(path.join(input.stateDir, 'users', LOGIN))).toContain('askpass.sh')
     expect(await readdir(input.stateDir)).not.toContain('askpass.sh')
     expect(await readdir(path.join(root, 'decoy'))).toEqual([])

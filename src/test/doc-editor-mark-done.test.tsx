@@ -22,10 +22,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/**
- * The stub answers the document and the leave status, and records the calls to the
- * leave tracker so the test can see what the button sent.
- */
 function stubFetch(postStatus = 200, postBody: unknown = { entry: { path: DOC_PATH, status: 'done' } }) {
   const calls: Array<{ url: string; method: string; body: unknown }> = []
 
@@ -73,7 +69,6 @@ describe('the document viewer: mark a file done', () => {
     await waitFor(() => {
       expect(screen.getByText('File not found in the repository: BENTO-063-note.md')).toBeTruthy()
     })
-    // the file is not marked done, so the button is still there
     expect(screen.getByRole('button', { name: /Mark Done/ })).toBeTruthy()
     expect(screen.queryByText('Done')).toBeNull()
 

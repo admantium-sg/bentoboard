@@ -21,7 +21,6 @@ function treeResponse(): Response {
   }), { status: 200, headers: { 'content-type': 'application/json' } })
 }
 
-/** The names of the files of the inbox, in the order they are shown. */
 function fileOrder(): string[] {
   return screen.getAllByRole('link').map((link) => link.textContent ?? '')
 }
@@ -30,7 +29,6 @@ describe('inbox page', () => {
   afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
-    // the order of the inbox lives in a cookie, it must not leak into the next test
     document.cookie = 'bentoboard:inbox-sort=; path=/; max-age=0'
   })
 
@@ -70,7 +68,6 @@ describe('inbox page', () => {
     const input = within(dialog).getByLabelText('Add image')
     const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'photo.png', { type: 'image/png' })
     fireEvent.change(input, { target: { files: [file] } })
-    // the picked image is shown in the dialog
     expect(within(dialog).getByText('photo.png')).toBeTruthy()
 
     fireEvent.change(within(dialog).getByPlaceholderText('My new item'), { target: { value: 'Idea' } })
@@ -81,14 +78,12 @@ describe('inbox page', () => {
       expect(post).toBeTruthy()
       expect((post?.body as { document: string }).document).toBe('bentoboard/inbox/idea.md')
       expect((post?.body as { name: string }).name).toBe('photo.png')
-      // The document goes into the note with the anchor of the picture.
       const write = (post?.body as { write: { before: string; after: string; alt: string } }).write
       expect(write.before).toBe('# Idea\n\n')
       expect(write.after).toBe('')
       expect(write.alt).toBe('photo')
     })
 
-    // The note is written before the picture goes into it.
     const created = calls.find((call) => call.url.includes('/api/docs/') && call.method === 'POST')
     expect(created).toBeTruthy()
     expect(calls.indexOf(created as never)).toBeLessThan(
@@ -104,7 +99,6 @@ describe('inbox page', () => {
 
     expect(await screen.findByText('first.md')).toBeTruthy()
     expect(screen.getAllByText('second.md').length).toBeGreaterThan(0)
-    // no folder rows, only files
     expect(screen.queryByRole('button', { name: /ideas/ })).toBeNull()
     expect(screen.getByText('3 files')).toBeTruthy()
   })
@@ -143,7 +137,6 @@ describe('inbox page', () => {
     const done = await screen.findByLabelText('Done')
     const row = done.closest('div')
     expect(row?.textContent).toContain('third.md')
-    // The open files keep the icon of a document.
     expect(screen.getAllByLabelText('Done').length).toBe(1)
   })
 
@@ -154,7 +147,6 @@ describe('inbox page', () => {
     render(createElement(InboxPage))
 
     await screen.findByText('first.md')
-    // the name order is the default
     expect(fileOrder()).toEqual(['first.md', 'second.md', 'third.md'])
 
     fireEvent.click(screen.getByRole('button', { name: 'Sort files by modification time' }))
@@ -163,7 +155,6 @@ describe('inbox page', () => {
       expect(fileOrder()).toEqual(['second.md', 'first.md', 'third.md'])
     })
 
-    // the toggle switches the order back to the name
     fireEvent.click(screen.getByRole('button', { name: 'Sort files by name' }))
 
     await waitFor(() => {
@@ -184,14 +175,12 @@ describe('inbox page', () => {
       expect(fileOrder()).toEqual(['second.md', 'first.md', 'third.md'])
     })
 
-    // the page loads the inbox again when the window regains focus
     const calls = fetchMock.mock.calls.length
     window.dispatchEvent(new Event('focus'))
     await waitFor(() => {
       expect(fetchMock.mock.calls.length).toBeGreaterThan(calls)
     })
 
-    // the order the user has chosen is still there
     expect(fileOrder()).toEqual(['second.md', 'first.md', 'third.md'])
   })
 
@@ -207,7 +196,6 @@ describe('inbox page', () => {
       expect(fileOrder()).toEqual(['second.md', 'first.md', 'third.md'])
     })
 
-    // the page is loaded again, the order comes out of the cookie
     first.unmount()
     render(createElement(InboxPage))
 

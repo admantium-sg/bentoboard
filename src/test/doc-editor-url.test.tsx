@@ -6,7 +6,6 @@ const router = vi.hoisted(() => ({ push: vi.fn(), back: vi.fn() }))
 const nav = vi.hoisted(() => ({ pathname: '/docs/research/what%3Fwhy%23note.md' }))
 
 vi.mock('next/navigation', () => ({
-  // The URL holds the path of the file: the segments are encoded there.
   usePathname: () => nav.pathname,
   useRouter: () => router,
 }))
@@ -74,7 +73,6 @@ describe('document editor URLs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(encoded, expect.objectContaining({ method: 'POST' })))
-    // The path is encoded once: the API decodes it and finds the file.
     expect(fetchMock.mock.calls.some((call) => String(call[0]).includes('%2520'))).toBe(false)
   })
 

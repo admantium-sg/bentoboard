@@ -9,10 +9,6 @@ import { parseTicketMarkdown, ticketIdFromFilename } from '@/lib/parsers/ticketP
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 import type { KanbanTicket } from '@/lib/types'
 
-/**
- * Get one ticket and its content hash.
- * GET /api/kanban/ticket/[project]/[id]
- */
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ project: string; id: string }> }

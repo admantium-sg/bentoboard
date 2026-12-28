@@ -18,10 +18,6 @@ function normalizeId(rawId: string): string | null {
   return isSafeSegment(id) ? id : null
 }
 
-/**
- * Get ticket content and hash for conflict detection.
- * GET /api/kanban/ticket/[project]/[id]/content
- */
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ project: string; id: string }> }
@@ -52,11 +48,6 @@ export async function GET(
   }
 }
 
-/**
- * Update ticket content after an expected-hash conflict check.
- * POST /api/kanban/ticket/[project]/[id]/content
- * Body: { content, expectedHash }
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ project: string; id: string }> }
@@ -96,7 +87,6 @@ export async function POST(
           }, { status: 409 })
         }
 
-        // A change in the working copy that is not committed yet must not be lost.
         if (workingCopyDiffers(found.filePath, currentContent)) {
           return NextResponse.json({
             error: 'Conflict detected',

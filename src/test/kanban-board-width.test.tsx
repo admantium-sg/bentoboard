@@ -25,7 +25,6 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-/** A card in the last lane of the board. */
 function ticket(overrides: Partial<KanbanTicket> = {}): KanbanTicket {
   return {
     id: 'BENTO-999',
@@ -100,14 +99,11 @@ describe('the edges of the board', () => {
   })
 
   it('gives a lane a width of its own', () => {
-    // The lane does not share the window any more: its width is the same in
-    // every window.
     expect(laneWidth()).toBe(330)
     expect(LANE_MIN_WIDTH).toBe(290)
   })
 
   it('shows four of the eight lanes on a window of 1920 pixels', () => {
-    // The sidebar of the menu is open (256 pixels).
     expect(lanesThatFit(1920, 256)).toBe(4)
   })
 })
@@ -126,7 +122,6 @@ describe('the arrows of the board', () => {
     vi.unstubAllGlobals()
   })
 
-  /** The size of the scroller of the board — jsdom knows no layout. */
   function stubScroller(width: number, visible: number) {
     const scroller = screen.getByTestId('board-scroller')
     Object.defineProperty(scroller, 'scrollWidth', { value: width, configurable: true })
@@ -185,7 +180,6 @@ describe('the arrows of the board', () => {
     )
     vi.stubGlobal('fetch', fetchMock)
 
-    // The lanes have a place in the window: the last lane is far to the right.
     const originalRect = HTMLElement.prototype.getBoundingClientRect
     HTMLElement.prototype.getBoundingClientRect = function () {
       const lane = this.closest?.('[data-lane]')?.getAttribute('data-lane')
@@ -212,7 +206,6 @@ describe('the arrows of the board', () => {
 
       const scroller = stubScroller(1000, 400)
 
-      // The user scrolls to the right: the lane of the card is out of view.
       scroller.scrollLeft = 600
       fireEvent.scroll(scroller)
 
@@ -220,7 +213,6 @@ describe('the arrows of the board', () => {
       expect(handle).toBeTruthy()
       expect(handle.getAttribute('title')).toBe('Drag to move')
 
-      // The drag of the card into the last lane, which is out of view.
       fireEvent.pointerDown(handle, {
         clientX: 20,
         clientY: 20,
@@ -243,7 +235,6 @@ describe('the arrows of the board', () => {
         pointerId: 1,
       })
 
-      // The board writes the new lane of the card.
       await waitFor(() => {
         const call = fetchMock.mock.calls.find(([url]) => String(url).includes('/phase'))
         expect(call).toBeTruthy()
@@ -279,29 +270,22 @@ describe('the fold of a lane', () => {
     render(createElement(Board, { project: 'bentoboard' }))
     await screen.findByText('The card in the last lane')
 
-    // A click on the header of the lane folds it.
     fireEvent.click(screen.getByRole('button', { name: /^Fold the lane To Do/ }))
 
-    // The bar is on the screen, the card of the lane is not.
     const bar = screen.getByRole('button', { name: /^Unfold the lane To Do/ })
     expect(bar).toBeTruthy()
     expect(screen.queryByText('The card in the last lane')).toBeNull()
 
-    // The bar is slim, it wears the colour of the phase, it carries the name
-    // of the phase and the number of the cards.
     expect(bar.style.width).toBe(`${LANE_FOLDED_WIDTH}px`)
     expect(bar.textContent).toContain('To Do')
     expect(bar.textContent).toContain('1')
 
-    // The colour of the phase stays on the bar, the name of the phase wears
-    // the text colour of the theme.
     const probe = document.createElement('span')
     probe.style.border = `1px solid ${PHASE_CONFIG['to-do'].color}88`
     expect(bar.style.border).toBe(probe.style.border)
     const label = bar.querySelector('span') as HTMLElement
     expect(label.style.color).toBe('var(--text-primary)')
 
-    // A click on the bar unfolds the lane.
     fireEvent.click(screen.getByRole('button', { name: /^Unfold the lane To Do/ }))
     expect(await screen.findByText('The card in the last lane')).toBeTruthy()
   })
@@ -312,13 +296,11 @@ describe('the fold of a lane', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^Fold the lane To Do/ }))
 
-    // The other lanes stay open.
     expect(screen.getByRole('button', { name: /^Fold the lane Done/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /^Unfold the lane To Do/ })).toBeTruthy()
   })
 
   it('fits the eight folded lanes into a window of 1920 pixels', () => {
-    // The sidebar of the menu is open (256 pixels).
     expect(PHASES.length * (LANE_FOLDED_WIDTH + LANE_GAP)).toBeLessThan(1920 - 256)
   })
 
@@ -326,7 +308,6 @@ describe('the fold of a lane', () => {
     render(createElement(Board, { project: 'bentoboard' }))
     await screen.findByText('The card in the last lane')
 
-    // The lanes have their width in the window: a folded lane is a bar.
     const originalRect = HTMLElement.prototype.getBoundingClientRect
     HTMLElement.prototype.getBoundingClientRect = function () {
       const lane = this.closest?.('[data-lane]')
@@ -356,7 +337,6 @@ describe('the fold of a lane', () => {
       fireEvent.scroll(scroller)
       fireEvent.click(screen.getByRole('button', { name: 'Scroll the board right' }))
 
-      // The step is the width of an open lane, not the width of the bar.
       await waitFor(() => expect(scroller.scrollLeft).toBe(laneScrollStep()))
     } finally {
       HTMLElement.prototype.getBoundingClientRect = originalRect
@@ -367,7 +347,6 @@ describe('the fold of a lane', () => {
     render(createElement(Board, { project: 'bentoboard' }))
     await screen.findByText('The card in the last lane')
 
-    // The board is wider than the window while the lanes are open.
     const scroller = screen.getByTestId('board-scroller')
     Object.defineProperty(scroller, 'scrollWidth', {
       get: () => (document.querySelectorAll('[data-folded="true"]').length > 0 ? 400 : 3000),
@@ -378,14 +357,12 @@ describe('the fold of a lane', () => {
     fireEvent.scroll(scroller)
     expect(screen.getByRole('button', { name: 'Scroll the board right' }).hasAttribute('disabled')).toBe(false)
 
-    // The user folds the lanes: the board fits into the window.
     for (const phase of PHASES) {
       fireEvent.click(
         screen.getByRole('button', { name: new RegExp(`^Fold the lane ${PHASE_CONFIG[phase].label}`) })
       )
     }
 
-    // The arrow follows the content of the board: it is dimmed and disabled.
     await waitFor(() => {
       const arrow = screen.getByRole('button', { name: 'Scroll the board right' })
       expect(arrow.hasAttribute('disabled')).toBe(true)
@@ -401,7 +378,6 @@ describe('the fold of a lane', () => {
     Object.defineProperty(scroller, 'scrollWidth', { value: 3000, configurable: true })
     Object.defineProperty(scroller, 'clientWidth', { value: 400, configurable: true })
 
-    // Every lane is folded: no lane is open any more.
     for (const phase of PHASES) {
       fireEvent.click(
         screen.getByRole('button', { name: new RegExp(`^Fold the lane ${PHASE_CONFIG[phase].label}`) })
@@ -410,7 +386,6 @@ describe('the fold of a lane', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Scroll the board right' }))
 
-    // The step is the width of an open lane (330) and the gap behind it (16).
     expect(laneScrollStep()).toBe(346)
     await waitFor(() => expect(scroller.scrollLeft).toBe(laneScrollStep()))
   })
@@ -426,7 +401,6 @@ describe('the fold of a lane', () => {
     )
     vi.stubGlobal('fetch', fetchMock)
 
-    // The lanes have a place in the window: the last lane is far to the right.
     const originalRect = HTMLElement.prototype.getBoundingClientRect
     HTMLElement.prototype.getBoundingClientRect = function () {
       const lane = this.closest?.('[data-lane]')?.getAttribute('data-lane')
@@ -451,13 +425,11 @@ describe('the fold of a lane', () => {
       render(createElement(Board, { project: 'bentoboard' }))
       await screen.findByText('The card in the last lane')
 
-      // The lane of the card is folded: it is a bar without a drop target.
       fireEvent.click(screen.getByRole('button', { name: /^Fold the lane Done/ }))
 
       const handle = document.querySelector('[aria-roledescription="draggable"]') as HTMLElement
       expect(handle).toBeTruthy()
 
-      // The drag of the card over the folded lane.
       fireEvent.pointerDown(handle, {
         clientX: 20,
         clientY: 20,
@@ -484,8 +456,6 @@ describe('the fold of a lane', () => {
         await new Promise((resolve) => setTimeout(resolve, 50))
       })
 
-      // The card was not dropped into the folded lane, and it did not fall
-      // into the lane next to it: the drop is refused and the board says so.
       const call = fetchMock.mock.calls.find(([url]) => String(url).includes('/phase'))
       expect(call).toBeFalsy()
       expect(screen.getByText(/The lane Done is folded/)).toBeTruthy()
@@ -518,21 +488,16 @@ describe('the position of the board', () => {
     Object.defineProperty(scroller, 'scrollWidth', { value: 1000, configurable: true })
     Object.defineProperty(scroller, 'clientWidth', { value: 400, configurable: true })
 
-    // A host that scrolls smoothly: the position arrives later, the element
-    // holds the old one until then.
     const asked: number[] = []
     scroller.scrollTo = vi.fn((options: ScrollToOptions) => {
       asked.push(options.left as number)
     }) as unknown as typeof scroller.scrollTo
 
-    // The user scrolls to the third lane.
     scroller.scrollLeft = 500
     fireEvent.scroll(scroller)
 
-    // The content of the board is replaced: the scroller is at the left edge.
     scroller.scrollLeft = 0
 
-    // The tickets are refreshed.
     await act(async () => {
       useBentoStore.setState({ tickets: { 'BENTO-999': ticket({ phase: 'to-do' }) } })
     })
@@ -540,7 +505,6 @@ describe('the position of the board', () => {
       useBentoStore.setState({ tickets: { 'BENTO-999': ticket({ phase: 'in-progress' }) } })
     })
 
-    // The board asks for the lane it remembers, on every refresh.
     expect(asked.length).toBeGreaterThanOrEqual(2)
     expect(asked.every((position) => position === 500)).toBe(true)
   })

@@ -151,7 +151,6 @@ export default function ResearchPage() {
         <FolderTree nodes={nodes} root={ROOT} filter={searchQuery} onChange={reload} />
       )}
 
-      {/* New Folder Dialog */}
       <Dialog
         isOpen={isFolderDialogOpen}
         onClose={() => setIsFolderDialogOpen(false)}
@@ -194,7 +193,6 @@ export default function ResearchPage() {
         </div>
       </Dialog>
 
-      {/* New File Dialog */}
       <Dialog
         isOpen={isFileDialogOpen}
         onClose={() => setIsFileDialogOpen(false)}

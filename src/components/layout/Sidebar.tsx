@@ -27,7 +27,6 @@ import {
   MountainSnow,
 } from 'lucide-react'
 
-/** The menu of the workspace. Fixed order, no folders from the repository. */
 const MENU_ICONS: Record<string, ReactNode> = {
   '/inbox': <Inbox size={18} strokeWidth={1.6} />,
   '/projects': <LayoutDashboard size={18} strokeWidth={1.6} />,
@@ -73,10 +72,6 @@ function MenuLink({
   )
 }
 
-/**
- * The reason of a failed push, short enough for the status line.
- * The full text stays in the tooltip of the line.
- */
 function statusReason(status: SyncStatus): string | undefined {
   if (status.lastResult === 'ok') return undefined
   const reason = status.error ?? status.conflict
@@ -128,7 +123,6 @@ export function Sidebar() {
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`)
 
-  // The reason of a failed push, named next to the state of the branch.
   const reason = syncStatus === null ? undefined : statusReason(syncStatus)
 
   return (
@@ -138,7 +132,6 @@ export function Sidebar() {
         sidebarCollapsed ? 'w-[68px]' : 'w-64'
       )}
     >
-      {/* Logo — generous top padding, clear hierarchy */}
       <div
         className={cn(
           'flex items-center gap-3.5 px-5 pt-7 pb-6',
@@ -183,7 +176,6 @@ export function Sidebar() {
         )}
       </div>
 
-      {/* Main nav */}
       <nav className="flex flex-1 flex-col overflow-y-auto py-4 px-3 space-y-1">
         {MENU.map((entry) => (
           <MenuLink
@@ -196,10 +188,8 @@ export function Sidebar() {
           />
         ))}
 
-        {/* Divider */}
         <div className="h-px mx-2 my-3" style={{ background: 'var(--divider)' }} />
 
-        {/* The file list and the file explorer show the folders of the repository */}
         <MenuLink
           href={FILE_LIST.href}
           active={isActive(FILE_LIST.href)}
@@ -216,10 +206,8 @@ export function Sidebar() {
           collapsed={sidebarCollapsed}
         />
 
-        {/* Spacer keeps the settings at the bottom of the bar */}
         <div className="flex-1" />
 
-        {/* Settings */}
         <MenuLink
           href={FOOTER.href}
           active={isActive(FOOTER.href)}
@@ -228,7 +216,6 @@ export function Sidebar() {
           collapsed={sidebarCollapsed}
         />
 
-        {/* Collapse toggle */}
         <button
           onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
           title={sidebarCollapsed ? 'Expand' : 'Collapse'}
@@ -245,9 +232,7 @@ export function Sidebar() {
         </button>
       </nav>
 
-      {/* Bottom controls */}
       <div className="px-3 py-3 space-y-1" style={{ borderTop: '1px solid var(--divider)' }}>
-        {/* Who is signed in, and the way out — without the detour over the settings. */}
         {!sidebarCollapsed && <SessionMenu variant="sidebar" />}
         {syncStatus !== null && !sidebarCollapsed && (
           <div
@@ -260,7 +245,6 @@ export function Sidebar() {
           </div>
         )}
 
-        {/* Theme cycle */}
         <button
           onClick={cycle}
           className={cn(

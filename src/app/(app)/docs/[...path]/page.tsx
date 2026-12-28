@@ -28,16 +28,6 @@ interface DocumentImage {
   size: number
 }
 
-/**
- * The shortcut of a button, next to its label.
- *
- * The hint is hidden from the screen reader: the label of the button stays the
- * name of the button, the shortcut is a help for the eyes.
- *
- * The hint carries its own ground and its own ink: the button it sits in has a
- * background of its own (the accent of the Save button), a colour that is
- * tuned for the page is unreadable there.
- */
 function ShortcutHint({ keys }: { keys: string }) {
   return (
     <kbd aria-hidden="true" className="shortcut-hint">
@@ -49,8 +39,6 @@ function ShortcutHint({ keys }: { keys: string }) {
 export default function DocEditorPage() {
   const pathname = usePathname()
   const router = useRouter()
-  // The path of the file comes from the URL. Its segments are encoded there; decoding them once
-  // gives the path in the repository, encoding them again gives the URL of the API.
   const path = pathFromRoute(pathname, '/docs')
   const encodedPath = path ? encodePathSegments(path) : ''
   const [content, setContent] = useState('')
@@ -67,18 +55,18 @@ export default function DocEditorPage() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [images, setImages] = useState<DocumentImage[]>([])
   const [isUploading, setIsUploading] = useState(false)
-  // The upload writes the document on the server. The editor does not take that
-  // write for the save of the user: the flag keeps the Save button usable.
   const [persistedUpload, setPersistedUpload] = useState(false)
   const [uploading, setUploading] = useState<{ name: string; index: number; total: number } | null>(null)
   const [uploadMessage, setUploadMessage] = useState<string | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [deletingImage, setDeletingImage] = useState<string | null>(null)
   const [isAttachmentsOpen, setIsAttachmentsOpen] = useState(false)
-  // A counter that makes the document load again: a conflict reloads the file from the repository.
   const [reloadToken, setReloadToken] = useState(0)
-  // The cursor of the textarea: an image that is dropped goes where the user writes.
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  function dialogOfTheViewIsOpen(): boolean {
+    return isAttachmentsOpen || isDeleteDialogOpen
+  }
 
   useEffect(() => {
     if (!path) return
@@ -97,7 +85,6 @@ export default function DocEditorPage() {
         setOriginalContent(loaded)
         setPersistedUpload(false)
         setExpectedHash(data.hash ?? null)
-        // The marker of a done file lives in its frontmatter.
         setIsDone(isDoneContent(loaded))
         setTitle(data.title || docPath.split('/').pop() || 'Untitled')
       } catch (fetchError) {
@@ -114,7 +101,6 @@ export default function DocEditorPage() {
     return () => controller.abort()
   }, [path, encodedPath, showError, reloadToken])
 
-  /** The images of the document: every image in the folder next to it. */
   async function refreshImages() {
     if (!path) return
     try {
@@ -123,14 +109,12 @@ export default function DocEditorPage() {
       const data = await res.json()
       setImages(Array.isArray(data.images) ? (data.images as DocumentImage[]) : [])
     } catch (error) {
-      // The list of the images is not important enough to break the editor.
       console.error('Failed to load the images of the document:', error)
     }
   }
 
   useEffect(() => {
     if (!path) return
-    // The images are loaded in the background: the editor does not wait for them.
     const controller = new AbortController()
     fetch(`/api/fs/images?document=${encodeURIComponent(path)}`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
@@ -144,7 +128,6 @@ export default function DocEditorPage() {
     return () => controller.abort()
   }, [path])
 
-  /** The images are stored and the anchors are put into the document. */
   async function storeImages(files: File[]) {
     if (!path) return
 
@@ -159,8 +142,6 @@ export default function DocEditorPage() {
     let text = content
     let hash = expectedHash
     let stored = 0
-    // The answer of the server carries the content of the document when it wrote
-    // it. Without that content the change of the editor stays unsaved.
     let written = false
     setIsUploading(true)
     setUploadMessage(null)
@@ -170,8 +151,6 @@ export default function DocEditorPage() {
         const alt = file.name.replace(/\.[^.]+$/, '')
         const before = text.slice(0, cursor)
         const after = text.slice(cursor)
-        // The document is written with the anchor in the same write as the picture:
-        // a picture never sits in the repository without a link to it.
         const uploaded = await uploadImage(path, file, {
           before,
           after,
@@ -187,12 +166,9 @@ export default function DocEditorPage() {
       }
       setContent(text)
       if (written) {
-        // The document in the repository carries the anchor now. The editor shows
-        // that document, the Save of the user writes it once more.
         setOriginalContent(text)
         setPersistedUpload(true)
       }
-      // The anchor has to be seen: the editor shows the text with the picture in it.
       setIsEditing(true)
       if (hash !== null) setExpectedHash(hash)
       await refreshImages()
@@ -205,7 +181,6 @@ export default function DocEditorPage() {
     }
   }
 
-  /** A file is dragged over the page: the drop zone shows itself. */
   function handlePageDragOver(event: React.DragEvent<HTMLDivElement>) {
     const types = Array.from(event.dataTransfer?.types ?? [])
     if (!types.includes('Files')) return
@@ -214,13 +189,11 @@ export default function DocEditorPage() {
   }
 
   function handlePageDragLeave(event: React.DragEvent<HTMLDivElement>) {
-    // The pointer goes into a child of the page: the zone stays open.
     const target = event.relatedTarget
     if (target !== null && event.currentTarget.contains(target as Node)) return
     setIsDragging(false)
   }
 
-  /** An image is dropped anywhere on the page: it is stored. */
   function handlePageDrop(event: React.DragEvent<HTMLDivElement>) {
     event.preventDefault()
     setIsDragging(false)
@@ -229,7 +202,6 @@ export default function DocEditorPage() {
     void storeImages(files)
   }
 
-  /** An image is deleted: the file and every reference to it go away. */
   async function handleDeleteImage(image: DocumentImage) {
     if (!path) return
     setDeletingImage(image.path)
@@ -259,7 +231,6 @@ export default function DocEditorPage() {
         setContent(data.content)
         setOriginalContent(data.content)
       }
-      // The delete wrote the document: the change of the upload is in it.
       setPersistedUpload(false)
       if (typeof data.hash === 'string') setExpectedHash(data.hash)
       await refreshImages()
@@ -279,19 +250,16 @@ export default function DocEditorPage() {
         body: JSON.stringify({ action: 'done', path }),
       })
       if (!res.ok) {
-        // The server says why it refused; a bare "failed" leaves the user without a reason.
         const data = await res.json().catch(() => null)
         const reason = data && typeof data.error === 'string' ? data.error : null
         throw new Error(reason ?? `Failed to mark done (${res.status})`)
       }
-      // The marker is in the file now: the content of the editor follows it.
       const marked = markDoneContent(content)
       setContent(marked)
       setOriginalContent(marked)
       setPersistedUpload(false)
       setIsDone(true)
     } catch (err) {
-      // A failed request must be visible: without this the button looks dead.
       showError(err instanceof Error ? err.message : 'Failed to mark done')
     }
   }
@@ -305,24 +273,20 @@ export default function DocEditorPage() {
         body: JSON.stringify({ action: 'open', path }),
       })
       if (!res.ok) {
-        // The server says why it refused; a bare "failed" leaves the user without a reason.
         const data = await res.json().catch(() => null)
         const reason = data && typeof data.error === 'string' ? data.error : null
         throw new Error(reason ?? `Failed to mark open (${res.status})`)
       }
-      // The marker is gone: the content of the editor follows it.
       const opened = markOpenContent(content)
       setContent(opened)
       setOriginalContent(opened)
       setPersistedUpload(false)
       setIsDone(false)
     } catch (err) {
-      // A failed request must be visible: without this the button looks dead.
       showError(err instanceof Error ? err.message : 'Failed to mark open')
     }
   }
 
-  // Determine base path and category from the doc path
   const pathSegments = path ? path.split('/') : []
   const baseCategory = (path ? categoryOfPath(path) : '') || 'docs'
   const backLabel = baseCategory.charAt(0).toUpperCase() + baseCategory.slice(1)
@@ -356,7 +320,6 @@ export default function DocEditorPage() {
       const data = await res.json().catch(() => ({}))
       setExpectedHash(data.hash ?? null)
       setOriginalContent(content)
-      // The user saved: the change of the upload is written.
       setPersistedUpload(false)
       upsertDoc({
         path,
@@ -380,10 +343,6 @@ export default function DocEditorPage() {
     setIsEditing(false)
   }
 
-  /**
-   * A checkbox of the task list is clicked: the line of the task is flipped and
-   * the file is written through the normal document path — the change is a commit.
-   */
   async function handleToggleTask(line: number) {
     if (!path) return
     const next = toggleTaskLine(content, line)
@@ -400,8 +359,6 @@ export default function DocEditorPage() {
       if (res.status === 409) {
         const data = await res.json().catch(() => ({}))
         showError(data.message || 'Document changed since you started editing')
-        // The file in the repository is newer. The view follows it — the change is
-        // not written over it.
         setReloadToken((token) => token + 1)
         return
       }
@@ -427,7 +384,6 @@ export default function DocEditorPage() {
     }
   }
 
-  /** The folder the file lives in; the file view returns there after the delete. */
   const parentPath = pathSegments.slice(0, -1).join('/')
 
   async function handleDelete() {
@@ -436,8 +392,6 @@ export default function DocEditorPage() {
     try {
       await deletePaths([path])
       setIsDeleteDialogOpen(false)
-      // The user opened the file in a file browser: it is where the file view returns to.
-      // Without a known browser the folder of the file is the way back.
       router.push(lastExplorerPath(parentPath === '' ? '/file-explorer' : pathHref('/file-explorer', parentPath)))
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Failed to delete the file')
@@ -446,55 +400,31 @@ export default function DocEditorPage() {
     }
   }
 
-  // The editor holds a change that the repository does not carry: the upload the
-  // server wrote is in the repository, so it is no unsaved change of the user.
   const unsavedChanges = content !== originalContent
-  // The upload that the server wrote keeps the Save button usable: the change of
-  // the user is committed by the user, not by the upload.
   const canSave = unsavedChanges || persistedUpload
 
-  // shortcut: it works only in the document view and does nothing while a dialog of the view is open, it moves into the shell of the app when the app binds the keys on more than this view
-  /**
-   * The shortcuts of the document: `Alt+e` opens the editor, `Alt+Enter` saves it.
-   *
-   * The keys are read on the document, so the shortcut works wherever the focus
-   * is. The keys are the same as the ones of the buttons: `Alt+e` calls the
-   * click of the Edit button, `Alt+Enter` the click of the Save button — there is
-   * no second write path. The keys of the textarea are not swallowed: `Alt+Enter`
-   * in the text saves the file and inserts no newline.
-   *
-   * The listener is registered once and reads the state of the current render:
-   * a handler that closes over the values of an older render would save the text
-   * of an older render.
-   */
-  const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
+  const handleShortcutOfTheDocumentView = useEffectEvent((event: KeyboardEvent) => {
     if (!event.altKey || event.ctrlKey || event.metaKey) return
-    // A dialog of the view has the keys: the shortcut waits until it is closed.
-    if (isAttachmentsOpen || isDeleteDialogOpen) return
+    if (dialogOfTheViewIsOpen()) return
     if (isLoading) return
 
     if (event.key === 'Enter') {
-      // The view has no text: there is nothing to save.
       if (!isEditing) return
-      // The textarea must not get a newline from the shortcut.
       event.preventDefault()
-      // The Save button is disabled in the same cases.
       if (isSaving || !canSave) return
       void handleSave()
       return
     }
 
     if (event.key.toLowerCase() === 'e') {
-      // The text of the textarea must not get the letter of the shortcut.
       event.preventDefault()
-      // Opening the editor of an open editor changes nothing.
       setIsEditing(true)
     }
   })
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      handleShortcut(event)
+      handleShortcutOfTheDocumentView(event)
     }
 
     document.addEventListener('keydown', onKeyDown)
@@ -519,7 +449,6 @@ export default function DocEditorPage() {
       onDragLeave={handlePageDragLeave}
       onDrop={handlePageDrop}
     >
-      {/* The drop zone: an image goes into the document, wherever it is dropped. */}
       {isDragging && (
         <div
           className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none rounded-xl"
@@ -530,7 +459,6 @@ export default function DocEditorPage() {
           </p>
         </div>
       )}
-      {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <button
           onClick={handleBack}
@@ -566,7 +494,6 @@ export default function DocEditorPage() {
           >
             Delete
           </Button>
-          {/* One button, two appearances: the state of the file is in the button. */}
           <Button
             variant="ghost"
             size="sm"
@@ -608,7 +535,6 @@ export default function DocEditorPage() {
         </div>
       </div>
 
-      {/* The state of the upload */}
       {(isUploading || uploadMessage !== null) && (
         <p role="status" className="mb-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>
           {isUploading
@@ -617,14 +543,12 @@ export default function DocEditorPage() {
         </p>
       )}
 
-      {/* Path */}
       <div className="mb-4">
         <p className="text-[12px] font-mono" style={{ color: 'var(--text-muted)' }}>
           {path}
         </p>
       </div>
 
-      {/* The images of the document */}
       {images.length > 0 && (
         <div className="glass-card p-3 mb-4" aria-label="Images">
           <p className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
@@ -654,7 +578,6 @@ export default function DocEditorPage() {
         </div>
       )}
 
-      {/* Content */}
       {isEditing ? (
         <div className="space-y-4">
           <textarea

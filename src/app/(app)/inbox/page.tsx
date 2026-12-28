@@ -43,9 +43,6 @@ export default function InboxPage() {
   const [createError, setCreateError] = useState<string | null>(null)
   const [newFileFiles, setNewFileFiles] = useState<File[]>([])
   const [createMessage, setCreateMessage] = useState<string | null>(null)
-  // The order lives in a cookie: the list is loaded again every 30 s and the
-  // order of the user has to survive it. The rows are built on the client, so
-  // the order of the cookie causes no mismatch of the markup.
   const [sort, setSort] = useState<InboxSort>(readInboxSort)
 
   const ordered = useMemo(
@@ -81,15 +78,12 @@ export default function InboxPage() {
         throw new Error((data as { error?: string }).error ?? 'Failed to create file')
       }
 
-      // The attachments of the new note go into the assets folder of the note.
       const refused = refusedImages(newFileFiles)
       let failure: string | null = null
       if (refused.length > 0) {
         failure = `Only PNG and JPEG images are supported: ${refused.join(', ')}`
       }
       let stored = 0
-      // The link of every picture goes into the note: the note is written with
-      // the anchor in the same write as the picture.
       let noteContent = fullContent
       for (const file of newFileFiles) {
         try {
@@ -105,7 +99,6 @@ export default function InboxPage() {
         setCreateMessage(`${stored} image${stored === 1 ? '' : 's'} attached`)
       }
       if (failure !== null) {
-        // The dialog stays open: the user sees why the images are missing.
         setCreateError(failure)
         return
       }

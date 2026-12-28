@@ -105,7 +105,6 @@ owner: Sebastian
     const flow = '---\n{horizons: [week, month]}\n---\n\n# Horizons\n'
     const content = horizonsFileContent(['month', 'week'], flow)
     expect(parseHorizons(content)).toEqual(['month', 'week'])
-    // The block stays valid YAML.
     expect(registryError(content)).toBeNull()
   })
 
@@ -242,7 +241,6 @@ type: [feature
 `
     const written = setTicketHorizon(source, 'month')
     expect(ticketHorizon(written)).toBe('month')
-    // The other keys keep their place and the block stays valid YAML.
     expect(written).toContain('{ order: 188, title: "The: ticket", horizon: month }')
     expect(written).toContain('# A ticket')
   })
@@ -255,8 +253,6 @@ type: [feature
 
 # A ticket
 `
-    // The block is no map: the key is written as a line of it, so the lines of
-    // the block survive the write.
     const written = setTicketHorizon(source, 'week')
     expect(written).toContain('- a')
     expect(written).toContain('horizon: week')
@@ -289,8 +285,6 @@ describe('the order of the horizons', () => {
   })
 
   it('carries both names while a horizon is renamed', () => {
-    // The new name takes the place of the old one, the old one stands behind
-    // it: a ticket that names the old horizon stays inside the registry.
     expect(renameHorizonWithBoth(['week', 'month'], 'week', 'future')).toEqual(['future', 'week', 'month'])
     expect(renameHorizonWithBoth(['month'], 'nope', 'future')).toEqual(['month'])
   })
@@ -330,7 +324,6 @@ describe('the place of a dropped horizon', () => {
   })
 
   it('lands after the target when the pointer is on its centre', () => {
-    // the centre of the target is the border: the pointer is not above it
     expect(landsBeforeInList({ y: 100 }, { top: 50, height: 100 })).toBe(false)
   })
 })

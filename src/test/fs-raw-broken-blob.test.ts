@@ -9,8 +9,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 vi.mock('server-only', () => ({}))
 vi.mock('../lib/git/config', () => ({ loadConfig: vi.fn() }))
 
-// The read of a blob returns nothing: the tree of the repository says how many
-// bytes the file holds, the read hands over none of them.
 vi.mock('../lib/git/repo', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/git/repo')>()
   return { ...actual, readBlobBytes: vi.fn(async () => Buffer.alloc(0)) }
@@ -38,7 +36,6 @@ async function git(args: string[], cwd: string): Promise<string> {
   return stdout
 }
 
-/** A clone of a repository with one picture in its assets folder. */
 async function cloneFixture(): Promise<void> {
   const remoteDir = path.join(root, 'broken.git')
   const seedDir = path.join(root, 'broken-seed')
@@ -98,8 +95,6 @@ describe('a blob that comes back without its bytes', () => {
     await cloneFixture()
 
     const response = await rawRoute.GET(request('note.assets/photo.png'))
-    // The tree of the repository says the file holds bytes: an answer of `200`
-    // with an empty body shows nothing in the browser and hides the cause.
     expect(response.status).toBe(500)
     expect(response.headers.get('content-type')).toContain('application/json')
     const body = await response.json()

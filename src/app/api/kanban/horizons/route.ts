@@ -34,7 +34,6 @@ interface HorizonTicket {
   project: string
   phase: string
   title: string
-  /** The horizon of the ticket — the key of its frontmatter. */
   horizon: string
 }
 
@@ -43,16 +42,6 @@ interface HorizonInfo {
   tickets: HorizonTicket[]
 }
 
-/**
- * The registry of the horizons of the workspace.
- *
- * The file of the working copy is the truth of a write: a registry that a user
- * changed without committing keeps its change. A workspace whose working copy
- * does not hold the file (a fresh clone) reads it from HEAD.
- *
- * A workspace without the file holds no horizon — the file is created with the
- * first write.
- */
 async function readRegistry(repo: GitRepo, workspaceRoot: string): Promise<{ names: string[]; content: string }> {
   const filePath = path.join(workspaceRoot, HORIZONS_FILE)
   if (fs.existsSync(filePath)) {
@@ -75,12 +64,6 @@ async function readRegistry(repo: GitRepo, workspaceRoot: string): Promise<{ nam
   }
 }
 
-/**
- * The tickets that carry a horizon, read from HEAD.
- *
- * The membership of a ticket is the `horizon` key of its frontmatter — the
- * tickets of every board are read, a horizon crosses the boards.
- */
 async function readMembers(repo: GitRepo, workspaceRoot: string): Promise<HorizonTicket[]> {
   const members: HorizonTicket[] = []
 
@@ -110,19 +93,12 @@ async function readMembers(repo: GitRepo, workspaceRoot: string): Promise<Horizo
   return members
 }
 
-/**
- * The horizons of the workspace with their members.
- * GET /api/kanban/horizons
- */
 export async function GET(request: NextRequest) {
   try {
     const workspace = await workspaceGitForRequest(request)
     const workspaceRoot = workspace.repo.dir
     const repo = workspace.repo
 
-    // The read waits for a write of the workspace that is running: a rename
-    // writes the registry and the member files, and a read in between would
-    // see the new names with the old members.
     const horizons = await runSerialized(workspaceRoot, async () => {
       const { names } = await readRegistry(repo, workspaceRoot)
       const members = await readMembers(repo, workspaceRoot)
@@ -146,11 +122,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/**
- * The horizons of the workspace: create, rename, remove and reorder.
- * POST /api/kanban/horizons
- * Body: { action: 'create' | 'rename' | 'remove' | 'reorder', name, newName?, index? }
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await readJsonObject(request)
@@ -214,20 +185,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
       }
 
-      // The registry of the horizons and the members of a horizon are written
-      // as one transaction as far as it can be: a step that fails restores the
-      // files it changed — the registry and the members, in both directions.
-      //
-      // The order of the writes leaves no ticket that names a horizon the
-      // registry does not carry: a rename writes the registry first and puts
-      // the old name next to the new one, so a ticket of the old horizon stays
-      // covered while the members are written; a remove writes the members
-      // first, so a ticket of the removed horizon names nothing while the
-      // registry still carries it. A horizon without a member is the lesser
-      // evil.
       const registryPath = path.join(workspaceRoot, HORIZONS_FILE)
-      // The content of the registry before the write: the file goes back to it
-      // when a step of the write fails.
       const registryExisted = fs.existsSync(registryPath)
       const previousRegistry = registry.content
       const memberPaths: string[] = []
@@ -236,16 +194,10 @@ export async function POST(request: NextRequest) {
 
       try {
         if (action === 'rename') {
-          // The new name enters the registry before the members are written and
-          // the old name stands next to it: a ticket never names a horizon that
-          // the registry does not carry.
           writeAtomic(registryPath, horizonsFileContent(renameHorizonWithBoth(names, name, newName), previousRegistry))
           registryChanged = true
         }
 
-        // The tickets of a horizon that is renamed or removed: the key of every
-        // member is written again — the file is read at the moment of the write,
-        // so a file that changed in the meantime keeps the change of the user.
         if (action === 'rename' || action === 'remove') {
           const written = await writeMembers(
             repo,
@@ -257,19 +209,9 @@ export async function POST(request: NextRequest) {
           memberPaths.push(...written)
         }
 
-        // The registry of the horizons.
         writeAtomic(registryPath, horizonsFileContent(next, previousRegistry))
         registryChanged = true
       } catch (error) {
-        // A step of the write failed: the files it changed go back to the
-        // content they had, so the registry and the tickets do not drift apart.
-        // A restore that fails does not stop the other restores, and the error
-        // of the failed step is the one that is reported.
-        //
-        // The members go back first: a ticket that names the old horizon again
-        // is covered by the registry as long as it carries the old name.
-        //
-        // The rollback covers a failed write, not a crash between two writes.
         for (const file of restoreMembers) {
           try {
             writeAtomic(file.filePath, file.content)
@@ -295,8 +237,6 @@ export async function POST(request: NextRequest) {
         await commitAndPublish(workspace, changed, message)
       }
 
-      // The list is read again after the write, so the answer carries the
-      // members of every horizon as they are now.
       const after = await readRegistry(repo, workspaceRoot)
       const afterMembers = await readMembers(repo, workspaceRoot)
       const horizons: HorizonInfo[] = after.names.map((entry) => ({
@@ -317,7 +257,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/** Write a file of the workspace without a half-written file in the working copy. */
 function writeAtomic(filePath: string, content: string): void {
   const dir = path.dirname(filePath)
   fs.mkdirSync(dir, { recursive: true })
@@ -331,16 +270,6 @@ function writeAtomic(filePath: string, content: string): void {
   }
 }
 
-/**
- * Write the horizon of every member of a horizon.
- *
- * The file of a member is read at the moment of the write, so a change of the
- * user that is not committed yet stays in the file. The git paths of the files
- * that changed come back, the content of every written file is collected in
- * `restore`, so a failed step of the write can put them back — a member that
- * cannot be written leaves the members before it written, so they are put back
- * as well.
- */
 async function writeMembers(
   repo: GitRepo,
   workspaceRoot: string,
@@ -354,8 +283,6 @@ async function writeMembers(
     const files = await ticketFiles(workspaceRoot, `${BOARD_ROOT}/${source.slug}`)
     for (const file of files) {
       const filePath = path.join(workspaceRoot, BOARD_ROOT, source.slug, file.relativePath)
-      // The file of the working copy is the truth — it can carry a change of
-      // the user that is not committed yet.
       const current = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : file.content
       if (ticketHorizon(current) !== name) continue
 

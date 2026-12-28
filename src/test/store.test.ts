@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { useBentoStore } from '../lib/store'
 
 describe('store.ts', () => {
-  // Reset store before each test
   beforeEach(() => {
     useBentoStore.setState({
       projects: [],

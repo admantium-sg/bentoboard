@@ -10,11 +10,6 @@ import type { SyncStatus } from '@/lib/git/sync'
 const CONNECT_STAGES: readonly ConnectStage[] = [
   'idle', 'cloning', 'listing', 'preparing', 'publishing', 'done', 'failed',
 ]
-/**
- * The workspace is ready when the folder of the app sits in the root of the
- * repository. A workspace of the old layout is still valid until it is
- * migrated on the next connect.
- */
 const WORKSPACE_FOLDERS = [WORKSPACE_DIR, LEGACY_BOARD_ROOT] as const
 const LOADING_STEPS = ['connected', 'listed', 'folders ready', 'ready'] as const
 
@@ -111,7 +106,6 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
         try {
           payload = await response.json()
         } catch {
-          // A redirect to the landing page is HTML, not a workspace error.
         }
         if (!response.ok) {
           const message = isRecord(payload) && typeof payload.error === 'string'
@@ -152,7 +146,6 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
   }, [publicPage])
 
   if (error !== null) {
-    // A sign-in that ended is the one error a new sign-in can fix.
     const signInEnded = error.includes('sign in again')
     return (
       <div className="flex items-center justify-center h-screen bg-[var(--bg-base)]">

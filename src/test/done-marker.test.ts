@@ -32,7 +32,6 @@ async function git(args: string[], cwd: string): Promise<string> {
   return stdout
 }
 
-/** A clone of a repository with one note in it. */
 async function cloneFixture(name: string, note: string = NOTE): Promise<{ repo: GitRepo; repoDir: string }> {
   const remoteDir = path.join(root, `${name}.git`)
   const seedDir = path.join(root, `${name}-seed`)
@@ -103,7 +102,6 @@ describe('the marker of a done file', () => {
     expect(isDoneContent('---\nstatus: done\n---\n\n# The note\n')).toBe(true)
     expect(isDoneContent('---\nstatus: open\n---\n\n# The note\n')).toBe(false)
     expect(isDoneContent('# The note\n')).toBe(false)
-    // A status of a nested field is not the marker.
     expect(isDoneContent('---\nnested:\n  status: done\n---\n\n# The note\n')).toBe(false)
   })
 
@@ -158,12 +156,10 @@ describe('marking a file done', () => {
     const body = await response.json()
     expect(body.done).toBe(true)
 
-    // The file carries the marker.
     const content = await readFile(path.join(repoDir, 'note.md'), 'utf-8')
     expect(isDoneContent(content)).toBe(true)
     expect(content).toContain('The body of the note.')
 
-    // The marker is committed.
     const committed = await runGit(repo, ['show', 'HEAD:note.md'])
     expect(isDoneContent(committed)).toBe(true)
   })
@@ -224,7 +220,6 @@ describe('marking a file done', () => {
       getConnection: vi.fn(async () => ({ repoPath: activeRepoDir, githubToken: 'gh-token' })),
     })
 
-    // A file that is not markdown cannot carry a marker.
     await writeFile(path.join(repoDir, 'note.txt'), 'text\n')
     const response = await entriesRoute.POST(entriesRequest({ action: 'done', path: 'note.txt' }))
 

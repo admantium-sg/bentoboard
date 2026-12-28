@@ -26,16 +26,6 @@ async function aheadCount(repo: GitRepo, branch: string): Promise<number> {
   return Number(output.trim())
 }
 
-/**
- * Bring the clone of the workspace in line with the remote and publish what is left.
- *
- * The work of the app is published with the write that made it. What is left here is
- * the work that happened outside the app and the commits of the other writer, which
- * are fetched and integrated.
- *
- * The remote is the source of truth: when the two cannot be merged, the clone is
- * recreated from the remote and the conflict is reported.
- */
 export function syncConnection(connection: ConnectionRecord): Promise<SyncStatus> {
   return runSerialized(connection.repoPath, async () => {
     const stateDir = stateDirForRepo(connection.repoPath)
@@ -50,8 +40,6 @@ export function syncConnection(connection: ConnectionRecord): Promise<SyncStatus
     }
     const publish = (): SyncStatus => setSyncStatus(login, status)
 
-    // A token that ran out while the session was open is refreshed before the remote
-    // is touched. A token that cannot be refreshed needs a new sign-in.
     const resolution = await resolveGitHubToken(login, {
       token: connection.githubToken,
       expiresAt: connection.tokenExpiresAt ?? null,
@@ -74,12 +62,10 @@ export function syncConnection(connection: ConnectionRecord): Promise<SyncStatus
       token: resolution.token,
       stateDir,
       login,
-      // The local work is what caused the conflict, it is dropped with the clone.
       carryOver: false,
     })
 
     try {
-      // The commit belongs on the default branch and on top of the remote.
       const prepared = await prepareDefaultBranch(repo, branch)
       if (!prepared.ok) {
         console.warn(
@@ -87,7 +73,6 @@ export function syncConnection(connection: ConnectionRecord): Promise<SyncStatus
         )
       }
 
-      // The work that happened outside the app is committed and published right away.
       const paths = await changedPaths(repo)
       if (paths.length > 0) {
         await commitPaths(repo, paths, 'workspace: external changes')
@@ -108,7 +93,6 @@ export function syncConnection(connection: ConnectionRecord): Promise<SyncStatus
         }
       }
 
-      // The commits of the other writer are fetched and integrated.
       await fetchBranch(repo, branch)
       const remoteCommits = Number(
         (await runGit(repo, ['rev-list', '--count', `HEAD..origin/${branch}`])).trim()
@@ -125,7 +109,6 @@ export function syncConnection(connection: ConnectionRecord): Promise<SyncStatus
         }
       }
 
-      // The safety net: whatever is still local goes to the remote.
       await pushBranch(repo, branch)
 
       status.ahead = await aheadCount(repo, branch)

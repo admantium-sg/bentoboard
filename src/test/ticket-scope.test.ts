@@ -18,7 +18,6 @@ import { setWorkspaceLookup } from '../lib/workspace-request'
 import { orderInContent } from '../lib/kanban-order'
 import { parseTicketMarkdown } from '../lib/parsers/ticketParser'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)
@@ -261,7 +260,6 @@ describe('project-scoped tickets', () => {
     activeRepoDir = repoDir
     const seeded = await seedTicket(repoDir, 'demo-b', 'backlog', 'DEMO-001-one.md', '# Existing\n')
     await commitPaths(repo, [seeded], 'chore: seed duplicate')
-    // A ticket that another tool wrote but did not commit yet.
     const target = await seedTicket(repoDir, 'demo-b', 'backlog', 'DEMO-002-one.md', '# Draft\n')
 
     const response = await ticketsRoute.POST(bodyRequest('/api/kanban/tickets', 'POST', {

@@ -12,21 +12,10 @@ import type { TicketTask } from '@/lib/types'
 
 interface TicketCardProps {
   ticket: KanbanTicket
-  /** The click of the marker of a task — the board writes the file. */
   onToggleTask?: (ticket: KanbanTicket, task: TicketTask) => void
-  /** The card names its project — the board of a horizon holds the cards of many boards. */
   showProject?: boolean
 }
 
-/**
- * The marker of a task on the card.
- *
- * Without a click it is a picture: the green `✓` or the grey `○`. With a
- * click it is a control: it carries the state of the task, it has an
- * accessible name, it works with the mouse and with the keyboard, and a click
- * flips the task in the file of the ticket. The body of the card is a link, so
- * the click of the marker stops before the link and before the drag.
- */
 function TaskMarker({ task, onToggle }: { task: TicketTask; onToggle?: () => void }) {
   const label = task.checked ? 'Mark the task as open' : 'Mark the task as done'
   const style = { color: task.checked ? 'var(--success)' : 'var(--text-muted)' }
@@ -72,8 +61,6 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
     data: ticket,
   })
 
-  // Every card is a drop target of its own: a card that is dropped on
-  // another card takes its place in the lane.
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `card:${ticket.id}`,
     data: { type: 'card', phase: ticket.phase, ticketId: ticket.id },
@@ -85,24 +72,16 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
   const isCancelled = ticket.phase === 'cancelled'
   const hasSymbol = ticket.symbol && ['⏳', '❌'].includes(ticket.symbol)
 
-  // Calculate task completion
   const totalTasks = ticket.tasks?.length || 0
   const completedTasks = ticket.tasks?.filter((t) => t.checked).length || 0
   const completionPercent = totalTasks > 0 ? (completedTasks / totalTasks) * 100 : 0
 
-  // Calculate acceptance criteria completion
   const totalAC = ticket.acceptanceCriteria?.length || 0
   const completedAC = ticket.acceptanceCriteria?.filter((ac) => ac.checked).length || 0
   const acCompletionPercent = totalAC > 0 ? (completedAC / totalAC) * 100 : 0
 
-  // The creation date of the ticket and its newest phase entry. Both are
-  // found by their date, because the order of the phase history differs
-  // between the files of the board and the files it writes itself.
   const created = creationDate(ticket)
   const newest = newestPhaseEntry(ticket)
-  // The newest entries of the phase history. The array of the board holds
-  // the newest entry first, a hand written file the oldest — the entries are
-  // found by their date.
   const recent = newestPhaseEntries(ticket, 3)
 
   const titleStyle = {
@@ -111,8 +90,6 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
     opacity: isCancelled ? 0.6 : 1,
   }
 
-  // The priority of the ticket as a pill. `blocker` and `high` wear the loud
-  // colors of the house style, `medium` and `low` the quiet chip.
   const priorityLabel = ticket.priority?.toUpperCase()
   const priorityStyle =
     ticket.priority === 'blocker'
@@ -121,7 +98,6 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
         ? { background: 'var(--warning)', color: 'white' }
         : { background: 'var(--tag-bg)', color: 'var(--text-secondary)' }
 
-  // The horizon of the ticket. A ticket without a horizon wears no pill.
   const horizonName =
     ticket.horizon ??
     Object.entries(ticket.metadata ?? {}).find(([key]) => key.toLowerCase() === 'horizon')?.[1] ??
@@ -141,7 +117,6 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
         outline: isOver ? '2px solid var(--accent)' : undefined,
       }}
     >
-      {/* Drag Handle */}
       <div
         ref={setDragRef}
         {...attributes}
@@ -152,10 +127,8 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
         <GripVertical size={16} />
       </div>
 
-      {/* Content */}
       <div className="flex-1 min-w-0">
         <Link href={`/projects/${ticket.project}/ticket/${ticket.id}`} className="block">
-          {/* Header */}
           <div className="flex items-start justify-between gap-2 mb-2">
             <div className="flex items-center gap-2 flex-wrap">
               <span
@@ -182,7 +155,6 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
                 </span>
               )}
             </div>
-            {/* The horizon of the ticket: a pill on the top row, right-aligned. */}
             {horizonName !== null && (
               <span
                 className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap"
@@ -194,7 +166,6 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
             )}
           </div>
 
-          {/* Title — the card keeps its width: the title is clamped, the full text is in the tooltip. */}
           <h3
             className={`text-[14px] font-semibold leading-snug flex-1 mb-2 break-words ${
               cardSize === 'full' ? 'line-clamp-2' : 'line-clamp-1'
@@ -205,7 +176,6 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
             {ticket.title}
           </h3>
 
-          {/* Description — the compact card shows three lines, the full card four. */}
           {ticket.description && cardSize !== 'ultra-slim' && (
             <p
               className={`text-[13px] leading-relaxed mb-3 break-words ${
@@ -218,7 +188,6 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
             </p>
           )}
 
-          {/* Tasks — the full card lists the tasks, the compact card shows only the status. */}
           {totalTasks > 0 && cardSize !== 'ultra-slim' && (
             <div className="mb-3">
               <div className="flex items-center justify-between mb-2">
@@ -279,7 +248,6 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
             </div>
           )}
 
-          {/* Acceptance Criteria — only the full card shows them. */}
           {totalAC > 0 && cardSize === 'full' && (
             <div className="mb-3">
               <div className="flex items-center justify-between mb-2">
@@ -339,7 +307,6 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
             </div>
           )}
 
-          {/* Questions — only the full card shows them. */}
           {ticket.questions && ticket.questions.length > 0 && cardSize === 'full' && (
             <div className="mb-3">
               <span className="text-[11px] font-medium mb-1 block" style={{ color: 'var(--text-muted)' }}>
@@ -363,7 +330,6 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
             </div>
           )}
 
-          {/* Phase History — the compact card shows the newest entry, the full card the newest three. */}
           {ticket.phaseHistory && ticket.phaseHistory.length > 0 && cardSize !== 'ultra-slim' && (
             <div className="mb-3">
               <span className="text-[11px] font-medium mb-1 block" style={{ color: 'var(--text-muted)' }}>
@@ -401,7 +367,6 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
             </div>
           )}
 
-          {/* Metadata */}
           <div className="flex items-center gap-2 flex-wrap">
             {priorityLabel && (
               <span

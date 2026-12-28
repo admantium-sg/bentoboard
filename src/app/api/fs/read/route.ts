@@ -8,12 +8,6 @@ import { sha256 } from '@/lib/security'
 import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
-/**
- * Read the content and the hash of a file — the File Explorer shows it.
- * GET /api/fs/read?path=/relative/path
- *
- * The content comes from the repository, not from the working copy on disk.
- */
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)

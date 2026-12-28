@@ -15,12 +15,6 @@ interface AgentStatus {
   updatedAt: string
 }
 
-/**
- * Get agent status
- * GET /api/status
- *
- * The status files come from the repository, not from the working copy on disk.
- */
 export async function GET(request: NextRequest) {
   try {
     const workspaceRoot = await workspaceForRequest(request)
@@ -46,7 +40,6 @@ export async function GET(request: NextRequest) {
         const content = await readBlob(repo, entry.oid)
         const data = JSON.parse(content)
 
-        // Normalize field names (some use camelCase, some use snake_case)
         statuses.push({
           agent: data.agent || data.agent_name || entry.path.replace('.json', ''),
           state: data.state || data.status || 'unknown',
@@ -62,7 +55,6 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Sort by updated time (newest first)
     statuses.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
 
     return NextResponse.json({

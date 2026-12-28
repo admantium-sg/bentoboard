@@ -148,7 +148,6 @@ describe('the sessions of a login', () => {
     await store.setGitHubToken('alice', 'gh-token-old', { id: signInId })
     const session = await store.createSession('alice', signInId)
 
-    // A new sign-in with a new token: the session of the earlier one is over.
     await store.setGitHubToken('alice', 'gh-token-new', { id: newSignInId() })
 
     await expect(store.userForToken(session)).resolves.toBeNull()
@@ -159,7 +158,6 @@ describe('the sessions of a login', () => {
     await store.setGitHubToken('alice', 'gh-token-old', { id: signInId })
     const session = await store.createSession('alice', signInId)
 
-    // A refresh keeps the sign-in: only the token changes.
     await store.setGitHubToken('alice', 'gh-token-fresh', { expiresAt: null })
 
     await expect(store.userForToken(session)).resolves.not.toBeNull()

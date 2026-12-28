@@ -60,7 +60,6 @@ function treeResponse(): Response {
   }), { status: 200, headers: { 'content-type': 'application/json' } })
 }
 
-/** The tree request and the delete request are told apart by the method. */
 function stubFetch(): ReturnType<typeof vi.fn> {
   const request = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'DELETE') return new Response(JSON.stringify({ success: true }), { status: 200 })
@@ -79,7 +78,6 @@ function deletedPaths(request: ReturnType<typeof vi.fn>): string[] {
     .map((call) => JSON.parse(((call[1] as RequestInit).body as string)).path)
 }
 
-/** The row of a file or a folder — the background of the row is the area that selects. */
 function rowOf(name: string): HTMLElement {
   const label = screen.getByText(name)
   const row = label.closest('div.group')
@@ -87,7 +85,6 @@ function rowOf(name: string): HTMLElement {
   return row as HTMLElement
 }
 
-/** The confirm button of the open dialog. */
 function confirmButton(): HTMLElement {
   return within(screen.getByRole('dialog')).getByText('Delete')
 }
@@ -157,7 +154,6 @@ describe('the file list: selecting rows', () => {
     const { default: FileListPage } = await import('../app/(app)/file-list/page')
     render(createElement(FileListPage))
 
-    // the name of a folder opens it, without selecting the row
     fireEvent.click(await screen.findByText('research'))
     fireEvent.click(await screen.findByText('findings.md'))
 
@@ -182,12 +178,10 @@ describe('the file list: deleting a selection', () => {
     fireEvent.click(rowOf('README.md'))
     fireEvent.click(rowOf('research'))
 
-    // the trash can of any row deletes the selection
     fireEvent.click(screen.getByLabelText('Delete projects'))
 
     expect(screen.getByText('Delete selection')).toBeTruthy()
     expect(screen.getByText('Do you want to delete selected files/folders?')).toBeTruthy()
-    // one question only: no name, no count of the files
     expect(screen.queryByText(/Are you sure you want to delete/)).toBeNull()
     expect(deletedPaths(request)).toEqual([])
 

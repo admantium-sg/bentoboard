@@ -50,11 +50,9 @@ describe('the document editor with frontmatter', () => {
 
     await waitFor(() => expect(screen.getByText('code-brainstorm')).toBeTruthy())
 
-    // the fields are a list, the delimiters are not rules
     expect(container.querySelector('.frontmatter-list')).toBeTruthy()
     expect(container.querySelectorAll('hr')).toHaveLength(0)
 
-    // the body is still there
     expect(screen.getByText('Git Project Feature Brainstorming')).toBeTruthy()
   })
 
@@ -80,10 +78,8 @@ describe('the document editor with frontmatter', () => {
 
     const editor = screen.getByRole('textbox') as HTMLTextAreaElement
     await waitFor(() => expect(editor.value).toContain('name: code-brainstorm'))
-    // the editor holds the file as it is, frontmatter included
     expect(editor.value).toBe(CONTENT)
 
-    // a change that touches the body still saves the frontmatter
     fireEvent.change(editor, { target: { value: CONTENT.replace('The body.', 'The new body.') } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 

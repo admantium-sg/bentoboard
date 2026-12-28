@@ -44,7 +44,6 @@ export default function ProjectBoardPage() {
 
       setIsTicketDialogOpen(false)
       setNewTicketTitle('')
-      // Refresh the board by incrementing the refresh key
       setBoardRefreshKey(prev => prev + 1)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create ticket')
@@ -92,7 +91,6 @@ export default function ProjectBoardPage() {
 
       <Board project={project} refreshKey={boardRefreshKey} />
 
-      {/* New Ticket Dialog */}
       <Dialog
         isOpen={isTicketDialogOpen}
         onClose={() => setIsTicketDialogOpen(false)}

@@ -27,18 +27,6 @@ interface Write {
   content: string
 }
 
-/**
- * Write the order of a project into its `project.md`.
- * POST /api/kanban/project/[slug]/order
- * Body: { index }
- *
- * The index is the place the project takes in the list of the overview,
- * counted from the top (the reading order of the grid). The route reads the
- * projects from the repository, writes the order between the two neighbours
- * of the project and commits the file of the project — one file, one commit.
- * When the gap between the neighbours gets too small, the orders of the list
- * are rewritten as clean numbers, again in one commit.
- */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   try {
     const { slug } = await params
@@ -68,13 +56,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         return NextResponse.json({ error: 'Project not found', slug }, { status: 404 })
       }
 
-      // The place the project takes in the list, counted from the top.
       const targetIndex = Math.max(0, Math.min(Math.floor(index), list.length - 1))
       const order = orderForIndex(list, moved, targetIndex)
       const gap = neighbourGap(list, moved, targetIndex, order)
 
-      // The files that change: the moved project — or the whole list, when the
-      // orders have to be normalized.
       const writes: Write[] = []
       let normalized = false
       if (gap < ORDER_GAP_THRESHOLD) {
@@ -124,7 +109,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           changed: changed.length,
         })
       } catch (error) {
-        // The working copy goes back to the state before the write.
         await runGit(repo, ['reset', 'HEAD', '--', ...writes.map((write) => write.gitPath)]).catch(() => '')
         for (const backup of backups) {
           if (backup.content === null) {
@@ -147,10 +131,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 }
 
-/**
- * The write of the `project.md` of a project.
- * The file keeps its other keys and its body — only the order is written.
- */
 function writeFor(
   workspaceRoot: string,
   slug: string,

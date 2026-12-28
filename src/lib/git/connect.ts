@@ -48,7 +48,6 @@ export interface ConnectStatus {
   stage: ConnectStage
   error?: string
   project?: string
-  /** A problem that did not stop the connect, for example work that could not be merged. */
   warning?: string
 }
 
@@ -62,7 +61,6 @@ type ConnectInput = {
   remoteBaseUrl?: string
 }
 
-/** The board the app creates when a repository has none. */
 const DEFAULT_PROJECT = 'default'
 const statuses = new Map<string, ConnectStatus>()
 const activeLogins = new Set<string>()
@@ -72,9 +70,6 @@ export function isConnecting(login: string): boolean {
 }
 
 export function getConnectStatus(login: string): ConnectStatus {
-  // No job runs for this login: nothing was started, or the in-memory map lost the
-  // entry — a restart of the server empties it. That is an idle state, not a failed
-  // connection. A page that never started a job must not read an error here.
   return statuses.get(login) ?? { stage: 'idle' }
 }
 
@@ -88,14 +83,11 @@ async function hasCommit(repo: GitRepo): Promise<boolean> {
 }
 
 interface CloneOutcome {
-  /** The clone was made again from the remote. */
   fresh: boolean
-  /** A problem that did not stop the connect. */
   warning?: string
 }
 
 
-/** Remove the copies of earlier versions that a reconnect left behind. */
 async function removePreviousCopies(repoPath: string): Promise<void> {
   const parent = path.dirname(repoPath)
   const entries = await readdir(parent).catch(() => [] as string[])
@@ -114,13 +106,11 @@ async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: str
     try {
       matches = (await runGit({ dir: repoPath, env }, ['remote', 'get-url', 'origin'])).trim() === remoteUrl
     } catch {
-      // A partial directory has no origin and cannot be resumed.
     }
 
     if (matches) {
       const repo: GitRepo = { dir: repoPath, env }
       await runGit(repo, ['fetch', 'origin', input.defaultBranch]).catch(() => '')
-      // The history has to be complete, a shallow clone cannot tell what the remote holds.
       await unshallow(repo, input.defaultBranch)
 
       const decision = resolveReconnect({
@@ -130,8 +120,6 @@ async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: str
       })
 
       if (decision === 'recreate') {
-        // The remote moved ahead: it is authoritative, the local copy is stale. The work of
-        // the old copy is kept as a patch and put back into the new clone.
         const result = await resetToRemote({
           repoPath,
           branch: input.defaultBranch,
@@ -163,13 +151,11 @@ async function cloneOrInit(input: ConnectInput, repoPath: string, remoteUrl: str
     await rm(repoPath, { recursive: true, force: true })
     await runGit({ dir: parent, env }, ['init', '--initial-branch', input.defaultBranch, repoPath])
     await runGit({ dir: repoPath, env }, ['remote', 'add', 'origin', remoteUrl])
-    // The clone holds a private repository: only the owner of the host reads it.
     await chmod(repoPath, 0o700).catch(() => {})
     return { fresh: true }
   }
 }
 
-/** The board of a project, with one folder per phase. */
 async function createBoard(repo: GitRepo, project: string, created: string[]): Promise<void> {
   for (const phase of PHASES) {
     const dir = path.join(repo.dir, BOARD_ROOT, project, phase)
@@ -179,12 +165,6 @@ async function createBoard(repo: GitRepo, project: string, created: string[]): P
   }
 }
 
-/**
- * The four folders of the workspace, inside the folder of the app.
- *
- * They live in `bentoboard/`, never in the root of the repository: the root
- * belongs to the user.
- */
 async function createWorkspaceFolders(repo: GitRepo, created: string[]): Promise<void> {
   for (const folder of WORKSPACE_ROOTS) {
     const dir = path.join(repo.dir, folder)
@@ -193,24 +173,13 @@ async function createWorkspaceFolders(repo: GitRepo, created: string[]): Promise
     created.push(`${folder}/.gitkeep`)
   }
 
-  // The registry of the horizons: the names and their order. A new workspace
-  // starts with the three horizons of the presets.
   await writeFile(path.join(repo.dir, HORIZONS_FILE), horizonsFileContent([...PRESET_HORIZONS]), 'utf-8')
   created.push(HORIZONS_FILE)
 }
 
-/**
- * The folders of a workspace that was created before the app had a folder of
- * its own.
- *
- * Only a board that looks like a board counts: a project folder with a phase
- * folder in it. A folder named `projects` that belongs to the user is left
- * alone — the app never moves the content of the user.
- */
 async function legacyWorkspaceFolders(repo: GitRepo): Promise<string[]> {
   const root = await listTree(repo, 'HEAD', '').catch(() => [])
   const names = root.map((entry) => entry.path)
-  // The workspace already has its own folder: there is nothing to migrate.
   if (names.includes(WORKSPACE_DIR)) return []
   if (!names.includes(LEGACY_BOARD_ROOT)) return []
 
@@ -224,12 +193,6 @@ async function legacyWorkspaceFolders(repo: GitRepo): Promise<string[]> {
   return []
 }
 
-/**
- * Move a path of the working copy.
- *
- * The path moves on the disk, git records the move in the index: the new path
- * is added, the old path is removed. The history of the files stays intact.
- */
 async function movePath(repo: GitRepo, from: string, to: string): Promise<void> {
   await mkdir(path.dirname(path.join(repo.dir, to)), { recursive: true })
   await rename(path.join(repo.dir, from), path.join(repo.dir, to))
@@ -237,13 +200,6 @@ async function movePath(repo: GitRepo, from: string, to: string): Promise<void> 
   await runGit(repo, ['rm', '-r', '--cached', '--ignore-unmatch', '--', from])
 }
 
-/**
- * Move a workspace of the old layout into the folder of the app.
- *
- * The move is one commit: nothing is copied, nothing is lost, the history of
- * the files stays intact. The file of the leave tracker comes along — it is
- * bookkeeping of the app and belongs to the app.
- */
 async function migrateLegacyWorkspace(repo: GitRepo): Promise<string[]> {
   const folders = await legacyWorkspaceFolders(repo)
   const root = await listTree(repo, 'HEAD', '').catch(() => [])
@@ -258,7 +214,6 @@ async function migrateLegacyWorkspace(repo: GitRepo): Promise<string[]> {
   for (const folder of folders) {
     const source = path.join(repo.dir, folder)
     if (!existsSync(source)) {
-      // The clone runs with --no-checkout: the files of HEAD are not on the disk.
       await runGit(repo, ['checkout', 'HEAD', '--', folder])
     }
     await movePath(repo, folder, `${WORKSPACE_DIR}/${folder}`)
@@ -288,7 +243,6 @@ export async function startConnect(
   if (activeLogins.has(input.login)) {
     return { stage: 'failed', error: 'A connect job is already running' }
   }
-  // The login becomes a path segment: it is checked before it is used as one.
   if (!isSafeSegment(input.login)) {
     return { stage: 'failed', error: 'The login is not a valid name' }
   }
@@ -321,9 +275,6 @@ export async function startConnect(
       env: makeGitEnv(input.token, 'x-access-token', loginDirFor(input.stateDir, input.login)),
     }
     const committed = await hasCommit(repo)
-    // The clone runs with --no-checkout, so the working tree is empty until HEAD is
-    // checked out. Without this the files of a connected project never reach the disk.
-    // An existing clone is left alone, its working tree may hold work that is not committed.
     if (committed && outcome.fresh) await runGit(repo, ['checkout', 'HEAD', '--', '.'])
 
     if (outcome.warning !== undefined) warning = outcome.warning
@@ -338,15 +289,12 @@ export async function startConnect(
       .filter((name) => name !== 'sessions' && isSafeSegment(name))
 
     if (!committed) {
-      // An empty repository: the app needs somewhere to work.
       await createWorkspaceFolders(repo, created)
       await createBoard(repo, DEFAULT_PROJECT, created)
     } else {
-      // A workspace of the old layout moves into the folder of the app.
       const moved = await migrateLegacyWorkspace(repo)
       const boardMoved = moved.includes(LEGACY_BOARD_ROOT)
       if (!boardMoved && projects.length === 0) {
-        // The repository has content but no board: it gets the default one.
         await createWorkspaceFolders(repo, created)
         await createBoard(repo, DEFAULT_PROJECT, created)
       }

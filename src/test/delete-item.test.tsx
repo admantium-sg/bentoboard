@@ -48,7 +48,6 @@ function docResponse(): Response {
   })
 }
 
-/** The tree request and the delete request are told apart by the method. */
 function stubFetch(): ReturnType<typeof vi.fn> {
   const request = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'DELETE') return new Response(JSON.stringify({ success: true }), { status: 200 })
@@ -68,7 +67,6 @@ function deletedPaths(request: ReturnType<typeof vi.fn>): string[] {
     .map((call) => JSON.parse(((call[1] as RequestInit).body as string)).path)
 }
 
-/** The confirm button of the open dialog. */
 function confirmButton(): HTMLElement {
   return within(screen.getByRole('dialog')).getByText('Delete')
 }
@@ -88,7 +86,6 @@ describe('file explorer: deleting a folder', () => {
 
     expect(await screen.findByLabelText('Delete projects')).toBeTruthy()
     expect(screen.getByLabelText('Delete research')).toBeTruthy()
-    // a file carries a trash icon as well, it is deleted from the tree
     expect(screen.getByLabelText('Delete README.md')).toBeTruthy()
   })
 
@@ -101,8 +98,6 @@ describe('file explorer: deleting a folder', () => {
     fireEvent.click(await screen.findByLabelText('Delete projects'))
 
     const dialog = screen.getByRole('dialog')
-    // the dialog is a child of the body: a card with a backdrop-filter would bind it
-    // to the card, and in a long list it would land far below the fold
     expect(document.body.contains(dialog)).toBe(true)
     expect(container.contains(dialog)).toBe(false)
   })
@@ -143,7 +138,6 @@ describe('file explorer: deleting a folder', () => {
     fireEvent.click(confirmButton())
 
     await waitFor(() => expect(deletedPaths(request)).toEqual(['projects']))
-    // the tree is loaded again, so the folder is gone
     await waitFor(() => {
       const treeCalls = request.mock.calls.filter((call) => String(call[0]).includes('/api/fs/file-list'))
       expect(treeCalls.length).toBeGreaterThan(1)

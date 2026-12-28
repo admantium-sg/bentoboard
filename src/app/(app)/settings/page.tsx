@@ -34,7 +34,6 @@ interface SyncStatus {
   lastPushAt: string | null
   lastResult: 'ok' | 'failed' | 'conflict' | 'reset'
   conflict?: string
-  /** Why the last push failed. */
   error?: string
 }
 
@@ -72,7 +71,6 @@ export default function SettingsPage() {
   const [status, setStatus] = useState<SyncStatus | null>(null)
   const [commit, setCommit] = useState<LastCommit | null>(null)
   const [error, setError] = useState<string | null>(null)
-  /** A note about a connection that is not running — no error, but worth a word. */
   const [notice, setNotice] = useState<string | null>(null)
 
   const [syncing, setSyncing] = useState(false)
@@ -205,7 +203,6 @@ export default function SettingsPage() {
         return
       }
       const body: unknown = await statusResponse.json()
-      // A stage the server does not know is no failure: the job is simply not there.
       const stage = isRecord(body) && typeof body.stage === 'string' ? body.stage : 'idle'
       if (stage === 'done') {
         if (pollRef.current !== null) window.clearInterval(pollRef.current)
@@ -222,8 +219,6 @@ export default function SettingsPage() {
         return
       }
       if (stage === 'idle') {
-        // No job is running on the server: the connection was never started or the
-        // server lost it. Nothing failed — the repository can be connected again.
         if (pollRef.current !== null) window.clearInterval(pollRef.current)
         setConnectingId(null)
         setNotice('No connection is running. Pick the repository again to connect it.')
@@ -235,8 +230,6 @@ export default function SettingsPage() {
     setLoggingOut(true)
     setError(null)
     try {
-      // The one way out: the server deletes the sessions, the token, the connection and
-      // the checkout, the browser goes back to the start page.
       const response = await fetch('/api/logout', {
         method: 'POST',
         headers: { Accept: 'application/json' },
@@ -260,7 +253,6 @@ export default function SettingsPage() {
     'rounded-xl px-3 py-1.5 text-[13px] font-medium transition-opacity hover:opacity-80 disabled:opacity-50'
   const actionStyle = { background: 'var(--glass-bg-flat)', border: '1px solid var(--border-subtle)' }
 
-  // The reason of the last push, named for the user.
   const reason = status === null ? null : status.error ?? status.conflict ?? null
   const signInExpired = reason !== null && reason.includes('sign in again')
 
@@ -304,7 +296,6 @@ export default function SettingsPage() {
                : ''}
             </p>
           </div>
-          {/* Five-way picker */}
           <div className="flex items-center gap-1 p-1 rounded-xl" style={{ background: 'var(--glass-bg-flat)', border: '1px solid var(--border)' }}>
             {([
               { value: 'light',    icon: <Sun         size={13} strokeWidth={2} />, label: 'Light'  },
@@ -329,7 +320,6 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* The version of the build, right below the theme selector. */}
         <p className="text-[11px] font-mono mt-4" style={{ color: 'var(--text-muted)' }}>
           {readVersion().label}
         </p>

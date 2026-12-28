@@ -21,8 +21,6 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  // The host removes the directory while a write of the store is still on its way:
-  // the removal of the nested directories needs a retry.
   await rm(root, { recursive: true, force: true, maxRetries: 3 })
 })
 
@@ -101,7 +99,6 @@ describe('the token of a login', () => {
     expect(resolution.token).toBe('gho_new')
     expect(fetchImpl).toHaveBeenCalledTimes(1)
 
-    // The new token is kept for the next remote operation.
     const after = await store.getConnection('alice')
     expect(after?.githubToken).toBe('gho_new')
     expect(after?.refreshToken).toBe('ghr_new')

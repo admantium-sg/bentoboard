@@ -21,7 +21,6 @@ export function MobileNav() {
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 md:hidden">
-      {/* Who is signed in and the way out. The sidebar is hidden on a phone. */}
       <div
         className="flex items-center px-3"
         style={{

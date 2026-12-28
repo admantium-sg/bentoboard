@@ -171,8 +171,6 @@ describe('workspace loading screen', () => {
   })
 
   it('renders the children when no connect job runs but the workspace is there', async () => {
-    // The in-memory map lost the job — a restart of the server. The workspace is
-    // still on the disk: the page loads, no connect job is reported.
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.includes('/api/github/connect/status')) return jsonResponse({ stage: 'idle' })

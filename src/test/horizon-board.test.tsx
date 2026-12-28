@@ -79,10 +79,6 @@ describe('the horizon of a card', () => {
   })
 })
 
-/**
- * The API of the horizons and the API of the tickets of a board answer every
- * read.
- */
 function stubFetch(options: {
   horizons: Array<{ name: string; tickets: Array<{ id: string; project: string; phase: string; title: string }> }>
   boards: Record<string, KanbanTicket[]>
@@ -233,7 +229,6 @@ describe('the selector of a horizon in a board', () => {
     expect(screen.getByText('DEMO-002')).toBeTruthy()
 
     const selector = screen.getByLabelText('Horizon') as HTMLSelectElement
-    // The list of the horizons arrives with the answer of the API.
     await waitFor(() =>
       expect([...selector.querySelectorAll('option')].map((option) => option.value)).toContain('week')
     )
@@ -280,7 +275,6 @@ describe('the selector of a horizon in a board', () => {
       expect([...selector.querySelectorAll('option')].map((option) => option.value)).toContain('all')
     )
 
-    // The name of the horizon is not the value that shows every ticket.
     expect(selector.querySelector('option[value="all"]')).toBeTruthy()
     expect(ALL_HORIZONS).not.toBe('all')
 

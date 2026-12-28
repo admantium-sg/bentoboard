@@ -10,12 +10,6 @@ import { readJsonObject } from '@/lib/security'
 import { gitPathFor, realInside, resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 
-/**
- * Delete a file or a directory — the File List, the File Explorer and the
- * document editor use it.
- * DELETE /api/fs/delete
- * Body: { path }
- */
 export async function DELETE(request: NextRequest) {
   try {
     const body = await readJsonObject(request)

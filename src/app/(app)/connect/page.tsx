@@ -20,7 +20,6 @@ function reducedMotionSnapshot(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-/** The wording of a server stage. `queued` has none — the spinner says enough. */
 const STAGE_LABELS: Record<string, string> = {
   idle: 'No connection is running',
   cloning: 'Cloning the repository',
@@ -52,7 +51,6 @@ export default function ConnectPage() {
     ? 'border-[var(--accent)]'
     : spinnerClass
   const stageLabel = stage !== null ? STAGE_LABELS[stage] : undefined
-  // A connection runs until it fails; the other rows step back while it does.
   const connecting = stage !== null && stage !== 'failed' && stage !== 'idle'
 
   useEffect(() => {
@@ -84,7 +82,6 @@ export default function ConnectPage() {
     if (pollRef.current !== null) window.clearInterval(pollRef.current)
   }, [])
 
-  // The countdown runs after the connection succeeded.
   useEffect(() => {
     if (countdown === null) return
     if (countdown <= 0) {
@@ -125,7 +122,6 @@ export default function ConnectPage() {
         return
       }
       const status: unknown = await statusResponse.json()
-      // A stage the server does not know is no failure: the job is simply not there.
       const current = isRecord(status) && typeof status.stage === 'string'
         ? status.stage
         : 'idle'
@@ -206,20 +202,11 @@ export default function ConnectPage() {
             </button>
 
             {selected && stage !== null && (
-              /* The progress block is a fixed two-column grid: the spinner sits in a
-                 narrow first column that starts at the left edge of the repository
-                 name, and the stage label, the countdown, the error text and the
-                 retry control share one left-aligned text column. */
               <div
                 className="px-4 pb-3 grid items-start gap-x-2 gap-y-2 text-[14px]"
                 style={{ gridTemplateColumns: '1.25rem minmax(0, 1fr)' }}
               >
                 {stage !== 'failed' && (
-                  /* The status spans both columns: the spinner sits in the narrow
-                     first column, the label right behind it. The distance from the
-                     spinner to the label is the same as the distance from the first
-                     to the second column, so the label shares the left edge of the
-                     countdown, the error text and the retry control below. */
                   <div
                     role="status"
                     aria-label={stageLabel ?? 'Connecting'}
@@ -275,9 +262,6 @@ export default function ConnectPage() {
                   </>
                 )}
                 {error === null && stage === 'idle' && (
-                  /* No job is running on the server: the connection was never started
-                     or the server lost it. That is not a failure — the row waits for a
-                     new connect. */
                   <>
                     <span aria-hidden="true" />
                     <button

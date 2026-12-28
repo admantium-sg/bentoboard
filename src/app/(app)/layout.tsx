@@ -10,12 +10,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <DataProvider>
       <AuthRedirect />
       <div className="flex h-full min-h-screen">
-        {/* Desktop sidebar */}
         <div className="hidden md:block">
           <Sidebar />
         </div>
 
-        {/* Main content */}
         <main
           className="flex-1 min-w-0 overflow-y-auto transition-all duration-300"
           id="main-content"
@@ -25,7 +23,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <ContentWidth>{children}</ContentWidth>
         </main>
 
-        {/* Mobile bottom nav */}
         <MobileNav />
       </div>
     </DataProvider>

@@ -7,15 +7,12 @@ import { AuthStore, type UserProfile } from './session-store'
 export interface GitHubIdentity {
   profile: UserProfile
   token: string
-  /** The refresh token of GitHub, empty when GitHub issued none. */
   refreshToken: string
-  /** Seconds until the token runs out, zero when GitHub says nothing. */
   expiresIn: number
 }
 
 export const SESSION_COOKIE = 'bb_session'
 export const STATE_COOKIE = 'bb_oauth_state'
-/** The session lives one work day. */
 export const SESSION_MAX_AGE = 8 * 60 * 60
 export const STATE_MAX_AGE = 10 * 60
 
@@ -34,13 +31,6 @@ export function authStore(config: AppConfig = loadConfig()): AuthStore {
   return sharedStore
 }
 
-/**
- * The cookie of a sign-in.
- *
- * The session cookie is `strict`: it is only sent to the app itself. The state
- * cookie of the OAuth dance has to be `lax`, it comes back from GitHub with a
- * navigation.
- */
 export function authCookie(maxAge: number, sameSite: 'lax' | 'strict' = 'lax') {
   return {
     httpOnly: true,
@@ -125,7 +115,6 @@ export async function exchangeGitHubCode(input: {
   return {
     profile: parseProfile(profilePayload),
     token: parsed.accessToken,
-    // GitHub only sends these when the OAuth app hands out expiring tokens.
     refreshToken: parsed.refreshToken,
     expiresIn: parsed.expiresIn,
   }

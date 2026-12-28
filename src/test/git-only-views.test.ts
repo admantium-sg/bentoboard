@@ -13,7 +13,6 @@ import { loadConfig, type GitHubConfig } from '../lib/git/config'
 import * as repoModule from '../lib/git/repo'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)
@@ -39,7 +38,6 @@ async function git(args: string[], cwd: string, env?: Record<string, string>): P
   return stdout
 }
 
-/** A node of the tree of the repository. */
 interface TreeNode {
   name: string
   path?: string
@@ -99,7 +97,6 @@ beforeAll(async () => {
     seedDir,
     { GIT_AUTHOR_DATE: '2026-01-01T00:00:00+00:00', GIT_COMMITTER_DATE: '2026-01-01T00:00:00+00:00' }
   )
-  // a second commit, so the files of the repository have different dates
   await writeFile(path.join(seedDir, 'later.md'), '# Later\n')
   await git(['add', '--', 'later.md'], seedDir)
   await git(
@@ -117,10 +114,7 @@ beforeAll(async () => {
     token: TOKEN,
   })
 
-  // Files that exist only in the working copy, without a commit.
   await writeFile(path.join(repoDir, 'scratch.md'), '# Scratch\n')
-  // The working copy of a committed file carries the marker of a done file —
-  // the commit does not. The marker of the repository is the one that counts.
   await writeFile(path.join(repoDir, 'note.md'), '---\nstatus: done\n---\n\n# Committed\n')
   await mkdir(path.join(repoDir, 'bentoboard/research/topic'), { recursive: true })
   await writeFile(path.join(repoDir, 'bentoboard/research/topic/uncommitted.md'), '# Uncommitted\n')
@@ -164,7 +158,6 @@ describe('the repository is the only source of truth', () => {
 
     const data = (await response.json()) as { entries: Array<{ path: string; modifiedAt: string }> }
     const dates = new Map(data.entries.map((entry) => [entry.path, entry.modifiedAt]))
-    // the file of the second commit is newer than the file of the first one
     expect(dates.get('later.md')).toBe('2026-02-01T00:00:00.000Z')
     expect(dates.get('note.md')).toBe('2026-01-01T00:00:00.000Z')
   })
@@ -218,7 +211,6 @@ describe('the repository is the only source of truth', () => {
     }
     walk(data.tree)
 
-    // The working copy of the file says `status: done`, the commit does not.
     expect(markers.get('note.md')).toBe(false)
   })
 
@@ -274,7 +266,6 @@ describe('the repository is the only source of truth', () => {
     expect(response.status).toBe(200)
 
     const data = (await response.json()) as { docs: Array<{ path: string }> }
-    // the size of the list follows the workspace, not the size of the repository
     expect(data.docs.map((doc) => doc.path).sort()).toEqual([
       'bentoboard/projects/demo/backlog/DEMO-001-one.md',
       'bentoboard/research/topic/paper.md',
@@ -319,7 +310,6 @@ describe('the repository is the only source of truth', () => {
 
     const data = (await response.json()) as { title: string; content: string }
     expect(data.title).toBe('code-brainstorm')
-    // the content keeps the frontmatter, the editor shows the file as it is
     expect(data.content.startsWith('---\nname: code-brainstorm')).toBe(true)
   })
 

@@ -14,21 +14,16 @@ import { deletePaths, cn } from '@/lib/utils'
 
 interface FolderTreeProps {
   nodes: TreeNode[]
-  /** Filter by name; folders that lead to a match are kept. */
   filter?: string
-  /** Repository folder the tree was loaded from, e.g. `skills`. */
   root?: string
-  /** Called after an item was deleted, to load the tree again. */
   onChange?: () => void
 }
 
-/** The item the delete dialog is about. */
 interface DeleteTarget {
   node: TreeNode
   type: 'file' | 'directory'
 }
 
-/** The delete of a selection: a list of paths, no single item. */
 interface DeleteSelection {
   paths: string[]
 }
@@ -45,25 +40,12 @@ function isDocument(path: string): boolean {
   return name.endsWith('.md') || name.endsWith('.txt')
 }
 
-/** Number of files in a folder and in everything below it. */
 export function countFiles(node: TreeNode): number {
   if (node.type === 'file') return 1
   return (node.children ?? []).reduce((sum, child) => sum + countFiles(child), 0)
 }
 
-/**
- * Folder navigation: folders open and close, files link to the editor.
- * Used by the file list, skills and research.
- *
- * Every row, folder or file, lights up on hover and carries a trash can
- * that deletes the item after a confirmation.
- *
- * The folders of the first level start out open, deeper ones stay closed
- * until they are clicked.
- */
 export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTreeProps) {
-  // Explicit open/closed decisions of the user. A folder without an entry
-  // follows its default: the first level is open, deeper levels are closed.
   const [overrides, setOverrides] = useState<Record<string, boolean>>({})
   const [targetToDelete, setTargetToDelete] = useState<DeleteTarget | null>(null)
   const [selectionToDelete, setSelectionToDelete] = useState<DeleteSelection | null>(null)
@@ -75,7 +57,6 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
 
   const hasSelection = selected.length > 0
 
-  // The escape key clears the selection.
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') setSelected([])
@@ -92,12 +73,10 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
     setOverrides((previous) => ({ ...previous, [path]: !isOpen }))
   }
 
-  /** Path of a node in the repository, with the root folder in front. */
   const repoPath = (path: string) => (root === '' ? path : `${root}/${path}`)
 
   function openDeleteDialog(node: TreeNode, type: 'file' | 'directory') {
     setDeleteError(null)
-    // A selection wins: the trash can of any row deletes everything that is selected.
     if (hasSelection) {
       setTargetToDelete(null)
       setSelectionToDelete({ paths: selected })
@@ -108,14 +87,12 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
     setIsDeleteDialogOpen(true)
   }
 
-  /** A click on the row background selects the row; the name and the trash can do not. */
   function toggleSelection(path: string) {
     setSelected((previous) => previous.includes(path)
       ? previous.filter((item) => item !== path)
       : [...previous, path])
   }
 
-  /** The row is selected when its path is in the selection. */
   function isSelected(path: string) {
     return selected.includes(repoPath(path))
   }
@@ -160,8 +137,6 @@ export function FolderTree({ nodes, filter = '', root = '', onChange }: FolderTr
             className="flex items-center gap-2 py-1.5 pr-3 hover:bg-[var(--nav-item-hover)] rounded-lg transition-colors group cursor-default"
             style={{
               paddingLeft: `${depth * 16 + 8}px`,
-              // A done file stands on a lighter background; a selected row keeps
-              // its own background.
               background: isSelected(node.path)
                 ? 'var(--nav-item-active)'
                 : node.done === true

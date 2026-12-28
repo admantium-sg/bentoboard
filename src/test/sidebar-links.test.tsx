@@ -122,7 +122,6 @@ describe('desktop sidebar', () => {
     const collapse = screen.getByTitle('Collapse')
     const theme = screen.getByTitle(/^Switch to /)
 
-    // A button is centred by the browser default, so both rows carry text-left.
     expect(collapse.className).toContain('text-left')
     expect(theme.className).toContain('text-left')
   })

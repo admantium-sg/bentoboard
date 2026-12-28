@@ -102,8 +102,6 @@ Horizon: week
       project: 'dashboard',
     })
 
-    // The reader of the model and the parser name the same horizon, so the
-    // card of the ticket and the members of the horizon agree.
     expect(result.ticket?.horizon).toBe('week')
     expect(ticketHorizon(content)).toBe('week')
   })

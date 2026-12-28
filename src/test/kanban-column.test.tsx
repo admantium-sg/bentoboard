@@ -6,7 +6,6 @@ import { Column } from '../components/kanban/Column'
 import { PHASE_CONFIG } from '../lib/kanban-phase-config'
 import type { KanbanTicket } from '../lib/types'
 
-/** A card in a lane. */
 function ticket(overrides: Partial<KanbanTicket> = {}): KanbanTicket {
   return {
     id: 'BENTO-999',
@@ -34,7 +33,6 @@ describe('the header of a lane', () => {
   afterEach(cleanup)
 
   it('keeps the name of the phase a heading when the lane cannot be folded', () => {
-    // The board of a horizon holds lanes that cannot be folded.
     render(
       createElement(Column, {
         phase: 'to-do',
@@ -71,8 +69,6 @@ describe('the header of a lane', () => {
       })
     )
 
-    // The number on the button of the header is the number of the cards of
-    // the lane: a screen reader has to hear it.
     expect(screen.getByRole('button', { name: 'Fold the lane To Do, 1 card' })).toBeTruthy()
   })
 
@@ -122,9 +118,6 @@ describe('the bar of a folded lane', () => {
 
     const bar = screen.getByRole('button', { name: 'Unfold the lane To Do, 0 cards' })
 
-    // The colour of the phase stays on the bar: the name of the phase wears
-    // the text colour of the theme, the tint of the phase colour behind it
-    // does not reach the contrast of 4.5:1 in the light theme.
     const probe = document.createElement('span')
     probe.style.border = `1px solid ${PHASE_CONFIG['to-do'].color}88`
     expect(bar.style.border).toBe(probe.style.border)

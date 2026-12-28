@@ -47,13 +47,11 @@ describe('the button', () => {
     expect(button('primary').style.background).toBe('var(--accent)')
     expect(button('danger').style.background).toBe('var(--danger)')
     expect(button('success').style.background).toBe('var(--success)')
-    // the ghost button has no background and no colour of its own
     expect(button('ghost').style.background).toBe('')
     expect(button('ghost').style.color).toBe('')
   })
 
   it('gives the secondary variant its background through the class list', () => {
-    // an inline background would win over every hover rule
     expect(button('secondary').style.background).toBe('')
     expect(button('secondary').className).toContain('bg-[var(--glass-bg)]')
   })

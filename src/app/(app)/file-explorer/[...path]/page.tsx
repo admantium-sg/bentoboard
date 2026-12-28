@@ -58,7 +58,6 @@ export default function FileExplorerPage() {
   const [leaveEntries, setLeaveEntries] = useState<LeaveEntry[]>([])
   const [modifiedFile, setModifiedFile] = useState<LeaveEntry | null>(null)
 
-  // Toggle selection for an item
   function toggleSelection(path: string) {
     setSelectedItems((prev) => prev.includes(path) ? prev.filter((item) => item !== path) : [...prev, path])
   }
@@ -76,7 +75,6 @@ export default function FileExplorerPage() {
     setSelectedItems([])
   }
 
-  // Handle Escape key to clear selection
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape' && selectedItems.length > 0) {
@@ -87,9 +85,6 @@ export default function FileExplorerPage() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [selectedItems.length])
 
-  // Extract the path of the folder from the URL
-  // URL format: /file-explorer/{folder}/{subfolder}/{...}
-  // The path of the folder comes from the URL: encoded there, decoded once here.
   const workspacePath = pathFromRoute(pathname, '/file-explorer')
   useExplorerPath(workspacePath === '' ? '/file-explorer' : pathHref('/file-explorer', workspacePath))
 
@@ -120,7 +115,6 @@ export default function FileExplorerPage() {
     }
   }, [workspacePath])
 
-  // Fetch leave tracker entries
   useEffect(() => {
     async function fetchLeaveEntries() {
       setModifiedFile(null)
@@ -129,7 +123,6 @@ export default function FileExplorerPage() {
         if (!res.ok) return
         const data = await res.json()
         setLeaveEntries(data.entries || [])
-        // Show the dialog for a modified file in the folder being opened.
         const inFolder = (entry: LeaveEntry) =>
           workspacePath === '' || entry.path.startsWith(`${workspacePath}/`)
         const modified = (data.entries || []).find((e: LeaveEntry) =>
@@ -146,12 +139,10 @@ export default function FileExplorerPage() {
   const directories = nodes.filter((n) => n.type === 'directory')
   const files = nodes.filter((n) => n.type === 'file')
 
-  // Get leave status for a file path
   function getLeaveStatus(filePath: string): LeaveEntry['status'] | null {
     return leaveEntries.find((e) => e.path === filePath)?.status ?? null
   }
 
-  // Leave status icon
   function LeaveStatusIcon({ status }: { status: LeaveEntry['status'] }) {
     if (status === 'done') return <Check size={12} className="flex-shrink-0" style={{ color: 'var(--success)' }} />
     if (status === 'modified') return <RotateCcw size={12} className="flex-shrink-0" style={{ color: 'var(--accent)' }} />
@@ -168,7 +159,6 @@ export default function FileExplorerPage() {
       })
       if (!res.ok) throw new Error('Failed to update leave status')
       setModifiedFile(null)
-      // Refresh entries
       const scanRes = await fetch('/api/leave-tracker/scan', { method: 'POST' })
       if (scanRes.ok) {
         const data = await scanRes.json()
@@ -199,7 +189,6 @@ export default function FileExplorerPage() {
 
       setIsFolderDialogOpen(false)
       setNewFolderName('')
-      // Refresh the directory
       const listRes = await fetch(`/api/fs/file-explorer?path=${encodeURIComponent(workspacePath)}`)
       if (listRes.ok) {
         const data = await listRes.json()
@@ -234,14 +223,11 @@ export default function FileExplorerPage() {
         throw new Error(data.error || 'Failed to create file')
       }
 
-      // The attachments of the new file go into the assets folder of the file.
       const refused = refusedImages(newFileFiles)
       let failure: string | null = null
       if (refused.length > 0) {
         failure = `Only PNG and JPEG images are supported: ${refused.join(', ')}`
       }
-      // The link of every picture goes into the new file: the file is written with
-      // the anchor in the same write as the picture.
       let fileContent = fullContent
       for (const file of newFileFiles) {
         try {
@@ -253,7 +239,6 @@ export default function FileExplorerPage() {
         }
       }
       if (failure !== null) {
-        // The dialog stays open: the user sees why the images are missing.
         setNotice(failure)
         return
       }
@@ -262,7 +247,6 @@ export default function FileExplorerPage() {
       setNewFileName('')
       setNewFileContent('')
       setNewFileFiles([])
-      // Navigate to the new file
       router.push(`/docs/${filePath}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create file')
@@ -287,7 +271,6 @@ export default function FileExplorerPage() {
       setIsDeleteDialogOpen(false)
       setItemToDelete(null)
       clearSelection()
-      // Refresh the directory
       const listRes = await fetch(`/api/fs/file-explorer?path=${encodeURIComponent(workspacePath)}`)
       if (listRes.ok) {
         const data = await listRes.json()
@@ -300,10 +283,8 @@ export default function FileExplorerPage() {
     }
   }
 
-  // Get selected count for display
   const selectedCount = selectedItems.length
 
-  // Get breadcrumb parts
   const parts = workspacePath.split('/')
 
   if (isLoading) {
@@ -331,10 +312,8 @@ export default function FileExplorerPage() {
 
   const folderName = parts[parts.length - 1].split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
 
-  // Check if this is a JSON file (not a directory)
   const isJsonFile = workspacePath.endsWith('.json')
 
-  // If it's a JSON file, show the JsonViewer
   if (isJsonFile) {
     return <JsonViewer filePath={workspacePath} />
   }
@@ -396,7 +375,6 @@ export default function FileExplorerPage() {
         }
       />
 
-      {/* Breadcrumb */}
       <div className="flex items-center gap-2 text-[13px] mb-6" style={{ color: 'var(--text-muted)' }}>
         <Link href="/file-explorer" className="hover:underline">Workspace</Link>
         {parts.map((part, index) => {
@@ -426,7 +404,6 @@ export default function FileExplorerPage() {
         />
       ) : (
         <div className="space-y-4">
-          {/* Directories */}
           {directories.length > 0 && (
             <div>
               <h3 className="text-[13px] font-medium uppercase tracking-wider mb-3 px-1 flex items-center gap-2" style={{ color: 'var(--text-secondary)' }}>
@@ -482,7 +459,6 @@ export default function FileExplorerPage() {
             </div>
           )}
 
-          {/* Files */}
           {files.length > 0 && (
             <div>
               <h3 className="text-[13px] font-medium uppercase tracking-wider mb-3 px-1 flex items-center gap-2" style={{ color: 'var(--text-secondary)' }}>
@@ -555,7 +531,6 @@ export default function FileExplorerPage() {
         </div>
       )}
 
-      {/* New Folder Dialog */}
       <Dialog
         isOpen={isFolderDialogOpen}
         onClose={() => setIsFolderDialogOpen(false)}
@@ -593,7 +568,6 @@ export default function FileExplorerPage() {
         </div>
       </Dialog>
 
-      {/* New File Dialog */}
       <Dialog
         isOpen={isFileDialogOpen}
         onClose={() => setIsFileDialogOpen(false)}
@@ -653,7 +627,6 @@ export default function FileExplorerPage() {
         </div>
       </Dialog>
 
-      {/* Delete Confirmation Dialog */}
       <Dialog
         isOpen={isDeleteDialogOpen}
         onClose={() => setIsDeleteDialogOpen(false)}
@@ -688,7 +661,6 @@ export default function FileExplorerPage() {
         </div>
       </Dialog>
 
-      {/* Modified File Dialog */}
       <Dialog
         isOpen={!!modifiedFile}
         onClose={() => setModifiedFile(null)}

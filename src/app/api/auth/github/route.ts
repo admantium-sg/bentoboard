@@ -9,13 +9,6 @@ import {
 } from '@/lib/auth/github'
 import { loadConfig } from '@/lib/git/config'
 
-/**
- * The page of a sign-in that is still pending.
- *
- * A second tab must not silently overwrite the sign-in that is in flight — the
- * callback of that sign-in belongs to it. The page offers the restart instead of
- * a dead end: the user starts over, and the old attempt is dropped.
- */
 function pendingSignInPage(): NextResponse {
   const html = `<!doctype html>
 <html lang="en">
@@ -80,21 +73,16 @@ export async function GET(request: NextRequest) {
   const config = loadConfig()
   const store = authStore(config)
   const cookie = request.cookies.get(STATE_COOKIE)?.value
-  // The restart is the explicit way out of a pending sign-in.
   const restart = request.nextUrl.searchParams.get('restart') === '1'
 
   if (cookie !== undefined) {
     if (restart) {
-      // The user asked for a new sign-in: the old state is dropped.
       await store.deleteState(cookie)
     } else {
       const status = await store.stateStatus(cookie)
       if (status === 'live') {
-        // A sign-in is in flight. It is not overwritten silently.
         return pendingSignInPage()
       }
-      // The attempt was abandoned: the state is stale or unknown. The sign-in
-      // starts again and the stale cookie is replaced.
       await store.deleteState(cookie)
     }
   }

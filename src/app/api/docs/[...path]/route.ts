@@ -18,14 +18,6 @@ function docPathFrom(params: unknown): string | null {
   return segments.join('/')
 }
 
-/**
- * Get a doc and its content hash.
- * GET /api/docs/[...path]
- *
- * The content comes from the repository, not from the working copy on disk.
- * Only the documents of the workspace are served — a file of the user is not
- * a document of BentoBoard.
- */
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ path: string[] }> }
@@ -59,7 +51,6 @@ export async function GET(
 
     const firstLine = content.split('\n')[0]
     const heading = firstLine.startsWith('# ') ? firstLine.slice(2).trim() : null
-    // The frontmatter carries the name of the file; the heading and the file name are the fallbacks.
     const { fields } = splitFrontmatter(content)
     const title = frontmatterTitle(fields, heading ?? path.basename(docPath, '.md'))
 
@@ -81,14 +72,6 @@ export async function GET(
   }
 }
 
-/**
- * Write doc content after an expected-hash conflict check.
- * POST /api/docs/[...path]
- * Body: { content, expectedHash? }
- *
- * Only the documents of the workspace are written — the files of the user are
- * not documents of BentoBoard.
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ path: string[] }> }
@@ -126,8 +109,6 @@ export async function POST(
         modifiedAt: written.modifiedAt,
       })
     } catch (error) {
-      // A conflict keeps the shape the editor knows: the reason and the hash of
-      // the file as it is in the repository now.
       if (error instanceof HttpError && error.status === 409) {
         const current = await headFile(repo, gitPath)
         const currentContent = current === null ? '' : await readBlob(repo, current.oid)

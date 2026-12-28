@@ -26,12 +26,6 @@ interface BoardProps {
   refreshKey?: number
 }
 
-/**
- * The message of a refused request.
- *
- * The server knows why it refused — a card with uncommitted work answers
- * `409` with a message. The fallback is used when the body carries no message.
- */
 async function errorMessage(response: Response, fallback: string): Promise<string> {
   const body = (await response.json().catch(() => ({}))) as { message?: unknown }
   return typeof body.message === 'string' ? body.message : fallback
@@ -45,22 +39,13 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
   const { error, showError, dismissError } = useErrorPopup()
   const [activeTicket, setActiveTicket] = useState<KanbanTicket | null>(null)
   const [isLoading, setIsLoading] = useState(false)
-  /** The horizon that narrows the lanes — `all` shows every ticket of the board. */
   const [horizon, setHorizon] = useState(ALL_HORIZONS)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
-  /** The scroll position of the board — kept across a refresh of the tickets. */
   const scrollLeftRef = useRef(0)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(false)
-  /** The lanes that are folded into a slim bar — a state of every lane on its own. */
   const [foldedLanes, setFoldedLanes] = useState<KanbanPhase[]>([])
 
-  /**
-   * Fold a lane or unfold it.
-   *
-   * The fold belongs to the lane alone: the user folds the lane `done` and
-   * keeps the rest open.
-   */
   const toggleFold = useCallback((phase: KanbanPhase) => {
     setFoldedLanes((current) =>
       current.includes(phase)
@@ -69,13 +54,6 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     )
   }, [])
 
-  /**
-   * Read the edges of the scroller.
-   *
-   * The arrows of the board are dimmed when the board cannot be scrolled in
-   * that direction, so the state of the two edges has to follow the scroll
-   * position of the scroller.
-   */
   const readEdges = useCallback(() => {
     const element = scrollerRef.current
     if (!element) return
@@ -86,14 +64,6 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     )
   }, [])
 
-  /**
-   * Keep a position that was asked for.
-   *
-   * The scroll of the browser is smooth: `element.scrollLeft` is still the old
-   * position until the scroll arrives. The position that was asked for is the
-   * one that is kept — the position of the element would throw the lane the
-   * user was looking at away.
-   */
   const keepPosition = useCallback((position: number) => {
     const element = scrollerRef.current
     if (!element) return
@@ -104,20 +74,12 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     )
   }, [])
 
-  /**
-   * Put the board back where it was.
-   *
-   * The board is read again on every change of a ticket. The lane the user
-   * was looking at stays in view.
-   */
   useEffect(() => {
     const element = scrollerRef.current
     if (!element) return
     if (element.scrollLeft === 0 && scrollLeftRef.current > 0) {
       const target = scrollLeftRef.current
       scrollToPosition(element, target)
-      // The scroll of the browser is smooth: `element.scrollLeft` is still 0
-      // here. The target is the position that is kept.
       keepPosition(target)
       return
     }
@@ -131,26 +93,10 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     return () => window.removeEventListener('resize', readEdges)
   }, [readEdges])
 
-  /**
-   * Read the edges when a lane folds.
-   *
-   * A folded lane is a bar of 40 pixels: the content of the board gets
-   * narrower, the board can fit into the window without a scroll. The arrows
-   * follow the content of the board, not the state from before the fold.
-   */
   useEffect(() => {
     readEdges()
   }, [foldedLanes, readEdges])
 
-  /**
-   * Scroll the board by about one lane.
-   *
-   * The step is the width of a lane plus the gap behind it, so the next lane
-   * comes fully into view. The scroller keeps its position when the tickets
-   * are refreshed, so the lane the user was looking at stays in view. The
-   * width is the one of an open lane: a folded lane is a bar, its width is
-   * not the step of the board.
-   */
   const scrollByLane = useCallback((direction: -1 | 1) => {
     const element = scrollerRef.current
     if (!element) return
@@ -160,8 +106,6 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     const max = element.scrollWidth - element.clientWidth
     const next = Math.max(0, Math.min(max, element.scrollLeft + direction * step))
     if (next === element.scrollLeft) {
-      // The board cannot scroll in that direction: the edges are read again,
-      // the board may have become narrower since the last read.
       readEdges()
       return
     }
@@ -204,19 +148,10 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     return () => controller.abort()
   }, [loadTickets, refreshKey])
 
-  /** Read the board again, without the spinner of the first load. */
   const refresh = useCallback(async () => {
     await loadTickets()
   }, [loadTickets])
 
-  /**
-   * Flip the marker of a task in the file of the ticket.
-   *
-   * The write goes through the normal ticket path: the file is read, the
-   * marker of that one line is flipped and the file is written with the hash
-   * of the read. A file that changed in the meantime is not overwritten — the
-   * conflict is shown and the board is left as it is.
-   */
   const handleToggleTask = useCallback(
     async (ticket: KanbanTicket, task: TicketTask) => {
       try {
@@ -234,12 +169,6 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     [refresh, showError]
   )
 
-  /**
-   * The lanes of the project — every ticket of the board, without a filter.
-   *
-   * The route of the order counts the index of a drop in the lane of the
-   * project, so the lane of the board has to hold the same cards.
-   */
   const laneTickets = useMemo(() => {
     const grouped = PHASES.reduce((acc, phase) => {
       acc[phase] = []
@@ -265,8 +194,6 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     }, {} as Record<KanbanPhase, KanbanTicket[]>)
 
     for (const phase of PHASES) {
-      // A chosen horizon narrows the lanes to the tickets of this board
-      // that are in it.
       grouped[phase] = laneTickets[phase].filter(
         (ticket) => horizon === ALL_HORIZONS || ticket.horizon === horizon
       )
@@ -280,10 +207,6 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     setActiveTicket(ticket)
   }
 
-  /**
-   * Put a card at a chosen place of its lane. The lane is counted from the
-   * top, the card is dropped above or below the card it was dropped on.
-   */
   async function handleReorder(ticket: KanbanTicket, phase: KanbanPhase, overTicketId: string, event: DragEndEvent) {
     if (overTicketId === ticket.id) return
 
@@ -294,9 +217,6 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
       overRect && activeRect
         ? activeRect.top + activeRect.height / 2 > overRect.top + overRect.height / 2
         : false
-    // The index is counted in the lane of the project: a board that is
-    // narrowed by a horizon writes the place of the card in the whole lane,
-    // so the hidden cards of the other horizons keep their place.
     const targetIndex = dropIndexInLane(lane, ticket.id, overTicketId, below)
     if (targetIndex === null) return
 
@@ -333,9 +253,6 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
 
     if (!ticket || !newPhase) return
 
-    // A card that is dropped on a folded lane is refused: the lane is a bar,
-    // the card would fall into the lane next to it and change its phase
-    // without a warning.
     if (overData?.type === 'folded') {
       showError(
         `The lane ${PHASE_CONFIG[newPhase].label} is folded, unfold it before you drop a card`
@@ -343,8 +260,6 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
       return
     }
 
-    // A drop on a card of the same lane: the card changes its place in the
-    // lane, the rank of the card is written.
     if (overData?.type === 'card' && newPhase === ticket.phase) {
       await handleReorder(ticket, newPhase, overData.ticketId ?? '', event)
       return

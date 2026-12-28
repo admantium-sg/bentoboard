@@ -2,25 +2,14 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-/**
- * The contract of the API.
- *
- * The contract of the app lives in `SPEC.md`, in the section named below. Every route of
- * the app must be named there with its method, its parameters, the shape of its answer
- * and its errors — and every route of the contract must be a route of the app.
- *
- * The test is the enforcement: a document nobody checks drifts away from the code.
- */
 
 const SOURCE_ROOT = path.join(process.cwd(), 'src')
 const APP_ROOT = path.join(SOURCE_ROOT, 'app')
 const API_ROOT = path.join(APP_ROOT, 'api')
 const SPEC_FILE = path.join(process.cwd(), 'SPEC.md')
 
-/** The section of the specification that holds the contract. */
 const SECTION = '## 12. The contract of the API'
 
-/** The methods a route can answer. */
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 
 interface Route {
@@ -46,7 +35,6 @@ async function routeFiles(directory: string): Promise<string[]> {
   return files.sort()
 }
 
-/** Every route of the app: the file path becomes the path, the exports the methods. */
 async function routesOfTheApp(): Promise<Route[]> {
   const routes: Route[] = []
   for (const file of await routeFiles(API_ROOT)) {
@@ -62,7 +50,6 @@ async function routesOfTheApp(): Promise<Route[]> {
   return routes
 }
 
-/** The rows of the contract tables of the specification. */
 function contractRows(specification: string): ContractRow[] {
   const start = specification.indexOf(SECTION)
   expect(start).toBeGreaterThan(-1)
@@ -83,7 +70,6 @@ function contractRows(specification: string): ContractRow[] {
   return rows
 }
 
-/** The path parameters of a route: `project` and `id` of `/api/kanban/ticket/[project]/[id]`. */
 function pathParameters(route: string): string[] {
   return [...route.matchAll(/\[(?:\.\.\.)?([^\]]+)\]/g)].map((match) => match[1])
 }

@@ -7,13 +7,6 @@ import { ArrowLeft } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { HorizonBoard } from '@/components/kanban/HorizonBoard'
 
-/**
- * The board of a horizon.
- *
- * A horizon crosses the boards: the lanes of this board hold the tickets of
- * every project that carry the horizon, and the card of a ticket names its
- * project.
- */
 export default function HorizonBoardPage() {
   const params = useParams()
   const name = Array.isArray(params.name) ? params.name[0] : (params.name as string)

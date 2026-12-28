@@ -111,7 +111,6 @@ export function AutoSaveIndicator({ state, lastSaved, error, className }: AutoSa
   )
 }
 
-// Hook for managing auto-save state
 export function useAutoSave() {
   const [state, setState] = useState<SaveState>('idle')
   const [lastSaved, setLastSaved] = useState<Date | null>(null)

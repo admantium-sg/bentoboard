@@ -13,10 +13,6 @@ export interface LastCommit {
   message: string
 }
 
-/**
- * The last commit of the connected repository.
- * GET /api/git/last-commit
- */
 export async function GET(request: NextRequest) {
   try {
     const workspaceRoot = await workspaceForRequest(request)
