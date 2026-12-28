@@ -177,14 +177,11 @@ describe('the connect page', () => {
     const status = await screen.findByRole('status', { name: /Cloning the repository/i })
     const block = status.parentElement as HTMLElement
 
-    // A fixed two-column grid: the icon column and the text column.
     expect(block.className).toContain('grid')
     expect(block.style.gridTemplateColumns).toBe('1.25rem minmax(0, 1fr)')
-    // The spinner is the first column, the label the second one.
     const spinner = status.querySelector('span[aria-hidden="true"]')
     expect(spinner?.className).toContain('w-5')
     expect(status.className).toContain('col-span-2')
-    // The distance from the spinner to the label is the distance between the columns.
     expect(status.className).toContain('gap-2')
     expect(block.className).toContain('gap-x-2')
   })
@@ -198,9 +195,7 @@ describe('the connect page', () => {
 
     const status = await screen.findByRole('status', { name: /No connection is running/i })
     expect(status.textContent).not.toContain('No connect job started')
-    // Nothing failed: there is no error in the row.
     expect(screen.queryByRole('alert')).toBeNull()
-    // The row waits for a new connect.
     const row = status.closest('div.rounded-xl') as HTMLElement
     expect(within(row).getByRole('button', { name: 'Connect' })).toBeTruthy()
   })
@@ -216,7 +211,6 @@ describe('the connect page', () => {
     const countdown = await screen.findByRole('status', { name: 'Reloading app' })
 
     expect(stage.parentElement).toBe(countdown.parentElement)
-    // The countdown keeps an even distance between the label and the number.
     expect(countdown.className).toContain('gap-1.5')
   })
 })

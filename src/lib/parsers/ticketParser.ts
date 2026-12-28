@@ -27,10 +27,6 @@ export interface TicketName {
 const TICKET_NAME = /^([A-Z]+)-(\d+)(?:-(.*))?$/
 const SYMBOL = /^([⏳⏸❌])-(.*)$/
 
-/**
- * The value of a frontmatter field as a string.
- * A field without a value gives `null` — an empty field fills nothing.
- */
 function frontmatterValue(value: unknown): string | null {
   if (typeof value === 'string') {
     const trimmed = value.trim()
@@ -40,10 +36,6 @@ function frontmatterValue(value: unknown): string | null {
   return null
 }
 
-/**
- * Read a ticket id, acronym and number from a file name.
- * Returns null when the name is not a ticket, so stray files can be skipped.
- */
 export function parseTicketName(filename: string): TicketName | null {
   const name = filename.replace(/\.md$/, '')
   const match = name.match(TICKET_NAME)
@@ -72,9 +64,6 @@ export function ticketIdFromFilename(filename: string): string | null {
 function sectionFromHeading(heading: string): Section {
   const key = heading.trim().toLowerCase().replace(/&/g, 'and').replace(/[_\s]+/g, '-')
   if (key.startsWith('description')) return 'description'
-  // The heading of the tasks is the heading of the format. Any other heading
-  // — the obsolete `## Tasks from code review` for example — is not a
-  // section of the ticket and its lines are not read.
   if (key === 'tasks') return 'tasks'
   if (key.startsWith('acceptance')) return 'acceptance-criteria'
   if (key.includes('questions') || key.includes('assumptions')) return 'questions'
@@ -83,11 +72,6 @@ function sectionFromHeading(heading: string): Section {
   return 'other'
 }
 
-/**
- * Split a table row into its cells. A pipe that is escaped (`\|`) belongs to
- * the cell and comes back unescaped — the phase route writes a note with an
- * escaped pipe, and the reader has to see the note as it was written.
- */
 function splitCells(row: string): string[] {
   const cells: string[] = []
   let cell = ''
@@ -113,7 +97,6 @@ function tableCells(line: string): string[] | null {
   const trimmed = line.trim()
   if (!trimmed.startsWith('|') || !trimmed.endsWith('|')) return null
   const cells = splitCells(trimmed)
-  // The pipe that opens the row and the pipe that closes it are not cells.
   cells.shift()
   if (cells[cells.length - 1] === '') cells.pop()
   if (cells.every((cell) => /^:?-+:?$/.test(cell))) return null
@@ -125,23 +108,14 @@ function checkboxText(line: string): { checked: boolean; text: string } | null {
   return match ? { checked: match[1].toLowerCase() === 'x', text: match[2].trim() } : null
 }
 
-/**
- * Parse a kanban ticket into its visible sections.
- * Padded IDs stay padded: DASH-019.md has id DASH-019 and number 19.
- */
 export function parseTicketMarkdown(
   content: string,
   filePath: string,
   context: TicketContext = {}
 ): ParseResult {
   try {
-    // The frontmatter is cut out before the title is read: a YAML comment
-    // inside the block must not become the title of the ticket.
     const { fields, body } = splitFrontmatter(content)
     const lines = body.split('\n')
-    // The frontmatter is cut out of the file before it is parsed, so the line
-    // of the body is not the line of the file. The offset gives the line of the
-    // file again — the toggle of a task has to land in the file.
     const lineOffset = content.split('\n').length - lines.length
     const meta = parseTicketName(filePath.split('/').pop() ?? '')
     let title = meta?.slugTitle ?? ''
@@ -180,7 +154,6 @@ export function parseTicketMarkdown(
           break
         case 'tasks': {
           const item = checkboxText(line)
-          // The line of the file: the toggle of the task flips this line.
           if (item) tasks.push({ checked: item.checked, text: item.text, line: index + 1 + lineOffset })
           break
         }
@@ -225,9 +198,6 @@ export function parseTicketMarkdown(
       }
     }
 
-    // The frontmatter is the only source of the metadata of a ticket: every
-    // key of the block is read, and a key of the file outside the block is
-    // not read at all.
     if (fields !== null) {
       for (const field of fields) {
         const key = field.key.trim()
@@ -242,9 +212,6 @@ export function parseTicketMarkdown(
     }
 
     const priorityEntry = Object.entries(metadata).find(([key]) => key.toLowerCase() === 'priority')
-    // The horizon of the ticket is read in one place — the reader of the model
-    // of the horizons, so the card of a ticket and the members of a horizon
-    // agree on the horizon of a ticket.
     const horizon = ticketHorizon(content) ?? undefined
 
     return {

@@ -4,16 +4,8 @@ import { describe, expect, it } from 'vitest'
 
 import { WORKSPACE_FOLDER_NAMES, WORKSPACE_ROOTS } from '../lib/board'
 
-/**
- * The guard of the documentation: the folders of the workspace are written
- * down in `README.md` and in `SPEC.md`, and the code holds them in
- * `src/lib/board.ts`. A change of the code without a change of the docs
- * fails this test.
- */
-
 const root = process.cwd()
 
-/** The words the documentation uses for a number of folders. */
 const NUMBER_WORDS: Record<string, number> = {
   one: 1,
   two: 2,
@@ -33,14 +25,12 @@ function specText(): Promise<string> {
   return readFile(path.join(root, 'SPEC.md'), 'utf8')
 }
 
-/** The folders of the workspace, as the README names them. */
 function foldersInReadme(readme: string): { names: string[]; count: number } {
   const line = readme
     .split('\n')
     .find((candidate) => /holds\s+\w+\s+workspaces?:/.test(candidate))
   expect(line, 'the README names the folders of the workspace').toBeDefined()
 
-  // The sentence that names the folders ends at the first full stop.
   const sentence = line!.match(/holds\s+(\w+)\s+workspaces?:([^.]*)\./)
   expect(sentence, 'the README names the folders of the workspace in a sentence').not.toBeNull()
 
@@ -52,7 +42,6 @@ function foldersInReadme(readme: string): { names: string[]; count: number } {
   return { names, count: NUMBER_WORDS[word.toLowerCase()] ?? -1 }
 }
 
-/** The folders of the workspace, as the SPEC names them. */
 function foldersInSpec(spec: string): string[] {
   const lines = spec.split('\n')
   const header = lines.findIndex((line) => /holds\s+\w+\s+folders,\s+each\s+a\s+workspace/.test(line))

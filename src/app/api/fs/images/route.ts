@@ -22,39 +22,17 @@ import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/pa
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 import { listWorkspaceTree, workspaceTreeishes } from '@/lib/workspace-read'
 
-/**
- * The images of a document — the document editor lists, uploads and deletes them.
- *
- * GET /api/fs/images?document=<path>          — the images of the document
- * POST /api/fs/images                         — an image is uploaded
- * DELETE /api/fs/images                       — an image is deleted, the references go with it
- *
- * The images of a document live in the folder next to it: the sibling
- * `<name>.assets/`. An upload is a commit like every other write.
- */
-
 function relative(root: string, fullPath: string): string {
   return path.relative(root, fullPath).split(path.sep).join('/')
 }
 
-/** The write of the document that goes with an upload. */
 interface DocumentWrite {
-  /** The text of the document before the anchor of the picture. */
   before: string
-  /** The text of the document after the anchor of the picture. */
   after: string
-  /** The alt text of the anchor. */
   alt: string
-  /** The hash of the document as the client read it. */
   expectedHash?: string
 }
 
-/**
- * The write of the document that the client asks for.
- *
- * `null` says that the client does not want the document to be written — the
- * picture is stored on its own. `undefined` says that the write is malformed.
- */
 function documentWriteFrom(body: Record<string, unknown>): DocumentWrite | null | undefined {
   const write = body.write
   if (write === undefined || write === null) return null
@@ -70,15 +48,11 @@ function documentWriteFrom(body: Record<string, unknown>): DocumentWrite | null 
   }
 }
 
-/** The images that are in the folder of a document — the folder of the workspace. */
 async function imagesIn(
   repo: GitRepo,
   treeishes: string[],
   folder: string
 ): Promise<Array<{ path: string; name: string; size: number }>> {
-  // The folder is a tree of the workspace: its content is listed by the id of the
-  // tree. The commits are read in order, so the list names the file that the raw
-  // route serves.
   const found = await listWorkspaceTree(repo, treeishes, folder)
   if (found === null) return []
   const tree = found.tree
@@ -171,8 +145,6 @@ export async function POST(request: NextRequest) {
       let documentGit: string | undefined
       let documentContent: string | null = null
       try {
-        // The document that goes with the picture is checked before the picture is
-        // written: a conflict must not leave an image in the working copy.
         if (write !== null) {
           documentFull = realInside(workspaceRoot, document)
           documentGit = gitPathFor(workspaceRoot, documentFull)
@@ -188,8 +160,6 @@ export async function POST(request: NextRequest) {
               { status: 409 }
             )
           }
-          // The document goes with the picture: its size is the size that the
-          // route of the documents allows for a document.
           documentContent = write.before + imageAnchor(write.alt, link) + write.after
           if (Buffer.byteLength(documentContent, 'utf8') > MAX_FILE_SIZE) {
             return NextResponse.json(
@@ -205,8 +175,6 @@ export async function POST(request: NextRequest) {
         fs.renameSync(tempPath, fullPath)
         tempPath = undefined
 
-        // The link of the picture goes into the document — in the same commit as
-        // the picture, so a picture never sits in the repository without a link.
         const changed: string[] = [gitPath]
         if (documentContent !== null && documentFull !== undefined && documentGit !== undefined) {
           const documentDir = path.dirname(documentFull)
@@ -264,7 +232,6 @@ export async function DELETE(request: NextRequest) {
     const documentFull = realInside(workspaceRoot, document)
     const documentGit = gitPathFor(workspaceRoot, documentFull)
 
-    // The image belongs to the folder of the document: nothing else can be deleted.
     const folder = assetsFolderFor(document)
     const imageFull = realInside(workspaceRoot, image)
     if (relative(workspaceRoot, path.dirname(imageFull)) !== relative(workspaceRoot, path.join(workspaceRoot, folder))) {
@@ -277,7 +244,6 @@ export async function DELETE(request: NextRequest) {
     return await runSerialized(workspaceRoot, async () => {
       let mutating = false
       try {
-        // The document is the one the client read: a changed file is a conflict.
         const current = await headFile(repo, documentGit)
         const currentContent = current === null ? '' : await readBlob(repo, current.oid)
         if (typeof expectedHash === 'string' && sha256(currentContent) !== expectedHash) {
@@ -293,7 +259,6 @@ export async function DELETE(request: NextRequest) {
 
         const changed: string[] = []
 
-        // The document is saved without the references to the image.
         if (next !== null && next !== currentContent) {
           const tempPath = uuidTempPath(path.dirname(documentFull), document)
           fs.writeFileSync(tempPath, next, 'utf-8')

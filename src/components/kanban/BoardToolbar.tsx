@@ -5,21 +5,11 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { PHASES } from '@/lib/phases'
 
 interface BoardToolbarProps {
-  /** Can the board scroll to the left? */
   canScrollLeft: boolean
-  /** Can the board scroll to the right? */
   canScrollRight: boolean
-  /** A click on an arrow scrolls the board by about one lane. */
   onScrollByLane: (direction: -1 | 1) => void
 }
 
-/**
- * The row above the board: the number of the lanes and the two arrows.
- *
- * The arrows scroll the board by about one lane. An arrow that cannot scroll
- * is dimmed and disabled — the board says so, instead of leaving the user
- * with a button that does nothing.
- */
 export function BoardToolbar({ canScrollLeft, canScrollRight, onScrollByLane }: BoardToolbarProps) {
   return (
     <div className="flex items-center justify-end gap-2 mb-2" data-testid="board-toolbar">
@@ -58,13 +48,6 @@ export function BoardToolbar({ canScrollLeft, canScrollRight, onScrollByLane }: 
   )
 }
 
-/**
- * The fade at the edge where the board continues.
- *
- * The scroller of the board has an invisible scrollbar, so a user who does
- * not scroll never learns that other lanes are waiting. The fade says it
- * without a word.
- */
 export function EdgeFade({ side }: { side: 'left' | 'right' }) {
   const gradient =
     side === 'right'

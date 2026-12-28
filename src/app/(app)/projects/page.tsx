@@ -13,10 +13,8 @@ import { landsBefore } from '@/lib/project-order'
 import { ProjectCard, type ProjectCardData } from '@/components/projects/ProjectCard'
 import { HorizonList } from '@/components/projects/HorizonList'
 
-/** The boards of the workspace. */
 type ProjectInfo = ProjectCardData
 
-/** The types a project can carry. Any other value renders too, trimmed to three characters. */
 const PROJECT_TYPES = [
   { value: 'dev', label: 'dev — a project with a code repository' },
   { value: 'org', label: 'org — a group of boards, no code' },
@@ -30,14 +28,6 @@ async function loadProjects(): Promise<ProjectInfo[]> {
   return (data.projects || []) as ProjectInfo[]
 }
 
-/**
- * Does the dragged card land before the card it was dropped on?
- *
- * The pointer is the middle of the dragged card. The card lands before the
- * target when the pointer is in the left half of it or above its centre —
- * the reading order of the grid is left to right and top to bottom. It lands
- * after the target otherwise.
- */
 function isBeforeTarget(event: DragEndEvent): boolean {
   const over = event.over
   const activeRect = event.active.rect.current.translated
@@ -62,13 +52,11 @@ export default function ProjectsPage() {
   const { error, showError, dismissError } = useErrorPopup()
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
 
-  /** The project that is dragged right now. */
   const activeProject = useMemo(
     () => projects.find((project) => project.slug === activeSlug) ?? null,
     [projects, activeSlug]
   )
 
-  /** Read the list of the boards again — the order comes from the repository. */
   const refresh = useCallback(async () => {
     const list = await loadProjects()
     useBentoStore.getState().setProjects(list)
@@ -90,7 +78,6 @@ export default function ProjectsPage() {
     fetchProjects()
   }, [])
 
-  /** The slug of a project: lower case, no spaces, no special characters. */
   const projectSlug = useMemo(() => newProjectName
     .trim()
     .toLowerCase()
@@ -119,7 +106,6 @@ export default function ProjectsPage() {
       setIsProjectDialogOpen(false)
       setNewProjectName('')
       setNewProjectRepo('')
-      // the new board is in the list right away
       const list = await loadProjects()
       useBentoStore.getState().setProjects(list)
     } catch (error) {
@@ -134,14 +120,6 @@ export default function ProjectsPage() {
     if (typeof slug === 'string') setActiveSlug(slug)
   }
 
-  /**
-   * Put a card at a chosen place of the grid.
-   *
-   * The grid is read left to right and top to bottom: a card that is dropped
-   * on another card takes its place, before the card it was dropped on when
-   * the pointer is in the left half of it or above its centre, after it
-   * otherwise.
-   */
   async function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event
     setActiveSlug(null)
@@ -152,7 +130,6 @@ export default function ProjectsPage() {
     if (typeof slug !== 'string' || typeof overSlug !== 'string') return
     if (slug === overSlug) return
 
-    // The list without the card that is moved.
     const rest = projects.filter((project) => project.slug !== slug)
     const overIndex = rest.findIndex((project) => project.slug === overSlug)
     if (overIndex < 0) return
@@ -169,7 +146,6 @@ export default function ProjectsPage() {
         showError(`Could not reorder ${slug}`)
         return
       }
-      // The order is read again, so the cards keep their place after a reload.
       await refresh()
     } catch (error) {
       console.error('Failed to reorder the projects:', error)

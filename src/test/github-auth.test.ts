@@ -186,13 +186,11 @@ describe('GitHub sign-in', () => {
       githubRequest('/api/auth/github', `bb_oauth_state=${githubState}`)
     )
 
-    // A page, not a raw JSON error: the browser has something to show.
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toContain('text/html')
     const html = await response.text()
     expect(html).toContain('Restart sign-in')
     expect(html).toContain('/api/auth/github?restart=1')
-    // The sign-in that is in flight is not overwritten.
     expect(response.cookies.get('bb_oauth_state')).toBeUndefined()
     expect(response.headers.get('location')).toBeNull()
     await expect(store.consumeState(githubState)).resolves.toBe(true)
@@ -210,13 +208,11 @@ describe('GitHub sign-in', () => {
     expect(stateCookie).toBeDefined()
     if (stateCookie === undefined) throw new Error('Missing bb_oauth_state cookie')
     expect(stateCookie.value).not.toBe(githubState)
-    // The old state is gone: the callback of the abandoned attempt fails.
     await expect(store.consumeState(githubState)).resolves.toBe(false)
     await expect(store.consumeState(stateCookie.value)).resolves.toBe(true)
   })
 
   it('starts a fresh sign-in when the state cookie is stale', async () => {
-    // A cookie that outlived its sign-in: the state is unknown.
     const response = await authorizeRoute.GET(
       githubRequest('/api/auth/github', 'bb_oauth_state=a-state-that-is-not-stored')
     )
@@ -276,14 +272,12 @@ describe('GitHub callback', () => {
     vi.stubGlobal('fetch', fetchImpl)
     const abandoned = await store.createState()
 
-    // The user restarts the sign-in: the old state is dropped.
     const restart = await authorizeRoute.GET(
       githubRequest('/api/auth/github?restart=1', `bb_oauth_state=${abandoned}`)
     )
     const stateCookie = restart.cookies.get('bb_oauth_state')
     if (stateCookie === undefined) throw new Error('Missing bb_oauth_state cookie')
 
-    // The callback of the abandoned attempt arrives with the old state.
     const response = await callbackRoute.GET(
       githubRequest(
         `/api/auth/github/callback?code=code-1&state=${abandoned}`,
@@ -293,7 +287,6 @@ describe('GitHub callback', () => {
 
     expect(response.status).toBe(302)
     expect(new URL(response.headers.get('location') ?? '').search).toBe('?auth=error')
-    // No session was created and GitHub was never asked for a token.
     expect(vi.mocked(fetchImpl).mock.calls).toHaveLength(0)
     expect(response.cookies.get('bb_session')).toBeUndefined()
   })
@@ -369,7 +362,6 @@ describe('GitHub callback', () => {
       )
 
       expect(response.status).toBe(302)
-      // The connection is there: the workspace is the place to go, not the connect page.
       expect(new URL(response.headers.get('location') ?? '').pathname).toBe('/inbox')
     } finally {
       await store.deleteConnection('alice')
@@ -411,8 +403,6 @@ describe('session routes', () => {
 
   it('deletes every session of the login and clears the cookie on logout', async () => {
     await store.upsertUser(expectedProfile)
-    // A session that is not bound to a sign-in — the sessions of an earlier version
-    // of the app. They are not rotated, and the logout has to end them too.
     await store.setGitHubToken(expectedProfile.login, 'gh-token', { id: null })
     const token = await store.createSession(expectedProfile.login)
     const other = await store.createSession(expectedProfile.login)
@@ -423,7 +413,6 @@ describe('session routes', () => {
     expect(response.status).toBe(302)
     expect(sessionCookie?.maxAge).toBe(0)
     await expect(store.userForToken(token)).resolves.toBeNull()
-    // The logout works everywhere: the other session of the login is gone too.
     await expect(store.userForToken(other)).resolves.toBeNull()
   })
 })
@@ -509,7 +498,6 @@ describe('route guard', () => {
 })
 
 describe('landing page', () => {
-  /** The start page asks `/api/me` first: only a 401 shows the sign-in button. */
   function stubSession(status: number, body: unknown = { error: 'Unauthorized' }): void {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
@@ -540,7 +528,6 @@ describe('landing page', () => {
 
     const preview = screen.getByAltText(/the projects view with the sidebar/)
     expect(preview.getAttribute('src')).toBe('/app-preview.png')
-    // The preview sits between the sign-in link and the workspaces.
     const link = await screen.findByRole('link', { name: /sign in with github/i })
     const workspaces = screen.getByText('Four workspaces')
     expect(link.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -558,7 +545,6 @@ describe('landing page', () => {
     stubSession(401)
     render(createElement(Landing))
 
-    // The answer is still on its way: no sign-in button, no false "logged out".
     expect(screen.queryByRole('link', { name: /sign in with github/i })).toBeNull()
     expect(screen.getByRole('status').textContent).toContain('Checking the session')
   })
@@ -602,7 +588,6 @@ describe('landing page', () => {
       return call as { url: string; init?: RequestInit }
     })
     expect(logout.init?.method).toBe('POST')
-    // The browser goes back to the start page, where the session is gone.
     await waitFor(() => expect(reloadToStartPage).toHaveBeenCalled())
   })
 

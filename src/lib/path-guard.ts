@@ -57,17 +57,6 @@ export function realInside(root: string, relative: string): string {
   return assertInside(realRoot, realTarget, 'symlink-escape')
 }
 
-/**
- * The path of a file of the repository, relative to the root of the repository.
- *
- * Both sides are resolved: a root that is reached through a symlink and a file
- * below it name the same file, and the path of the file in the repository is the
- * path relative to the resolved root. A file that resolves out of the root answers
- * a path that climbs out of it — the guard refuses it.
- *
- * The part of the path that does not exist yet is kept: a file that is written
- * has the path it will have in the repository.
- */
 export function gitPathFor(root: string, fullPath: string): string {
   const absoluteRoot = path.resolve(root)
   const realRoot = fs.realpathSync(absoluteRoot)

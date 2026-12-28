@@ -1,11 +1,5 @@
 import type { KanbanPhase } from '@/lib/types'
 
-/**
- * The look of a lane of the board.
- *
- * The board of a project and the board of a horizon show the same eight
- * lanes, so the label and the color of a lane live in one place.
- */
 export const PHASE_CONFIG: Record<KanbanPhase, { label: string; color: string; className: string }> = {
   backlog: { label: 'Backlog', color: '#60A5FA', className: 'bg-blue-500' },
   'to-do': { label: 'To Do', color: '#A78BFA', className: 'bg-purple-500' },

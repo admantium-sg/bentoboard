@@ -46,7 +46,6 @@ describe('the effective key of a project', () => {
   it('is derived when the project has no order', () => {
     const list = [project('alpha'), project('beta'), project('gamma')]
     const keys = effectiveOrderKeys(list)
-    // The alphabetically first project without an order gets -1, the next -2.
     expect(keys.get('alpha')).toBe(-1)
     expect(keys.get('beta')).toBe(-2)
     expect(keys.get('gamma')).toBe(-3)
@@ -107,7 +106,6 @@ describe('the key of a drag', () => {
   const list = [project('alpha', 20), project('beta', 15), project('gamma', 10)]
 
   it('is between the two neighbours', () => {
-    // The card is dropped between alpha (20) and gamma (10).
     const order = orderForIndex(list, list[1] as { slug: string; order: number }, 1)
     expect(order).toBe(15)
   })

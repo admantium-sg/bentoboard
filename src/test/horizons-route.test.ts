@@ -14,7 +14,6 @@ import { loadConfig, type GitHubConfig } from '../lib/git/config'
 import { cloneProject } from '../lib/git/repo'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)
@@ -65,9 +64,6 @@ async function git(args: string[], cwd: string): Promise<string> {
   return stdout
 }
 
-/**
- * A workspace with a registry of two horizons and one ticket in the first one.
- */
 async function cloneFixture(): Promise<string> {
   const name = `horizons-${counter++}`
   const remoteDir = path.join(root, `${name}.git`)
@@ -99,7 +95,6 @@ async function cloneFixture(): Promise<string> {
     branch: 'main',
     token: TOKEN,
   })
-  // The app checks the repository out, so the working copy holds the files.
   await git(['checkout', 'HEAD', '--', '.'], repoDir)
 
   return repoDir
@@ -119,7 +114,6 @@ function postRequest(body: unknown): NextRequest {
   })
 }
 
-/** The names of the registry, in their order. */
 function registryOf(repoDir: string): string[] {
   const content = readFileSync(path.join(repoDir, 'bentoboard', 'horizons.md'), 'utf-8')
   const match = content.match(/^horizons:\n((?:\s+- .*\n)+)/m)
@@ -130,7 +124,6 @@ function registryOf(repoDir: string): string[] {
     .filter((name) => name !== '')
 }
 
-/** The horizon of a ticket, read from the key of its frontmatter. */
 function horizonOfTicket(repoDir: string, file = 'to-do/DEMO-001-first-ticket.md'): string | null {
   const content = readFileSync(path.join(repoDir, 'bentoboard', 'projects', 'demo', file), 'utf-8')
   const match = content.match(/^horizon:\s*(.+)$/m)
@@ -214,7 +207,6 @@ describe('the horizons of the workspace', () => {
     expect(response.status).toBe(200)
     expect(registryOf(activeRepoDir)).toEqual(['sprint', 'month'])
     expect(horizonOfTicket(activeRepoDir)).toBe('sprint')
-    // the ticket of the other horizon keeps its horizon
     expect(horizonOfTicket(activeRepoDir, 'backlog/DEMO-002-second-ticket.md')).toBe('month')
   })
 
@@ -252,7 +244,6 @@ describe('the horizons of the workspace', () => {
   it('keeps a change of the user that is not committed yet', async () => {
     activeRepoDir = await cloneFixture()
 
-    // The user changed the registry in the working copy and did not commit it.
     const registryPath = path.join(activeRepoDir, 'bentoboard', 'horizons.md')
     const changed = readFileSync(registryPath, 'utf-8').replace('# Horizons', '# Horizons of the workspace')
     writeFileSync(registryPath, changed)
@@ -265,8 +256,6 @@ describe('the horizons of the workspace', () => {
   it('refuses to write a registry that cannot be read', async () => {
     activeRepoDir = await cloneFixture()
 
-    // The frontmatter of the registry is broken: a write would throw the
-    // names of the user away.
     const registryPath = path.join(activeRepoDir, 'bentoboard', 'horizons.md')
     const broken = readFileSync(registryPath, 'utf-8').replace('horizons:', 'horizons: [')
     writeFileSync(registryPath, broken)
@@ -280,7 +269,6 @@ describe('the horizons of the workspace', () => {
   it('keeps the registry and the members when a member cannot be written', async () => {
     activeRepoDir = await cloneFixture()
 
-    // A second member of the horizon, in the folder that is written first.
     const backlog = path.join(activeRepoDir, 'bentoboard', 'projects', 'demo', 'backlog')
     writeFileSync(
       path.join(backlog, 'DEMO-003-third-ticket.md'),
@@ -294,7 +282,6 @@ order: 3\npriority: medium\ntype: feature\nhorizon: week\n---\n\n# DEMO-003 The 
       activeRepoDir
     )
 
-    // The folder of the other member cannot be written.
     const toDo = path.join(activeRepoDir, 'bentoboard', 'projects', 'demo', 'to-do')
     const registryPath = path.join(activeRepoDir, 'bentoboard', 'horizons.md')
     const registryBefore = readFileSync(registryPath, 'utf-8')
@@ -306,7 +293,6 @@ order: 3\npriority: medium\ntype: feature\nhorizon: week\n---\n\n# DEMO-003 The 
       chmodSync(toDo, 0o755)
     }
 
-    // The registry keeps its old names and every member keeps its key.
     expect(readFileSync(registryPath, 'utf-8')).toBe(registryBefore)
     expect(registryOf(activeRepoDir)).toEqual(['week', 'month'])
     expect(horizonOfTicket(activeRepoDir, 'backlog/DEMO-003-third-ticket.md')).toBe('week')
@@ -316,8 +302,6 @@ order: 3\npriority: medium\ntype: feature\nhorizon: week\n---\n\n# DEMO-003 The 
   it('keeps the members when the registry cannot be written', async () => {
     activeRepoDir = await cloneFixture()
 
-    // The folder of the registry cannot be written: the write of the file
-    // fails, the folder of the members stays writable.
     const bentoboard = path.join(activeRepoDir, 'bentoboard')
     const registryPath = path.join(bentoboard, 'horizons.md')
     const registryBefore = readFileSync(registryPath, 'utf-8')
@@ -329,7 +313,6 @@ order: 3\npriority: medium\ntype: feature\nhorizon: week\n---\n\n# DEMO-003 The 
       chmodSync(bentoboard, 0o755)
     }
 
-    // The member keeps its old key and the registry keeps its names.
     expect(horizonOfTicket(activeRepoDir)).toBe('week')
     expect(readFileSync(registryPath, 'utf-8')).toBe(registryBefore)
     expect(registryOf(activeRepoDir)).toEqual(['week', 'month'])

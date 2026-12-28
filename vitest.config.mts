@@ -7,7 +7,6 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/test/**/*.test.{ts,tsx}'],
     globals: true,
-    // The test host renders slowly; the default 5s timeout cuts off valid runs.
     testTimeout: 30000,
     coverage: {
       provider: 'v8',

@@ -4,10 +4,6 @@ import 'server-only'
 import { scanWorkspace } from '@/lib/leave-tracker'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
-/**
- * POST /api/leave-tracker/scan
- * Scan workspace and return all tracked files with current state
- */
 export async function POST(request: NextRequest) {
   try {
     const workspaceRoot = await workspaceForRequest(request)

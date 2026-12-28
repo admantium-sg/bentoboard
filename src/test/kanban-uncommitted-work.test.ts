@@ -13,7 +13,6 @@ import { loadConfig, type GitHubConfig } from '../lib/git/config'
 import { cloneProject, commitPaths, type GitRepo } from '../lib/git/repo'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)
@@ -24,7 +23,6 @@ const SECOND = 'bentoboard/projects/demo/to-do/DEMO-002-two.md'
 
 const FIRST_CONTENT = '---\norder: 1\n---\n\n# DEMO-001 One\n\n## Tasks\n\n- [ ] Work\n'
 const SECOND_CONTENT = '---\norder: 2\n---\n\n# DEMO-002 Two\n\n## Tasks\n\n- [ ] Work\n'
-/** The edit of the working copy — it was never committed. */
 const EDITED = `${SECOND_CONTENT}\nAn edit of the working copy.\n`
 
 let root: string
@@ -39,7 +37,6 @@ async function git(args: string[], cwd: string): Promise<string> {
   return stdout
 }
 
-/** A request to the route of a ticket of the board. */
 function postRequest(route: string, body: unknown): NextRequest {
   return new NextRequest(`http://localhost/api/kanban/ticket/demo/${route}`, {
     method: 'POST',
@@ -102,7 +99,6 @@ beforeEach(async () => {
     getConnection: vi.fn(async () => ({ repoPath: repoDir, githubToken: 'gh-token' })),
   })
 
-  // The working copy stands at the content of HEAD before every test.
   await writeFile(path.join(repoDir, FIRST), FIRST_CONTENT, 'utf8')
   await writeFile(path.join(repoDir, SECOND), SECOND_CONTENT, 'utf8')
 })

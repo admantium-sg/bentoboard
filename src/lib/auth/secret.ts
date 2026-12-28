@@ -2,7 +2,6 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { chmod, link, readFile, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-/** A token on disk: the ciphertext, the iv and the tag of AES-256-GCM. */
 export interface TokenEnvelope {
   ciphertext: string
   iv: string
@@ -46,14 +45,6 @@ export function decryptToken(envelope: TokenEnvelope, key: Buffer): string {
   return plaintext.toString('utf8')
 }
 
-/**
- * The key of a directory.
- *
- * The key is created once and never half written: it lands in a temp file and is
- * linked into place, so a second process either sees the old key or the new one.
- * An empty key file holds no encrypted data, so an interrupted first write is
- * retried instead of failing every sign-in.
- */
 export async function loadOrCreateKey(keyPath: string): Promise<Buffer> {
   try {
     const key = await readFile(keyPath)

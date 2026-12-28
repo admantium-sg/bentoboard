@@ -52,7 +52,6 @@ interface Call {
   body: string | undefined
 }
 
-/** The mock of the fetch of the board: the read of the file and the write. */
 function stubFetch(status = 200) {
   const calls: Call[] = []
 
@@ -80,7 +79,6 @@ function stubFetch(status = 200) {
   return calls
 }
 
-/** The content that was written. */
 function writtenContent(calls: Call[]): string {
   const write = calls.find((call) => call.method === 'POST')
   expect(write).toBeTruthy()
@@ -97,7 +95,6 @@ describe('the parser gives the line of a task', () => {
   it('is the line of the file, not the line of the body', () => {
     const ticket = parse()
 
-    // The tasks sit in the lines 12 and 13 of the file.
     expect(ticket.tasks[0].line).toBe(12)
     expect(ticket.tasks[1].line).toBe(13)
   })
@@ -121,7 +118,6 @@ describe('the marker of a task on the card', () => {
 
     const boxes = screen.getAllByRole('checkbox')
     expect(boxes).toHaveLength(2)
-    // The open task comes first on the card.
     expect(boxes[0].getAttribute('aria-checked')).toBe('false')
     expect(boxes[0].getAttribute('aria-label')).toBe('Mark the task as done')
     expect(boxes[1].getAttribute('aria-checked')).toBe('true')
@@ -151,8 +147,6 @@ describe('the marker of a task on the card', () => {
     const onToggleTask = vi.fn()
     renderCard(onToggleTask)
 
-    // `fireEvent` returns false when the default of the event was prevented:
-    // the link of the card does not follow the click.
     expect(fireEvent.click(screen.getAllByRole('checkbox')[0])).toBe(false)
   })
 })
@@ -187,8 +181,6 @@ describe('the toggle of a task', () => {
   it('finds the line of a task whose line of the model is stale', () => {
     const ticket = parse()
 
-    // The file changed since the board was read: a task was added above, so
-    // the task of the model moved down.
     const moved = CONTENT.replace('- [ ] write the report', '- [ ] another task\n- [ ] write the report')
     const line = taskLineInFile(moved, { ...ticket.tasks[0], line: 12 })
 

@@ -30,7 +30,6 @@ describe('file explorer root page', () => {
 
     expect(await screen.findByRole('link', { name: 'Bentoboard' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Bentoboard' }).getAttribute('href')).toBe('/file-explorer/bentoboard')
-    // a file of the user is no document of BentoBoard, so it has no link
     expect(await screen.findByText('note.md')).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'note.md' })).toBeNull()
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/fs/file-explorer?path=', expect.anything()))

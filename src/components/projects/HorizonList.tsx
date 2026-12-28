@@ -22,7 +22,6 @@ import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
 import { isValidHorizonName, landsBeforeInList } from '@/lib/horizon'
 import { PHASES } from '@/lib/phases'
 
-/** A ticket that belongs to a horizon. */
 export interface HorizonTicket {
   id: string
   project: string
@@ -30,7 +29,6 @@ export interface HorizonTicket {
   title: string
 }
 
-/** A horizon: a named group of tickets that crosses the boards. */
 export interface Horizon {
   name: string
   tickets: HorizonTicket[]
@@ -43,12 +41,6 @@ async function loadHorizons(): Promise<Horizon[]> {
   return (data.horizons || []) as Horizon[]
 }
 
-/**
- * The lanes of a horizon: one column per phase, in the order of the phases.
- *
- * A ticket of a phase that the board does not know gets a column of its own
- * behind the known phases.
- */
 function lanesOf(horizon: Horizon): Array<{ phase: string; tickets: HorizonTicket[] }> {
   const byPhase = new Map<string, HorizonTicket[]>()
   for (const ticket of horizon.tickets) {
@@ -66,19 +58,10 @@ function lanesOf(horizon: Horizon): Array<{ phase: string; tickets: HorizonTicke
 
 interface HorizonRowProps {
   horizon: Horizon
-  /** The horizon is renamed. */
   onRename: (name: string) => void
-  /** The horizon is removed. */
   onRemove: (name: string) => void
 }
 
-/**
- * One horizon of the workspace: the name on the left, the tickets of the
- * horizon in the lanes of the board, the buttons on the right.
- *
- * The row is a drop target of its own and the handle starts the drag of the
- * row.
- */
 function HorizonRow({ horizon, onRename, onRemove }: HorizonRowProps) {
   const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
     id: horizon.name,
@@ -101,7 +84,6 @@ function HorizonRow({ horizon, onRename, onRemove }: HorizonRowProps) {
         outline: isOver ? '2px solid var(--accent)' : undefined,
       }}
     >
-      {/* The name of the horizon and the handle that starts the drag. */}
       <div className="flex items-center gap-2 w-44 shrink-0">
         <div
           ref={setDragRef}
@@ -123,7 +105,6 @@ function HorizonRow({ horizon, onRename, onRemove }: HorizonRowProps) {
         </Link>
       </div>
 
-      {/* The lanes of the board: the tickets of the horizon, grouped by phase. */}
       <div className="flex-1 min-w-0 overflow-x-auto">
         <div className="flex gap-4 min-w-max">
           {lanes.map((lane) => (
@@ -155,7 +136,6 @@ function HorizonRow({ horizon, onRename, onRemove }: HorizonRowProps) {
         </div>
       </div>
 
-      {/* The buttons of the row. */}
       <div className="flex items-center gap-1 shrink-0">
         <button
           onClick={() => onRename(horizon.name)}
@@ -180,13 +160,6 @@ function HorizonRow({ horizon, onRename, onRemove }: HorizonRowProps) {
   )
 }
 
-/**
- * The horizons of the workspace.
- *
- * The list is read from the registry of the workspace, so the order of the
- * rows survives a reload of the page. Every write is followed by a new read —
- * the list is the truth after the write.
- */
 export function HorizonList() {
   const [horizons, setHorizons] = useState<Horizon[] | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -202,7 +175,6 @@ export function HorizonList() {
   const { error, showError, dismissError } = useErrorPopup()
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
 
-  /** Read the list of the horizons again. */
   const refresh = useCallback(async () => {
     setHorizons(await loadHorizons())
   }, [])
@@ -227,7 +199,6 @@ export function HorizonList() {
     }
   }, [showError])
 
-  /** Write into the registry of the horizons and read the list again. */
   const write = useCallback(async (body: Record<string, unknown>) => {
     const res = await fetch('/api/kanban/horizons', {
       method: 'POST',
@@ -292,12 +263,6 @@ export function HorizonList() {
     if (typeof name === 'string') setActiveName(name)
   }
 
-  /**
-   * Put the horizon at another place of the order.
-   *
-   * The rows are read top to bottom: the row lands before the row it was
-   * dropped on when the pointer is above its centre, after it otherwise.
-   */
   async function handleDragEnd(event: DragEndEvent) {
     setActiveName(null)
     const { active, over } = event
@@ -308,7 +273,6 @@ export function HorizonList() {
     if (typeof name !== 'string' || typeof overName !== 'string') return
     if (name === overName) return
 
-    // The list without the row that is moved.
     const rest = (horizons ?? []).filter((horizon) => horizon.name !== name)
     const overIndex = rest.findIndex((horizon) => horizon.name === overName)
     if (overIndex < 0) return

@@ -16,9 +16,6 @@ interface Stats {
   averageTaskCompletion: number
 }
 
-/**
- * Calculate statistics for a project
- */
 function calculateProjectStats(files: TicketFile[], project: string): Stats {
   const stats: Stats = {
     total: 0,
@@ -51,11 +48,9 @@ function calculateProjectStats(files: TicketFile[], project: string): Stats {
         stats.byPriority[priority]++
       }
     } catch {
-      // Skip files that can't be read
     }
   }
 
-  // Calculate average task completion percentage
   if (stats.totalTasks > 0) {
     stats.averageTaskCompletion = (stats.completedTasks / stats.totalTasks) * 100
   }
@@ -63,10 +58,6 @@ function calculateProjectStats(files: TicketFile[], project: string): Stats {
   return stats
 }
 
-/**
- * Get project statistics
- * GET /api/kanban/stats?project=...
- */
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)

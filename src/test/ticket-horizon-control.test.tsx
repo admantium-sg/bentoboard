@@ -36,10 +36,6 @@ interface Write {
   body: { content: string; expectedHash: string | null }
 }
 
-/**
- * The server of the ticket: the file of the ticket, the registry of the
- * horizons and the write of the file.
- */
 function stubFetch(content: string): { request: ReturnType<typeof vi.fn>; writes: Write[] } {
   const writes: Write[] = []
   const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -96,7 +92,6 @@ describe('the horizon of a ticket', () => {
 
     render(createElement(TicketDetailPage))
 
-    // the file of the ticket is read before the horizon can be written
     await screen.findByRole('heading', { level: 1, name: 'One' })
 
     const select = screen.getByRole('combobox', { name: 'Horizon of the ticket' })
@@ -108,9 +103,7 @@ describe('the horizon of a ticket', () => {
 
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]?.url).toBe(CONTENT_ROUTE)
-    // the file is written with the hash of the read
     expect(writes[0]?.body.expectedHash).toBe('hash-1')
-    // the frontmatter of the ticket carries the horizon
     expect(writes[0]?.body.content).toContain('horizon: week')
     expect(writes[0]?.body.content).toContain('title: One')
   })
@@ -123,7 +116,6 @@ describe('the horizon of a ticket', () => {
     await screen.findByRole('heading', { level: 1, name: 'One' })
 
     const select = screen.getByRole('combobox', { name: 'Horizon of the ticket' })
-    // the ticket belongs to the horizon of the file
     await waitFor(() => expect((select as HTMLSelectElement).value).toBe('week'))
 
     fireEvent.change(select, { target: { value: '' } })
@@ -131,7 +123,6 @@ describe('the horizon of a ticket', () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]?.url).toBe(CONTENT_ROUTE)
     expect(writes[0]?.body.expectedHash).toBe('hash-1')
-    // the key is gone, the other keys stay
     expect(writes[0]?.body.content).not.toContain('horizon')
     expect(writes[0]?.body.content).toContain('title: One')
   })

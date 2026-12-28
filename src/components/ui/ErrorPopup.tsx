@@ -46,7 +46,6 @@ export function ErrorPopup({ error, onDismiss, className }: ErrorPopupProps) {
   )
 }
 
-// Hook for managing error state
 export function useErrorPopup() {
   const [error, setError] = useState<string | null>(null)
 

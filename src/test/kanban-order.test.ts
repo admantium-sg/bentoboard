@@ -166,8 +166,6 @@ describe('kanban-order: the two terminal lanes', () => {
     const withoutDate = makeTicket({
       number: 20,
       phase: 'done',
-      // The file was changed after the other card entered the lane: the date
-      // of the last change is no fallback for the entry date.
       modifiedAt: '2026-12-20T08:30:00Z',
       phaseHistory: [{ phase: 'backlog', date: '2026-12-01 09:00:00' }],
     })
@@ -352,10 +350,6 @@ Add a toggle.
 })
 
 describe('kanban-order: the index of a drop', () => {
-  /**
-   * The lane of a project: the cards of every horizon, the two cards of the
-   * horizon `week` among them.
-   */
   function projectLane(): KanbanTicket[] {
     return [
       makeTicket({ number: 1, metadata: { order: '30' } }),
@@ -377,8 +371,6 @@ describe('kanban-order: the index of a drop', () => {
     const lane = projectLane()
     const narrowed = lane.filter((ticket) => ticket.horizon === 'week')
 
-    // The narrowed lane would count the index 0 — the write would land on the
-    // place of a card of another horizon.
     expect(dropIndexInLane(narrowed, 'DASH-002', 'DASH-004', false)).toBe(0)
     expect(dropIndexInLane(lane, 'DASH-002', 'DASH-004', false)).toBe(2)
   })

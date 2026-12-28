@@ -15,18 +15,13 @@ export interface WorkspaceLookup {
     repoPath: string
     defaultBranch?: string
     githubToken?: string
-    /** ISO date when the GitHub token runs out, empty when it does not expire. */
     tokenExpiresAt?: string | null
-    /** The refresh token of GitHub, empty when there is none. */
     refreshToken?: string
   } | null>
-  /** The session is dropped, when the token behind it is gone. */
   deleteSession?(raw: string): Promise<void>
-  /** The state of a session: it ran out, or a newer sign-in replaced it. */
   sessionState?(
     raw: string
   ): Promise<{ login: string; expired: boolean; superseded: boolean } | null>
-  /** All the local auth data of a login is deleted. */
   deleteAuthData?(login: string): Promise<void>
 }
 
@@ -36,11 +31,6 @@ export class HttpError extends Error {
   }
 }
 
-/**
- * The answer of a failed request.
- *
- * A 401 asks for a new sign-in: the client sends the browser back to the start page.
- */
 export function httpErrorResponse(error: HttpError): NextResponse {
   const headers = error.status === 401 ? signInRequiredHeaders() : undefined
   return NextResponse.json({ error: error.message }, { status: error.status, headers })
@@ -71,13 +61,8 @@ export async function workspaceForRequest(request: Request): Promise<string> {
   return workspace.repo.dir
 }
 
-/** The workspace of a request, with everything the git operations need. */
 export type WorkspaceGit = PublishTarget
 
-/**
- * The workspace of the signed-in user, with the branch and the credentials.
- * The push of a write needs them, the credentials never leave the server.
- */
 export async function workspaceGitForRequest(request: Request): Promise<WorkspaceGit> {
   const config = loadConfig()
 
@@ -87,8 +72,6 @@ export async function workspaceGitForRequest(request: Request): Promise<Workspac
   const lookup: WorkspaceLookup = currentLookup ?? authStore(config)
   const user = await lookup.userForToken(raw)
   if (user === null) {
-    // The session is over. A session that ran out ends the local auth data of its
-    // login; a session that a newer sign-in replaced only loses the stale cookie.
     const state = await lookup.sessionState?.(raw)
     if (state !== undefined && state !== null && state.expired && !state.superseded) {
       await lookup.deleteAuthData?.(state.login)
@@ -97,20 +80,14 @@ export async function workspaceGitForRequest(request: Request): Promise<Workspac
   }
 
   const connection = await lookup.getConnection(user.login)
-  // A stored connection without a repository path means no project was chosen yet.
-  // Falling back to an empty path would make the server's own folder the workspace.
   if (connection === null || connection.repoPath === '') {
     throw new HttpError(409, 'No GitHub repository is connected')
   }
 
   const token = connection.githubToken ?? ''
   const branch = connection.defaultBranch ?? ''
-  // The state of the app: the clone lives in it, the askpass script of git goes there.
   const stateDir = config.stateDir
 
-  // A token that ran out while the session was open is refreshed before the write
-  // reaches the remote. A token that cannot be refreshed is used as it is: the write
-  // stays local and the push names the reason.
   const resolution = await resolveGitHubToken(user.login, {
     token,
     expiresAt: connection.tokenExpiresAt ?? null,
@@ -118,15 +95,11 @@ export async function workspaceGitForRequest(request: Request): Promise<Workspac
   })
   const resolved = resolution.token
 
-  // The session and the token are two halves of the access: a request without a
-  // usable token gets nothing. The session is dropped, the user signs in again.
   const check = await checkGitHubToken(resolved, {
     expiresAt: resolution.expiresAt,
   })
   if (!check.ok) {
     await lookup.deleteSession?.(raw)
-    // A token that GitHub proved dead ends the local auth data of the login. A
-    // refusal that proves nothing (a 403 of a rate limit) keeps the data.
     if (check.definitive !== false) await lookup.deleteAuthData?.(user.login)
     throw new HttpError(401, check.message ?? 'The GitHub sign-in expired — sign in again')
   }

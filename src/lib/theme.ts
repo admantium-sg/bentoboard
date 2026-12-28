@@ -32,7 +32,6 @@ export const useThemeStore = create<ThemeStore>((set, get) => ({
   },
 }))
 
-/** Call once at the top of the component tree to hydrate from localStorage */
 export function useThemeInit() {
   const setTheme = useThemeStore((s) => s.setTheme)
   useEffect(() => {

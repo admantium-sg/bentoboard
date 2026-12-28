@@ -10,7 +10,6 @@ vi.mock('server-only', () => ({}))
 import { lastCommitDates, baseGitEnv, type GitRepo } from '../lib/git/repo'
 import { laneTickets, ticketFiles } from '../lib/git/ticket-source'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)
@@ -24,7 +23,6 @@ async function git(args: string[], cwd: string): Promise<string> {
   return stdout
 }
 
-/** A commit with a date of its own, so the history carries two days. */
 async function commit(cwd: string, message: string, date: string): Promise<void> {
   await execFileAsync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example', 'commit', '-m', message], {
     cwd,
@@ -58,7 +56,6 @@ describe('the date of a ticket', () => {
 
     const files = await ticketFiles(seed, BOARD_DIR)
 
-    // The date of the creation is not the date of the last change.
     expect(files.map((file) => file.modifiedAt)).toEqual(['2026-06-06T00:00:00.000Z'])
   })
 
@@ -76,7 +73,6 @@ describe('the date of a ticket', () => {
     await git(['add', '--', '.'], seed)
     await commit(seed, 'chore: change the ticket', '2026-06-06T00:00:00+00:00')
 
-    // An unrelated commit that is newer than the change of the ticket.
     await writeFile(path.join(seed, 'note.md'), 'a note\n', 'utf8')
     await git(['add', '--', '.'], seed)
     await commit(seed, 'docs: add a note', '2026-07-07T00:00:00+00:00')
@@ -98,7 +94,6 @@ describe('the date of a ticket', () => {
     await git(['add', '--', '.'], seed)
     await commit(seed, 'chore: create the tickets', '2026-01-01T00:00:00+00:00')
 
-    // The first card is changed on one day, the second one on another day.
     await writeFile(path.join(ticketDir, 'DEMO-001-one.md'), `${TICKET}\nchanged\n`, 'utf8')
     await git(['add', '--', '.'], seed)
     await commit(seed, 'chore: change the first ticket', '2026-06-06T00:00:00+00:00')
@@ -110,7 +105,6 @@ describe('the date of a ticket', () => {
     const repo: GitRepo = { dir: seed, env: baseGitEnv() }
     const lane = await laneTickets(repo, 'demo', 'backlog')
 
-    // Every card carries the date of its own file, not the date of the lane.
     const dates = Object.fromEntries(lane.map((ticket) => [ticket.id, ticket.modifiedAt]))
     expect(dates).toEqual({
       'DEMO-001': '2026-06-06T00:00:00.000Z',

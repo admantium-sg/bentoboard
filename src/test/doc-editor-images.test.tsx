@@ -18,7 +18,6 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-/** A file of the drop, without the bytes of a real image. */
 function droppedFile(name: string): File {
   const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
   return { name, arrayBuffer: async () => bytes.buffer } as unknown as File

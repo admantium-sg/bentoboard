@@ -25,7 +25,6 @@ import { loadConfig, type GitHubConfig } from '../lib/git/config'
 import { cloneProject, commitPaths, runGit, type GitRepo } from '../lib/git/repo'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)

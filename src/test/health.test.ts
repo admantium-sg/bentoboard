@@ -5,13 +5,6 @@ import { GET } from '../app/api/health/route'
 import { APP_NAME, readVersion } from '../lib/version'
 import { proxy } from '../proxy'
 
-/**
- * The health check of the deployment.
- *
- * The route is public: it answers without a session cookie and without a
- * connected repository, and it carries the build metadata of the running build.
- */
-
 const ENV_KEYS = [
   'BENTOBOARD_APP_ORIGIN',
   'BENTOBOARD_GITHUB_CLIENT_ID',
@@ -23,8 +16,6 @@ let savedEnv: Record<string, string | undefined>
 
 beforeAll(() => {
   savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]))
-  // The guard reads the configuration of the app; the health check answers
-  // with the build alone.
   process.env.BENTOBOARD_APP_ORIGIN = 'https://bentoboard.example'
   process.env.BENTOBOARD_GITHUB_CLIENT_ID = 'github-client'
   process.env.BENTOBOARD_GITHUB_CLIENT_SECRET = 'github-secret'
@@ -70,9 +61,7 @@ describe('the health of the deployment', () => {
   it('answers without a session cookie', async () => {
     const request = new NextRequest('http://localhost/api/health')
 
-    // The guard of the request lets the health check pass.
     expect(proxy(request).status).toBe(200)
-    // The route itself answers without a session.
     const response = await GET()
     expect(response.status).toBe(200)
   })

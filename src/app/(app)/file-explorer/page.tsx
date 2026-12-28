@@ -78,8 +78,6 @@ export default function FileExplorerIndexPage() {
         <div className="space-y-2">
           {entries.map((entry) => {
             const isFolder = entry.type === 'directory'
-            // A document of the workspace opens in the editor. A file of the user
-            // is no document of BentoBoard, so it stays plain text.
             const isDocument = !isFolder && isDocumentPath(entry.path)
             const href = isFolder
               ? folderHref(entry.path)

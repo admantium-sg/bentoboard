@@ -44,10 +44,6 @@ function phasePath(base: string, phase: string): string {
   return safeChild(base, phase)
 }
 
-/**
- * List tickets by project and optional phase.
- * GET /api/kanban/tickets?project=...&phase=...
- */
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
@@ -80,8 +76,6 @@ export async function GET(request: NextRequest) {
         return []
       }
     })
-    // The lane order: the cards of a lane are sorted by their rank, the two
-    // terminal lanes by the date the card entered them.
     const ordered = sortTicketsByLane(tickets)
 
     return NextResponse.json({ project, phase, tickets: ordered })
@@ -96,11 +90,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/**
- * Create a ticket.
- * POST /api/kanban/tickets
- * Body: { project, title, phase }
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await readJsonObject(request)
@@ -117,8 +106,6 @@ export async function POST(request: NextRequest) {
     const base = repoFullName(workspaceRoot, project)
 
     return await runSerialized(workspaceRoot, async () => {
-      // The number is picked inside the queue, so two parallel creates cannot pick the
-      // same number. The numbers come from the repository.
       let acronym: string | null = null
       let maxNumber = 0
       const laneEntries: TreeEntry[] = []
@@ -141,8 +128,6 @@ export async function POST(request: NextRequest) {
       const target = path.join(phasePath(base, phase), filename)
       const gitPath = gitPathFor(workspaceRoot, target)
       const id = ticketIdFromFilename(filename) ?? 'UNKNOWN'
-      // The new card lands on top of its lane: it gets the largest key of the
-      // lane plus one, in the write that creates the file.
       const lane = await laneTickets(repo, project, phase, laneEntries)
       const order = nextLaneRank(lane, maxNumber + 1)
       const content = TICKET_TEMPLATE.replace('{TITLE}', title).replace('{ORDER}', String(order))

@@ -96,7 +96,6 @@ describe('the settings page', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Logout' }))
 
-    // The dialog asks first, nothing is deleted yet.
     expect(await screen.findByText('Log out')).toBeTruthy()
     expect(fetchMock.mock.calls.filter(([url, init]) =>
       String(url).includes('/api/logout') && (init as RequestInit | undefined)?.method === 'POST'
@@ -114,8 +113,6 @@ describe('the settings page', () => {
   })
 
   it('does not report a failure when no connect job is running', async () => {
-    // The URLs are matched exactly: '/api/github/connect' is a prefix of
-    // '/api/github/connection' and of the status URL.
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       const method = (init as RequestInit | undefined)?.method ?? 'GET'
@@ -139,7 +136,6 @@ describe('the settings page', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Site/ }))
 
     expect(await screen.findByText(/No connection is running/i)).toBeTruthy()
-    // Nothing failed: the section shows no error.
     expect(screen.queryByRole('alert')).toBeNull()
   })
 

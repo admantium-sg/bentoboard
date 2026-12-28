@@ -28,16 +28,10 @@ interface ProjectInfo {
   totalTickets: number
 }
 
-/** The type of a project: a short label, at most three characters are shown. */
 const TYPE_PATTERN = /^[a-z]{1,16}$/
 
-/** The repository of a project: a URL without the protocol. */
 const REPO_PATTERN = /^[a-z0-9.-]+\.[a-z]{2,}(\/[A-Za-z0-9._-]+)*$/
 
-/**
- * List all kanban projects
- * GET /api/kanban/projects
- */
 export async function GET(request: NextRequest) {
   try {
     const workspaceRoot = await workspaceForRequest(request)
@@ -58,13 +52,10 @@ export async function GET(request: NextRequest) {
           totalTickets += ticketCounts[phase]
         })
 
-        // Generate project name from slug
         const name = displayName(slug)
 
-        // Extract acronym from slug (first letters or specific pattern)
         const acronym = acronymOf(slug)
 
-        // Generate color from project name
         const color = stringToColor(slug)
 
         return {
@@ -81,8 +72,6 @@ export async function GET(request: NextRequest) {
       })
     )
 
-    // The order of the overview: the projects with an order come first, the
-    // projects without one keep their alphabetical place behind them.
     const ordered = sortProjectsByOrder(projects)
 
     return NextResponse.json({
@@ -100,11 +89,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/**
- * Create a project with one folder per phase and its `project.md`.
- * POST /api/kanban/projects
- * Body: { slug, type?, repo? }
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await readJsonObject(request)
@@ -116,7 +100,6 @@ export async function POST(request: NextRequest) {
     }
     const name = slug.trim()
 
-    // The type is a short label, the repository belongs to a `dev` project.
     const rawType = body.type
     const type = typeof rawType === 'string' && rawType.trim() !== '' ? rawType.trim().toLowerCase() : null
     if (type !== null && !TYPE_PATTERN.test(type)) {
@@ -142,7 +125,6 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'The project already exists', slug: name }, { status: 409 })
       }
 
-      // Every phase folder gets a `.gitkeep`, an empty folder is not tracked by git.
       const created: string[] = []
       try {
         for (const phase of PHASES) {
@@ -152,9 +134,6 @@ export async function POST(request: NextRequest) {
           created.push(`${BOARD_ROOT}/${name}/${phase}/.gitkeep`)
         }
 
-        // The metadata of the project: the type, the repository and its place
-        // in the order of the overview. A new project lands at the end of the
-        // list — it gets the smallest key of the list minus one.
         const existing = await listProjects(repo, workspaceRoot)
         const order = nextProjectOrder(existing.map((project) => ({ slug: project.slug, order: project.meta.order })))
         fs.writeFileSync(
@@ -174,7 +153,6 @@ export async function POST(request: NextRequest) {
           project: { slug: name, name: displayName(name), acronym: acronymOf(name), color: stringToColor(name), type, repo: repoUrl, order },
         })
       } catch (error) {
-        // A half-built project is removed again; the repository keeps what was committed.
         await runGit(repo, ['reset', 'HEAD', '--', gitPath]).catch(() => '')
         fs.rmSync(base, { recursive: true, force: true })
         throw error
@@ -191,7 +169,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/** The name of a project, derived from its slug. */
 function displayName(slug: string): string {
   return slug
     .split(/[-_]/)
@@ -199,25 +176,21 @@ function displayName(slug: string): string {
     .join(' ')
 }
 
-/** The acronym of a project, derived from its slug. */
 function acronymOf(slug: string): string {
   const acronymMatch = slug.match(/^([A-Z]{2,})/)
   return acronymMatch ? acronymMatch[1] : slug.slice(0, 4).toUpperCase()
 }
 
-/**
- * Generate a consistent color from a string
- */
 function stringToColor(str: string): string {
   const colors = [
-    '#3B82F6', // Blue
-    '#8B5CF6', // Purple
-    '#EC4899', // Pink
-    '#F59E0B', // Amber
-    '#10B981', // Emerald
-    '#06B6D4', // Cyan
-    '#EF4444', // Red
-    '#6366F1', // Indigo
+    '#3B82F6',
+    '#8B5CF6',
+    '#EC4899',
+    '#F59E0B',
+    '#10B981',
+    '#06B6D4',
+    '#EF4444',
+    '#6366F1',
   ]
 
   let hash = 0

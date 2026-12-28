@@ -38,9 +38,6 @@ export async function GET(request: NextRequest) {
       redirectUri: new URL('/api/auth/github/callback', config.appOrigin).toString(),
     })
     await store.upsertUser(profile)
-    // The lifetime of the token is kept with it: a session that outlives the token
-    // refreshes it instead of failing every push. The id of the sign-in binds the
-    // session to it: a later sign-in ends this session.
     const signInId = newSignInId()
     await store.setGitHubToken(profile.login, token, {
       expiresAt: expiresAtFrom(expiresIn, Date.now()),
@@ -49,8 +46,6 @@ export async function GET(request: NextRequest) {
     })
     const session = await store.createSession(profile.login, signInId)
 
-    // A login that already has a connection record does not need the connect page:
-    // the workspace is there. The connect page is for a login without one.
     const connection = await store.getConnection(profile.login)
     const target = connection !== null && connection.repoPath !== '' ? '/inbox' : '/connect'
 

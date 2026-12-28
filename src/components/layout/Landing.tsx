@@ -21,13 +21,9 @@ export function Landing() {
         <p className="text-[16px] mb-8" style={{ color: 'var(--text-secondary)' }}>
           A workspace backed by your own GitHub repository.
         </p>
-        {/* The session is read in the browser: a live session shows the workspace
-            entry, only a real 401 shows the sign-in button. */}
         <SessionMenu variant="landing" />
 
-        {/* The preview: a plain image, so the start page needs no image optimizer. */}
         <figure className="mb-12">
-          {/* eslint-disable-next-line @next/next/no-img-element -- the app has no image optimizer, and sharp is not a dependency of the standalone build */}
           <img
             src="/app-preview.png"
             alt="BentoBoard: the projects view with the sidebar and a card for every project with the number of its tickets"
@@ -62,7 +58,6 @@ export function Landing() {
           ))}
         </ul>
 
-        {/* The version of the build: v{major.minor.patch} • {short hash}. */}
         <footer className="mt-12 pt-4" style={{ borderTop: '1px solid var(--border-subtle)' }}>
           <p className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
             {readVersion().label}

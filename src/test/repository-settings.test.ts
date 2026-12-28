@@ -64,7 +64,6 @@ beforeAll(async () => {
 
   store = authStore(loadConfig())
 
-  // The checkout of the login, with one commit.
   repoDir = path.join(stateDir, 'users', LOGIN, 'repo')
   await mkdir(repoDir, { recursive: true })
   await git(['init', '--initial-branch=main'], repoDir)
@@ -138,10 +137,8 @@ describe('the logout of the repository', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ success: true })
 
-    // The checkout is gone.
     await expect(readFile(path.join(repoDir, 'note.md'), 'utf8')).rejects.toThrow()
 
-    // The connection is gone, the sign-in stays.
     const connection = await store.getConnection(LOGIN)
     expect(connection?.repoPath).toBe('')
     expect(connection?.githubToken).toBe(TOKEN)

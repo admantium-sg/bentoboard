@@ -31,19 +31,12 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-/** The calls of the fetch mock. */
 interface Call {
   url: string
   method: string
   body: string | undefined
 }
 
-/**
- * The mock of the fetch of the document editor.
- *
- * `status` is the status of the write of the document — 409 is the conflict of
- * a file that changed in the meantime.
- */
 function stubFetch(status = 200) {
   const calls: Call[] = []
 
@@ -73,7 +66,6 @@ function stubFetch(status = 200) {
   return calls
 }
 
-/** The body of the write of the document. */
 function writtenContent(calls: Call[]): string {
   const write = calls.find((call) => call.url === ENCODED && call.method === 'POST')
   expect(write).toBeTruthy()
@@ -111,9 +103,7 @@ describe('the task list of a document', () => {
     const before = CONTENT.split('\n')
     const after = written.split('\n')
 
-    // the clicked line is the one that changed
     expect(after[6]).toBe('- [x] write the report')
-    // every other line is byte for byte the same
     expect(after.length).toBe(before.length)
     before.forEach((line, index) => {
       if (index === 6) return
@@ -146,7 +136,6 @@ describe('the task list of a document', () => {
       expect(screen.getByText('File has been modified since you started editing')).toBeTruthy()
     })
 
-    // the document is loaded again — the file in the repository wins
     await waitFor(() => {
       const loads = calls.filter((call) => call.url === ENCODED && call.method === 'GET')
       expect(loads.length).toBeGreaterThan(1)

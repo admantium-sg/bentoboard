@@ -18,7 +18,6 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-/** A file of the picker, without the bytes of a real image. */
 function pickedFile(name: string): File {
   const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
   return { name, arrayBuffer: async () => bytes.buffer } as unknown as File
@@ -27,20 +26,15 @@ function pickedFile(name: string): File {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-  // The spy of the confirmation belongs to its test: the next one counts its
-  // own calls.
   vi.restoreAllMocks()
 })
 
 interface StubOptions {
   images?: Array<{ path: string; name: string; size: number }>
-  /** The answer of the upload — the test can hold it back. */
   upload?: () => Promise<Response>
-  /** The document of the editor — the default carries no task. */
   doc?: string
 }
 
-/** The answer of an upload that wrote the document on the server. */
 function persistedUploadResponse(content: string): Response {
   return jsonResponse({
     success: true,
@@ -89,7 +83,6 @@ function stubFetch(options: StubOptions = {}) {
 async function openEditor() {
   const { default: DocEditorPage } = await import('../app/(app)/docs/[...path]/page')
   const view = render(<DocEditorPage />)
-  // The file input of the picker — the app had none before this ticket.
   await screen.findByRole('button', { name: /Images \(/ })
   const input = view.container.querySelector('input[type="file"]')
   return { ...view, input: input as HTMLInputElement }
@@ -184,7 +177,6 @@ describe('the document viewer: the upload of an image', () => {
     expect(write.before).toContain('# BENTO-063')
     expect(write.after).toBe('')
     expect(write.expectedHash).toBe('abc')
-    // The document is written by the upload: the user does not save it a second time.
     expect(calls.filter((call) => call.url.startsWith('/api/docs/') && call.method === 'POST')).toEqual([])
   })
 
@@ -198,7 +190,6 @@ describe('the document viewer: the upload of an image', () => {
       expect(screen.getByText('1 image stored')).toBeTruthy()
     })
 
-    // The Save button does not wait for a change of the user.
     const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
     expect(save.disabled).toBe(false)
   })
@@ -238,7 +229,6 @@ describe('the document viewer: the upload of an image', () => {
     const post = calls.find((call) => call.url.startsWith('/api/docs/') && call.method === 'POST')
     const body = post?.body as { content: string; expectedHash: string }
     expect(body.content).toBe('# BENTO-063\n![photo](BENTO-063-note.assets/photo.png)')
-    // The anchor is in the document once.
     expect(body.content.match(/!\[photo\]/g)).toHaveLength(1)
     expect(body.expectedHash).toBe('abc')
   })
@@ -272,14 +262,11 @@ describe('the document viewer: the upload of an image', () => {
     const body = post?.body as { content: string; expectedHash: string }
     expect(body.content).toBe('# BENTO-063\n![photo](BENTO-063-note.assets/photo.png)')
     expect(body.content.match(/!\[photo\]/g)).toHaveLength(1)
-    // The hash of the written document is the one that the save expects.
     expect(body.expectedHash).toBe('written-hash')
   })
 
   it('keeps the change of an upload without a content saveable', async () => {
     stubFetch({
-      // The answer of the server carries neither the content nor the hash of the
-      // document: the write of the document did not happen.
       upload: () =>
         Promise.resolve(
           jsonResponse({
@@ -300,7 +287,6 @@ describe('the document viewer: the upload of an image', () => {
 
     const textarea = await screen.findByRole('textbox')
     expect((textarea as HTMLTextAreaElement).value).toContain('![photo](BENTO-063-note.assets/photo.png)')
-    // The change is not saved: the Save button stays usable.
     const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
     expect(save.disabled).toBe(false)
   })
@@ -330,7 +316,6 @@ describe('the document viewer: the upload of an image', () => {
       expect(screen.getByText('1 image stored')).toBeTruthy()
     })
 
-    // The document is written: the editor holds no unsaved change.
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     fireEvent.click(screen.getByRole('button', { name: /Back to/ }))
     expect(confirm).not.toHaveBeenCalled()
@@ -338,7 +323,6 @@ describe('the document viewer: the upload of an image', () => {
 
   it('warns of the unsaved changes of an upload that wrote no document', async () => {
     stubFetch({
-      // The answer of the server carries no content: the document was not written.
       upload: () =>
         Promise.resolve(
           jsonResponse({
@@ -357,7 +341,6 @@ describe('the document viewer: the upload of an image', () => {
       expect(screen.getByText('1 image stored')).toBeTruthy()
     })
 
-    // The anchor is in the editor and not in the repository: it is unsaved.
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     fireEvent.click(screen.getByRole('button', { name: /Back to/ }))
     expect(confirm).toHaveBeenCalled()
@@ -404,7 +387,6 @@ describe('the document viewer: the upload of an image', () => {
       expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
     })
 
-    // The document is written: the editor holds no unsaved change.
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     fireEvent.click(screen.getByRole('button', { name: /Back to/ }))
     expect(confirm).not.toHaveBeenCalled()
@@ -453,7 +435,6 @@ describe('the document viewer: the upload of an image', () => {
       expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
     })
 
-    // The document is written: the editor holds no unsaved change.
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     fireEvent.click(screen.getByRole('button', { name: /Back to/ }))
     expect(confirm).not.toHaveBeenCalled()
@@ -479,7 +460,6 @@ describe('the document viewer: the upload of an image', () => {
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete photo.png' }))
 
-    // The delete wrote the document without the anchor.
     await waitFor(() => {
       const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
       expect(textarea.value).toBe('# BENTO-063\n')

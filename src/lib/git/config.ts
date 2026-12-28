@@ -23,11 +23,6 @@ function optional(env: NodeJS.ProcessEnv, name: string): string | undefined {
   return value === undefined || value.trim() === '' ? undefined : value
 }
 
-/**
- * The variables of the removed local mode and what replaced them.
- * A deployment that still carries them fails with the hint instead of a
- * missing variable that never names the removal.
- */
 const LEGACY_VARIABLES: { name: string; replacement: string }[] = [
   { name: 'BENTOBOARD_WORKSPACE_FOLDER', replacement: 'BENTOBOARD_ROOT_DIR' },
   { name: 'NEXT_PUBLIC_BENTOBOARD_WORKSPACE_FOLDER', replacement: 'BENTOBOARD_ROOT_DIR' },

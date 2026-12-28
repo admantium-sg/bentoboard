@@ -46,11 +46,6 @@ function updatePhaseHistory(content: string, newPhase: KanbanPhase, notes: strin
   return lines.join('\n')
 }
 
-/**
- * Move a ticket between phase directories.
- * POST /api/kanban/ticket/[project]/[id]/phase
- * Body: { phase, notes? }
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ project: string; id: string }> }
@@ -83,9 +78,6 @@ export async function POST(
         return NextResponse.json({ success: true, id, phase, message: 'Ticket already in this phase' })
       }
 
-      // A change in the working copy that is not committed yet must not be lost.
-      // The move writes the content of HEAD into the new lane — the refusal
-      // comes before the move, so the file keeps its place and its content.
       if (workingCopyDiffers(ticketInfo.filePath, ticketInfo.content)) {
         return NextResponse.json({
           error: 'Conflict detected',
@@ -115,27 +107,18 @@ export async function POST(
         }
 
         const content = ticketInfo.content
-        // Every row carries a note: the note of the request when the move brings
-        // one, otherwise the phase the ticket came from. A row without a note
-        // hides the reason of a return (the gate of the board).
         const note = notes && notes.trim() !== '' ? notes : `moved from ${ticketInfo.phase} to ${phase}`
         let updatedContent = updatePhaseHistory(content, phase, note)
         if (!isTerminalPhase(phase)) {
-          // The card lands on top of its new lane: it gets the largest key of
-          // the lane plus one, in the same write as the phase history. A card
-          // that comes back from `done` gets a fresh rank this way.
           const lane = await laneTickets(repo, project, phase)
           const fallback = parseTicketName(ticketInfo.filename)?.number ?? 0
           updatedContent = setTicketOrder(updatedContent, nextLaneRank(lane, fallback))
         }
         if (!fs.existsSync(targetDir)) fs.mkdirSync(targetDir, { recursive: true })
         if (!fs.existsSync(ticketInfo.filePath)) {
-          // The working copy is behind the repository, write the ticket back first.
           fs.mkdirSync(path.dirname(ticketInfo.filePath), { recursive: true })
           fs.writeFileSync(ticketInfo.filePath, content, 'utf-8')
         }
-        // Move first, then replace the moved file through a temp file, so the ticket is
-        // never left half written.
         fs.renameSync(ticketInfo.filePath, targetPath)
         moved = true
         tempPath = uuidTempPath(targetDir, path.basename(targetPath))

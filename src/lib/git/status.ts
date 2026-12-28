@@ -1,14 +1,10 @@
-/** The state of the sync of one connected repository. */
 export interface SyncStatus {
   repoPath: string
   branch: string
   ahead: number
   lastPushAt: string | null
-  /** `reset` means the clone was recreated from the remote after a conflict. */
   lastResult: 'ok' | 'failed' | 'conflict' | 'reset'
-  /** What happened, in words. */
   conflict?: string
-  /** Why the last push failed, in words. */
   error?: string
 }
 
@@ -23,23 +19,16 @@ export function setSyncStatus(login: string, status: SyncStatus): SyncStatus {
   return status
 }
 
-/** The status of a login is gone — the repository was disconnected. */
 export function clearSyncStatus(login: string): void {
   statuses.delete(login)
 }
 
-/** The result of a publish, as it is shown in the status line. */
 export interface PublishReport {
   outcome: 'ok' | 'conflict' | 'failed' | 'skipped'
-  /** The files the remote and the app could not agree on. */
   files?: string[]
   error?: string
 }
 
-/**
- * Write the result of a publish into the status of the login.
- * The status of a login that never synced yet is created.
- */
 export function reportPublish(
   login: string,
   report: PublishReport,

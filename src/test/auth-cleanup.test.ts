@@ -71,7 +71,6 @@ function connection(stateDir: string, login: string): ConnectionRecord {
   }
 }
 
-/** A login with a user, a token, a connection and a session. */
 async function signedIn(login = 'alice', profile: UserProfile = alice): Promise<string> {
   const store = authState.store as AuthStore
   await store.upsertUser(profile)
@@ -80,7 +79,6 @@ async function signedIn(login = 'alice', profile: UserProfile = alice): Promise<
   return store.createSession(login)
 }
 
-/** The clone of a login on disk. */
 async function cloneOf(login: string): Promise<string> {
   const repo = repoPathFor(stateDir, login)
   await mkdir(join(repo, '.git'), { recursive: true })
@@ -172,7 +170,6 @@ describe('an expired session', () => {
     await cloneOf('alice')
     const store = authState.store as AuthStore
 
-    // The session runs out after eight hours.
     const expired = new AuthStore(stateDir, () => new Date(Date.now() + 9 * 60 * 60 * 1000))
     const state = await expired.sessionState(session)
     expect(state?.expired).toBe(true)
@@ -185,14 +182,12 @@ describe('an expired session', () => {
 
   it('answers with the header that sends the browser to the start page', async () => {
     const session = await signedIn()
-    // The store of the app runs out the session.
     authState.store = new AuthStore(stateDir, () => new Date(Date.now() + 9 * 60 * 60 * 1000))
 
     const response = await meRoute.GET(request('/api/me', `bb_session=${session}`))
 
     expect(response.status).toBe(401)
     expect(response.headers.get(SIGN_IN_REQUIRED_HEADER)).toBe('1')
-    // The auth data of the login is gone, the clone stays.
     await expect((authState.store as AuthStore).getConnection('alice')).resolves.toBeNull()
   })
 
@@ -209,7 +204,6 @@ describe('a session of an earlier sign-in', () => {
     const session = await signedIn()
     const store = authState.store as AuthStore
 
-    // A new sign-in: the token gets a new id, the old session is replaced.
     await store.setGitHubToken('alice', 'glpat-secret-1234567890', { id: 'sign-in-2' })
 
     const state = await store.sessionState(session)
@@ -219,7 +213,6 @@ describe('a session of an earlier sign-in', () => {
 
     expect(response.status).toBe(401)
     expect(response.headers.get(SIGN_IN_REQUIRED_HEADER)).toBe('1')
-    // The credentials of the active sign-in stay untouched.
     await expect(store.getConnection('alice')).resolves.not.toBeNull()
     await expect(store.userForToken(session)).resolves.toBeNull()
   })

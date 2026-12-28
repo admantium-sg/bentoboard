@@ -43,7 +43,6 @@ describe('workspaceForRequest', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     clearTokenCheckCache()
-    // The default of the test setup: a token is valid unless a test says otherwise.
     setTokenChecker(async () => ({ ok: true }))
   })
 
@@ -151,7 +150,6 @@ describe('workspaceForRequest', () => {
       getConnection: vi.fn(async () => ({
         repoPath: '/srv/bentoboard/users/alice/repo',
         githubToken: 'gh-token-old',
-        // The lifetime of the old token — it ran out.
         tokenExpiresAt: '2020-01-01T00:00:00.000Z',
         refreshToken: 'ghr-old',
       })),

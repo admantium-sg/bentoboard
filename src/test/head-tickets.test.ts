@@ -14,7 +14,6 @@ import { cloneProject } from '../lib/git/repo'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 import { ticketFiles } from '../lib/git/ticket-source'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)
@@ -153,8 +152,6 @@ describe('projects reads without a checkout', () => {
       await cloneProject({ dir: cloneDir, remoteUrl: `file://${remoteDir}`, branch: 'main', token: TOKEN })
 
       const files = await ticketFiles(cloneDir, 'bentoboard/projects/demo')
-      // The dates come from the shared helper, so they are UTC ISO like the
-      // dates of the file list.
       expect(files.map((file) => file.modifiedAt).sort()).toEqual([
         '2026-01-01T00:00:00.000Z',
         '2026-02-01T00:00:00.000Z',

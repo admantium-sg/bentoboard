@@ -11,13 +11,6 @@ import { MAX_FILE_SIZE } from '@/lib/file-size'
 import { gitPathFor, realInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 
-/**
- * Create a new file without overwriting an existing one.
- * POST /api/fs/file
- * Body: { path, content? }
- *
- * The File Explorer and the Research view create their files here.
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await readJsonObject(request)

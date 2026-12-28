@@ -10,7 +10,6 @@ vi.mock('server-only', () => ({}))
 import { commitAndPublish, type PublishTarget } from '../lib/git/publish'
 import { cloneProject, makeGitEnv, prepareDefaultBranch, type GitRepo } from '../lib/git/repo'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 
 const execFileAsync = promisify(execFile)
@@ -58,7 +57,6 @@ async function fixture(name: string): Promise<{
 
   await git(['clone', `file://${remoteDir}`, peerDir], root)
   await cloneProject({ dir: repoDir, remoteUrl: `file://${remoteDir}`, branch: 'main', token: TOKEN })
-  // The clone of the app fills the working tree after the clone.
   await git(['checkout', 'HEAD', '--', '.'], repoDir)
 
   const repo: GitRepo = { dir: repoDir, env: makeGitEnv(TOKEN, 'oauth2', stateDir) }
@@ -95,7 +93,6 @@ describe('the branch a commit lands on', () => {
   it('fast-forwards a branch that fell behind the remote', async () => {
     const f = await fixture('behind-remote')
 
-    // The other writer moves the remote ahead.
     await writeFile(path.join(f.peerDir, 'shared.md'), 'remote\n')
     await commitAll(f.peerDir, 'docs: remote edit')
     await git(['push', 'origin', 'main'], f.peerDir)

@@ -69,7 +69,6 @@ async function createRemote(name: string, seed: 'none' | 'note' | 'board'): Prom
   return { input, remoteDir, repoDir: path.join(input.stateDir, 'users', LOGIN, 'repo'), seedDir }
 }
 
-/** A second writer pushes to the remote. */
 async function advanceRemote(remote: Remote, file: string, content: string): Promise<void> {
   const other = path.join(root, 'others', path.basename(remote.remoteDir), String(Date.now()))
   await mkdir(path.dirname(other), { recursive: true })
@@ -163,7 +162,6 @@ describe('reconnect', () => {
 
     expect(status.stage).toBe('done')
     expect(status.error).toBeUndefined()
-    // The remote rewrote the file, the local edit cannot be merged: it is kept as a patch.
     expect(status.warning).toContain('patch')
     const deltas = path.join(remote.input.stateDir, 'deltas', LOGIN)
     const patches = await readdir(deltas)

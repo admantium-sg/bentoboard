@@ -8,7 +8,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { changedPaths, cloneProject, makeGitEnv, type GitRepo } from '../lib/git/repo'
 import { resetToRemote } from '../lib/git/reset'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 
 const execFileAsync = promisify(execFile)
@@ -28,7 +27,6 @@ async function trackedFiles(dir: string): Promise<string[]> {
   return output.split('\n').filter((line) => line !== '')
 }
 
-/** The clone of the app: the files of the repository are on the disk. */
 async function cloneApp(remoteUrl: string, dir: string): Promise<void> {
   await cloneProject({ dir, remoteUrl, branch: 'main', token: TOKEN })
   await git(['checkout', 'HEAD', '--', '.'], dir)
@@ -85,7 +83,6 @@ describe('resetToRemote', () => {
     const repoDir = path.join(root, 'reset-clone')
     await cloneApp(remoteUrl, repoDir)
 
-    // The bookkeeping of the app and the work of the user sit side by side.
     await mkdir(path.join(repoDir, 'bentoboard'), { recursive: true })
     await writeFile(path.join(repoDir, 'bentoboard', '.leave-db.jsonl'), '{"path":"a"}\n')
     await writeFile(path.join(repoDir, 'local.md'), 'local work\n')

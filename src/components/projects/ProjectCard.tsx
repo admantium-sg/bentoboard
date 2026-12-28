@@ -7,7 +7,6 @@ import { ArrowRight, GripVertical, Layers, Pencil } from 'lucide-react'
 import { BOARD_ROOT } from '@/lib/board'
 import { projectTypeLabel } from '@/lib/project-meta'
 
-/** The boards of the workspace. */
 export interface ProjectCardData {
   slug: string
   name: string
@@ -15,13 +14,11 @@ export interface ProjectCardData {
   color: string
   type?: string | null
   repo?: string | null
-  /** The order of the project on the overview, null when it has none. */
   order?: number | null
   ticketCounts: Record<string, number>
   totalTickets: number
 }
 
-/** The colours of a type chip. */
 function typeChipStyle(type: string): { background: string; color: string } {
   if (type === 'dev') return { background: 'var(--accent-muted)', color: 'var(--accent-text)' }
   return { background: 'var(--glass-bg-flat)', color: 'var(--text-muted)' }
@@ -29,19 +26,10 @@ function typeChipStyle(type: string): { background: string; color: string } {
 
 interface ProjectCardProps {
   project: ProjectCardData
-  /** The board that is open right now. */
   selected: boolean
-  /** The board was picked. */
   onSelect: (slug: string) => void
 }
 
-/**
- * The card of a project on the overview.
- *
- * Every card is a drop target of its own: a card that is dropped on another
- * card takes its place in the reading order of the grid. The handle on the
- * card starts the drag.
- */
 export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
   const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
     id: project.slug,
@@ -58,7 +46,6 @@ export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
   const blocked = project.ticketCounts?.['blocked'] || 0
   const done = project.ticketCounts?.['done'] || 0
 
-  // The type is a label; a value longer than three characters is trimmed.
   const typeLabel = projectTypeLabel(project.type)
   const isArchived = typeLabel === 'arc'
 
@@ -75,9 +62,7 @@ export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
           outline: isOver ? '2px solid var(--accent)' : undefined,
         }}
       >
-        {/* Header */}
         <div className="flex items-center justify-between mb-3 gap-2">
-          {/* The handle starts the drag of the card. */}
           <div
             ref={setDragRef}
             {...attributes}
@@ -100,7 +85,6 @@ export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
               >
                 <span className="text-lg">📋</span>
               </div>
-              {/* Stack icon badge */}
               <div
                 className="absolute -top-1 -right-1 w-5 h-5 rounded-md flex items-center justify-center"
                 style={{ background: 'var(--accent)' }}
@@ -121,7 +105,6 @@ export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
               </p>
             </div>
           </Link>
-          {/* The right column: the type chip, and below it the edit button */}
           <div className="flex flex-col items-end justify-between gap-1 flex-shrink-0 self-stretch">
             {typeLabel !== null && (
               <span
@@ -143,7 +126,6 @@ export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
           </div>
         </div>
 
-        {/* The repository of a dev project, above the ticket count */}
         {project.repo && (
           <p
             className="text-[11px] font-mono truncate mb-2"
@@ -154,7 +136,6 @@ export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
           </p>
         )}
 
-        {/* Stats */}
         <Link
           href={`/projects/${project.slug}`}
           onClick={() => onSelect(project.slug)}
@@ -180,10 +161,7 @@ export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
           )}
         </Link>
 
-        {/* Footer */}
         <div className="flex items-center justify-between mt-3 pt-3 gap-2" style={{ borderTop: '1px solid var(--divider)' }}>
-          {/* The pills are a word cloud: they wrap, every row fills the width,
-              and the text of a pill never breaks. */}
           <div className="flex flex-wrap gap-2 flex-1 min-w-0">
             {project.ticketCounts && Object.entries(project.ticketCounts).map(([phase, count]) => {
               const isHigh = count > 10

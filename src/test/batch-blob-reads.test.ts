@@ -12,7 +12,6 @@ import { ticketFiles } from '../lib/git/ticket-source'
 import { scanWorkspace } from '../lib/leave-tracker'
 import { scriptDir } from './exec-capable'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 
 const execFileAsync = promisify(execFile)
@@ -23,7 +22,6 @@ let repoDir: string
 let callLog: string
 let recorderDir = ''
 let savedPath: string | undefined
-/** The directory of the recorder of the git calls: the host has to run it. */
 const binDir = scriptDir()
 
 async function git(args: string[], cwd: string): Promise<string> {
@@ -31,12 +29,6 @@ async function git(args: string[], cwd: string): Promise<string> {
   return stdout
 }
 
-/**
- * A `git` that writes down every call before it runs the real one.
- *
- * The number of git processes is the thing the ticket is about, so it is measured
- * instead of guessed.
- */
 async function installGitRecorder(dir: string, log: string): Promise<void> {
   await mkdir(dir, { recursive: true })
   const wrapper = path.join(dir, 'git')

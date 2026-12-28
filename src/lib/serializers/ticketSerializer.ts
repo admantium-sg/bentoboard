@@ -1,8 +1,5 @@
 import type { KanbanTicket, KanbanPhase } from '@/lib/types'
 
-/**
- * Add a phase history entry to a ticket.
- */
 export function addPhaseHistoryEntry(
   ticket: KanbanTicket,
   newPhase: KanbanPhase,

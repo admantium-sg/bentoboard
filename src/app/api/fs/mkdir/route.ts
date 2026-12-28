@@ -10,11 +10,6 @@ import { readJsonObject } from '@/lib/security'
 import { gitPathFor, realInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 
-/**
- * Create a new directory — the File Explorer and the Research view use it.
- * POST /api/fs/mkdir
- * Body: { path }
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await readJsonObject(request)

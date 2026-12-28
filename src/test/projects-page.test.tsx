@@ -36,10 +36,8 @@ function project(slug: string, extra: Partial<Project> = {}): Project {
   }
 }
 
-/** The list of the boards grows with every created project. */
 function stubFetch(boards: Project[] = []): ReturnType<typeof vi.fn> {
   const request = vi.fn(async (url: string, init?: RequestInit) => {
-    // the list of the horizons reads its own route
     if (String(url).includes('/api/kanban/horizons')) {
       return new Response(JSON.stringify({ horizons: [{ name: 'week', tickets: [] }] }), {
         status: 200,
@@ -113,7 +111,6 @@ describe('the projects page', () => {
       expect(JSON.parse(String((post![1] as RequestInit).body)).slug).toBe('my-board')
     })
 
-    // the new board is in the list, without a manual reload
     expect(await screen.findByText('my-board')).toBeTruthy()
   })
 
@@ -139,7 +136,6 @@ describe('the projects page', () => {
     fireEvent.click(screen.getByText('Create Project'))
 
     expect(await screen.findByText('The project already exists')).toBeTruthy()
-    // the dialog stays open
     expect(screen.getByRole('dialog')).toBeTruthy()
   })
 })
@@ -224,13 +220,10 @@ describe('the card of a project', () => {
     const pill = await screen.findByText('16 backlog')
     const pillRow = pill.parentElement as HTMLElement
 
-    // The header is the row that holds the name of the project.
     const header = edit.parentElement?.parentElement as HTMLElement
     expect(within(header).getByText('Bentoboard')).toBeTruthy()
-    // The footer is the row of the pills: the button is not in it.
     expect(pillRow.contains(edit)).toBe(false)
     expect(header.contains(pill)).toBe(false)
-    // The button comes before the pills.
     expect(edit.compareDocumentPosition(pillRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
@@ -242,7 +235,6 @@ describe('the card of a project', () => {
 
     const slug = await screen.findByText('bentoboard')
     expect(slug.className).toContain('truncate')
-    // The full slug stays in the title, the truncated one shows the ellipsis.
     expect(slug.getAttribute('title')).toBe('bentoboard')
   })
 
@@ -253,9 +245,7 @@ describe('the card of a project', () => {
     render(createElement(ProjectsPage))
 
     const pill = await screen.findByText('16 backlog')
-    // A squeezed pill breaks its own text into two lines without this.
     expect(pill.className).toContain('whitespace-nowrap')
-    // The pills share the free space of their row.
     expect(pill.className).toContain('flex-grow')
   })
 
@@ -279,7 +269,6 @@ describe('the card of a project', () => {
     const heading = await screen.findByRole('heading', { name: 'Horizons', level: 2 })
     const card = await screen.findByRole('heading', { level: 3 })
 
-    // the list of the horizons stands below the cards of the projects
     expect(card.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
@@ -315,7 +304,6 @@ describe('the New Project dialog', () => {
     const dialog = screen.getByRole('dialog')
     const type = within(dialog).getByLabelText('Type') as HTMLSelectElement
     expect(type.value).toBe('dev')
-    // the repository belongs to a dev project
     expect(within(dialog).getByPlaceholderText('github.com/owner/name')).toBeTruthy()
 
     fireEvent.change(within(dialog).getByPlaceholderText('e.g. bentoboard'), { target: { value: 'My Board' } })

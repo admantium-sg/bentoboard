@@ -2,12 +2,6 @@ import { describe, it, expect } from 'vitest'
 import { parseTicketMarkdown } from '../lib/parsers/ticketParser'
 import { orderInContent, setTicketOrder } from '../lib/kanban-order'
 
-/**
- * The metadata of a ticket lives in its frontmatter: `order`, `priority` and
- * `type`. The frontmatter is the only source — a `## Metadata` section is not
- * part of a ticket and its keys are not read.
- */
-
 const withFrontmatter = `---
 order: 129
 priority: high

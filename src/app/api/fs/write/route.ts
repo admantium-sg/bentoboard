@@ -11,14 +11,6 @@ import { readJsonObject, sha256 } from '@/lib/security'
 import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 
-/**
- * Write the content of a file atomically after an expected-hash conflict check.
- * POST /api/fs/write
- * Body: { path, content, expectedHash }
- *
- * The low-level write behind the file operations; the document editor writes
- * its documents through the documents API.
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await readJsonObject(request)
@@ -61,7 +53,6 @@ export async function POST(request: NextRequest) {
 
         existed = current !== null
 
-        // A change in the working copy that is not committed yet must not be lost.
         if (current !== null && workingCopyDiffers(fullPath, currentContent)) {
           return NextResponse.json({
             error: 'Conflict detected',

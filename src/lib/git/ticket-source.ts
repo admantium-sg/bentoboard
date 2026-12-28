@@ -18,11 +18,9 @@ function gitRepo(workspaceRoot: string): GitRepo {
   return { dir: workspaceRoot, env: baseGitEnv() }
 }
 
-/** List ticket markdown under a workspace-relative directory from HEAD. */
 export async function ticketFiles(workspaceRoot: string, relativeDir: string): Promise<TicketFile[]> {
   const repo = gitRepo(workspaceRoot)
   const fallbackTime = await lastCommitTime(repo)
-  // The date of the last change of every file, read once and cached per clone.
   const times = await lastCommitDates(repo, relativeDir)
   const prefix = `${relativeDir}/`
   const files: TicketFile[] = []
@@ -34,7 +32,6 @@ export async function ticketFiles(workspaceRoot: string, relativeDir: string): P
       entry.path.endsWith('.md') &&
       isTicketFilename(path.posix.basename(entry.path.startsWith(prefix) ? entry.path.slice(prefix.length) : entry.path)),
   )
-  // The content of every ticket is read in one process, not one per ticket.
   const contents = await readBlobs(repo, entries.map((entry) => entry.oid))
 
   for (const entry of entries) {
@@ -51,14 +48,6 @@ export async function ticketFiles(workspaceRoot: string, relativeDir: string): P
   return files
 }
 
-/**
- * The tickets of one phase folder of a project, read from HEAD.
- *
- * The tickets carry their metadata and their content, so the lane can be
- * ordered by the rank of the cards and a rank can be written back.
- * The `entries` of the phase folder can be passed in when the caller has
- * listed them already.
- */
 export async function laneTickets(
   repo: GitRepo,
   project: string,
@@ -78,7 +67,6 @@ export async function laneTickets(
       entry.mode !== '120000' &&
       isTicketFilename(path.posix.basename(entry.path)),
   )
-  // The content of every card is read in one process, not one per card.
   const contents = await readBlobs(repo, cards.map((entry) => entry.oid))
 
   for (const entry of cards) {
@@ -90,8 +78,6 @@ export async function laneTickets(
     const parsed = parseTicketMarkdown(text, filePath, {
       phase,
       project,
-      // The map is keyed by the path of the repository root, the entry of the
-      // lane by the path of its tree.
       modifiedAt: dates.get(`${relativeDir}/${phase}/${entry.path}`) ?? fallback,
     })
     if (parsed.ticket) tickets.push({ ...parsed.ticket, content: text })
@@ -100,25 +86,17 @@ export async function laneTickets(
 }
 
 export interface LaneTicket extends KanbanTicket {
-  /** The markdown of the ticket, as it is in HEAD. */
   content: string
 }
 
 export interface TicketHit {
-  /** Absolute path of the ticket in the working copy. */
   filePath: string
-  /** Path of the ticket inside the repository. */
   gitPath: string
-  /** Phase folder the ticket sits in. */
   phase: string
   filename: string
   content: string
 }
 
-/**
- * Find a ticket by its id in HEAD.
- * The working copy path is derived from the repository path.
- */
 export async function findTicketFile(
   workspaceRoot: string,
   relativeDir: string,
@@ -137,7 +115,6 @@ export async function findTicketFile(
   }
 }
 
-/** Check whether a directory exists in HEAD, without materializing it. */
 export async function ticketDirectoryExists(workspaceRoot: string, relativeDir: string): Promise<boolean> {
   try {
     return (await listTree(gitRepo(workspaceRoot), 'HEAD', relativeDir)).length > 0
@@ -146,7 +123,6 @@ export async function ticketDirectoryExists(workspaceRoot: string, relativeDir: 
   }
 }
 
-/** List the immediate subdirectory names from HEAD. */
 export async function subdirectoryNames(
   workspaceRoot: string,
   relativeDir: string
@@ -163,7 +139,6 @@ export async function subdirectoryNames(
   }
 }
 
-/** Count ticket files per phase folder from HEAD. */
 export async function phaseTicketCounts(
   workspaceRoot: string,
   relativeDir: string

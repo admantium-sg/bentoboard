@@ -47,8 +47,6 @@ async function listGitEntries(
   for (const entry of await listTree(repo, treeish, '')) {
     if (hiddenEntry(entry.path) || entry.mode === '120000') continue
     const entryPath = prefix === '' ? entry.path : `${prefix}/${entry.path}`
-    // The date of the entry is the date of its last change — the same source
-    // as the file list uses, so the two views tell the same story.
     nodes.push(toNode(entry, entryPath, dates.get(entryPath) ?? fallback))
   }
   return sortNodes(nodes)
@@ -77,13 +75,6 @@ async function listGitPath(
   return { entries: await listGitEntries(repo, target.oid, target.path, dates, modifiedAt) }
 }
 
-/**
- * List one folder of the repository — the data of the File Explorer.
- * GET /api/fs/file-explorer?path=/relative/path
- *
- * The File Explorer shows one level at a time; the File List has its own
- * route with the whole tree.
- */
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)

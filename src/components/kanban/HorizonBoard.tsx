@@ -16,7 +16,6 @@ import type { KanbanPhase, KanbanTicket } from '@/lib/types'
 import { BoardToolbar, EdgeFade } from './BoardToolbar'
 import { Column } from './Column'
 
-/** A ticket that belongs to a horizon — the answer of the API of the horizons. */
 interface HorizonMember {
   id: string
   project: string
@@ -25,18 +24,11 @@ interface HorizonMember {
   horizon?: string
 }
 
-/** The horizons of the workspace with their members. */
 interface Horizon {
   name: string
   tickets: HorizonMember[]
 }
 
-/**
- * The card of a member whose ticket cannot be read.
- *
- * The board shows the member of the horizon even when the ticket of its board
- * cannot be read — the member carries the id, the project and the phase.
- */
 function fallbackTicket(member: HorizonMember): KanbanTicket {
   const [acronym = '', digits = '0'] = member.id.split('-')
   return {
@@ -61,26 +53,16 @@ function fallbackTicket(member: HorizonMember): KanbanTicket {
   }
 }
 
-/**
- * The board of a horizon.
- *
- * The members of the horizon come from the API of the horizons — a horizon
- * crosses the boards, so its members are the tickets of every project that
- * carry it. The card of a member is the card of its own board: the board of
- * the project is read for every project of the horizon.
- */
 export function HorizonBoard({ name }: { name: string }) {
   const [horizon, setHorizon] = useState<Horizon | null>(null)
   const [tickets, setTickets] = useState<KanbanTicket[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  /** The reason why the horizon could not be read — null when it could. */
   const [loadError, setLoadError] = useState<string | null>(null)
   const [activeTicket, setActiveTicket] = useState<KanbanTicket | null>(null)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(false)
 
-  /** Read the edges of the scroller — the arrows follow the scroll position. */
   const readEdges = useCallback(() => {
     const element = scrollerRef.current
     if (!element) return
@@ -95,7 +77,6 @@ export function HorizonBoard({ name }: { name: string }) {
     return () => window.removeEventListener('resize', readEdges)
   }, [readEdges])
 
-  /** Scroll the board by about one lane. */
   const scrollByLane = useCallback(
     (direction: -1 | 1) => {
       const element = scrollerRef.current
@@ -112,10 +93,6 @@ export function HorizonBoard({ name }: { name: string }) {
     [readEdges]
   )
 
-  /**
-   * Read the horizon again: the members of the horizon and the cards of their
-   * boards.
-   */
   const load = useCallback(async () => {
     const horizonsRes = await fetch('/api/kanban/horizons')
     if (!horizonsRes.ok) throw new Error('Failed to fetch the horizons')
@@ -144,8 +121,6 @@ export function HorizonBoard({ name }: { name: string }) {
       members.map((member) => {
         const ticket = byKey.get(`${member.project}/${member.id}`)
         if (ticket === undefined) return fallbackTicket(member)
-        // The horizon of the card is the horizon of the member — the card
-        // wears its pill.
         return { ...ticket, horizon: ticket.horizon ?? member.horizon ?? name }
       })
     )
@@ -160,8 +135,6 @@ export function HorizonBoard({ name }: { name: string }) {
         await load()
         if (!cancelled) setLoadError(null)
       } catch (error) {
-        // A failed read is not a missing horizon — the two answers are apart,
-        // so the user is told that the horizons could not be read.
         console.error('Failed to fetch the horizon:', error)
         if (!cancelled) setLoadError('The horizons could not be read.')
       } finally {
@@ -175,7 +148,6 @@ export function HorizonBoard({ name }: { name: string }) {
     }
   }, [load])
 
-  /** The lanes of the board: the eight lanes, the cards of their members. */
   const ticketsByPhase = useMemo(() => {
     const grouped = PHASES.reduce((acc, phase) => {
       acc[phase] = []
@@ -193,12 +165,6 @@ export function HorizonBoard({ name }: { name: string }) {
     setActiveTicket(event.active.data.current as KanbanTicket)
   }
 
-  /**
-   * Move a card into another lane.
-   *
-   * The card moves in its own board: the horizon is only a group of the cards
-   * of many boards.
-   */
   async function handleDragEnd(event: DragEndEvent) {
     setActiveTicket(null)
     const { active, over } = event

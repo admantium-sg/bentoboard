@@ -23,7 +23,6 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-/** The document of the test: it is loaded from the API and written back to it. */
 function fetchMock(save: () => Response) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -43,7 +42,6 @@ async function renderPage() {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy(), { timeout: 5000 })
 }
 
-/** The textarea of the editor; it appears when the editor is open. */
 async function findTextarea(): Promise<HTMLTextAreaElement> {
   return (await screen.findByRole('textbox', {}, { timeout: 5000 })) as HTMLTextAreaElement
 }
@@ -75,7 +73,6 @@ describe('the shortcuts of the document', () => {
     const textarea = await findTextarea()
     fireEvent.change(textarea, { target: { value: '# Changed' } })
 
-    // The key is swallowed by the shortcut: the text keeps its content.
     expect(fireEvent.keyDown(textarea, { key: 'Enter', altKey: true })).toBe(false)
 
     await waitFor(() =>

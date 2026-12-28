@@ -4,22 +4,14 @@ import path from 'node:path'
 
 import { runGit, type GitRepo } from './repo'
 
-/** What a reconnect does with a local clone that already exists. */
 export type ReconnectDecision = 'reuse' | 'recreate'
 
 export interface ReconnectState {
-  /** The commit of the local clone, null when the clone has no commit yet. */
   localTip: string | null
-  /** The commit of the remote branch, null when the branch does not exist. */
   remoteTip: string | null
-  /** Whether the remote branch holds commits the local clone does not have. */
   remoteHasExtraCommits: boolean
 }
 
-/**
- * The remote is the source of truth. A clone that misses commits of the remote branch is
- * stale: it is thrown away and cloned again, the local work is carried over as a patch.
- */
 export function resolveReconnect(state: ReconnectState): ReconnectDecision {
   if (state.localTip === null) return 'recreate'
   if (state.remoteTip === null) return 'reuse'
@@ -27,22 +19,16 @@ export function resolveReconnect(state: ReconnectState): ReconnectDecision {
   return 'reuse'
 }
 
-/** The commit a ref points at, null when the ref does not exist. */
 export async function commitTip(repo: GitRepo, ref: string): Promise<string | null> {
   const output = (await runGit(repo, ['rev-parse', '--verify', ref]).catch(() => '')).trim()
   return output === '' ? null : output
 }
 
-/**
- * Whether the remote branch holds commits the local clone does not have. The history has to
- * be complete for the answer to be right, a shallow clone cannot tell.
- */
 export async function remoteHasExtraCommits(repo: GitRepo, branch: string): Promise<boolean> {
   const output = (await runGit(repo, ['rev-list', '--count', `HEAD..origin/${branch}`]).catch(() => '0')).trim()
   return Number(output) > 0
 }
 
-/** Fetch the full history of a branch, so the ancestry of the clone is known. */
 export async function unshallow(repo: GitRepo, branch: string): Promise<void> {
   const shallow = (await runGit(repo, ['rev-parse', '--is-shallow-repository']).catch(() => 'false')).trim()
   if (shallow !== 'true') return
@@ -50,18 +36,11 @@ export async function unshallow(repo: GitRepo, branch: string): Promise<void> {
 }
 
 export interface DeltaCapture {
-  /** The directory that holds the patch and the untracked files. */
   directory: string
-  /** The patch file inside the directory. */
   patchPath: string
-  /** The paths that git did not track. */
   untracked: string[]
 }
 
-/**
- * Capture the work of a clone that is about to be thrown away: everything the local copy
- * holds and the remote does not, committed or not.
- */
 export async function captureDelta(
   repo: GitRepo,
   branch: string,
@@ -97,11 +76,6 @@ export interface DeltaResult {
   error?: string
 }
 
-/**
- * Put the captured work back into a fresh clone. The patch is merged with the three-way
- * merge when the history is complete, a plain apply is the fallback. A patch that does not
- * apply is kept, the work is never thrown away.
- */
 export async function applyDelta(repo: GitRepo, capture: DeltaCapture): Promise<DeltaResult> {
   const patch = await readPatch(capture.patchPath)
   if (patch.trim() !== '') {

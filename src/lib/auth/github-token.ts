@@ -1,18 +1,8 @@
-/**
- * The GitHub token, without the server-only parts.
- *
- * GitHub hands out a token with a lifetime when the OAuth app uses expiring tokens:
- * the response carries `expires_in` and a `refresh_token`. Both were dropped before,
- * so a session that outlived the token kept a dead credential and every push failed.
- */
-
 export const TOKEN_ENDPOINT = 'https://github.com/login/oauth/access_token'
 
 export interface TokenPayload {
   accessToken: string
-  /** The token that fetches a new access token, empty when GitHub issued none. */
   refreshToken: string
-  /** Seconds until the access token expires, zero when GitHub says nothing. */
   expiresIn: number
 }
 
@@ -20,7 +10,6 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** Read the token out of the response of the token endpoint. */
 export function parseTokenPayload(value: unknown): TokenPayload | null {
   if (!isRecord(value) || typeof value.access_token !== 'string') return null
 
@@ -34,7 +23,6 @@ export function parseTokenPayload(value: unknown): TokenPayload | null {
   }
 }
 
-/** Ask GitHub for a token. The body holds the grant, the secret stays on the server. */
 export async function requestToken(
   body: Record<string, string>,
   fetchImpl: typeof fetch = fetch
@@ -50,7 +38,6 @@ export async function requestToken(
   return parseTokenPayload(payload)
 }
 
-/** Exchange an authorization code for a token. */
 export async function exchangeCode(
   input: {
     code: string
@@ -71,7 +58,6 @@ export async function exchangeCode(
   )
 }
 
-/** Exchange a refresh token for a fresh access token. */
 export async function refreshGitHubToken(
   input: {
     clientId: string
@@ -95,16 +81,11 @@ export async function refreshGitHubToken(
   )
 }
 
-/** The ISO date when a token with this lifetime runs out. */
 export function expiresAtFrom(expiresIn: number, nowMs: number): string | null {
   if (!Number.isFinite(expiresIn) || expiresIn <= 0) return null
   return new Date(nowMs + expiresIn * 1000).toISOString()
 }
 
-/**
- * Whether the token is past its lifetime.
- * A token without a known expiry does not expire: GitHub issued one that lasts.
- */
 export function isTokenExpired(
   expiresAt: string | null | undefined,
   nowMs: number,
@@ -116,10 +97,6 @@ export function isTokenExpired(
   return at - skewMs <= nowMs
 }
 
-/**
- * Whether a git error is an authentication error.
- * GitHub answers an expired token with 401, git turns that into a failed authentication.
- */
 export function isAuthError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
   const lower = message.toLowerCase()
@@ -134,5 +111,4 @@ export function isAuthError(error: unknown): boolean {
   return false
 }
 
-/** What the user reads when the sign-in is gone. */
 export const SIGN_IN_EXPIRED = 'The GitHub sign-in expired — sign in again'

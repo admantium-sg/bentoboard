@@ -7,10 +7,6 @@ import { sessionUser, unauthorizedResponse } from '@/lib/auth/session-request'
 import { loadConfig } from '@/lib/git/config'
 import { clearSyncStatus, getSyncStatus } from '@/lib/git/status'
 
-/**
- * The repository of the signed-in user.
- * GET /api/github/connection
- */
 export async function GET(request: NextRequest) {
   const config = loadConfig()
   const store = authStore(config)
@@ -30,15 +26,6 @@ export async function GET(request: NextRequest) {
   })
 }
 
-/**
- * Disconnect the repository.
- * DELETE /api/github/connection
- *
- * The GitHub token stays: the sign-in is kept, another repository can be picked without
- * a new sign-in. The checkout of the login is deleted — the path comes from the login and
- * the state directory, never from a file that can be edited. The Logout in the Settings
- * calls `/api/logout`, which deletes the sign-in as well.
- */
 export async function DELETE(request: NextRequest) {
   const config = loadConfig()
   const store = authStore(config)

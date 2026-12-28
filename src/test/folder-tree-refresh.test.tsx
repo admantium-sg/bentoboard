@@ -26,7 +26,6 @@ function focusWindow() {
   window.dispatchEvent(new Event('focus'))
 }
 
-/** A tree with a folder that holds a folder. */
 function folderTreeResponse(): Response {
   return new Response(
     JSON.stringify({
@@ -128,7 +127,6 @@ describe('the folder tree of the workspace', () => {
     })
     expect(fetchMock).toHaveBeenCalledTimes(1)
 
-    // the tab comes back into the foreground → the folder is loaded again
     visibility.mockReturnValue('visible')
     await act(async () => {
       focusWindow()
@@ -150,7 +148,6 @@ describe('the folder tree of the workspace', () => {
     const { result } = renderHook(() => useFolderTree('bentoboard/inbox'))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
 
-    // the focus comes while the request runs → no second request
     await act(async () => {
       focusWindow()
     })
@@ -161,7 +158,6 @@ describe('the folder tree of the workspace', () => {
     })
     await waitFor(() => expect(result.current.files).toHaveLength(1))
 
-    // the next focus loads the folder again
     await act(async () => {
       focusWindow()
     })
@@ -222,7 +218,6 @@ describe('the folder tree of the workspace', () => {
     })
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
 
-    // the folder the user opened is still open
     expect(screen.getAllByText('bentoboard').length).toBe(2)
   })
 

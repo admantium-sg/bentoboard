@@ -47,7 +47,6 @@ function renderCard(overrides: Partial<KanbanTicket> = {}) {
   )
 }
 
-/** The pill of the priority of the card. */
 function pill(priority: string): HTMLElement {
   return screen.getByText(priority.toUpperCase())
 }

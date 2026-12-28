@@ -9,9 +9,6 @@ import { readJsonObject, sha256 } from '@/lib/security'
 import { HttpError, httpErrorResponse, workspaceForRequest, workspaceGitForRequest } from '@/lib/workspace-request'
 import { gitPathFor, realInside, unsafePathStatus } from '@/lib/path-guard'
 
-/**
- * GET /api/leave-tracker/entries?path=/relative/path
- */
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
@@ -36,15 +33,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/**
- * POST /api/leave-tracker/entries
- * Body: { action: 'done' | 'open' | 'keep-done', path: string }
- *
- * Marking a file done writes `status: done` into its frontmatter and writes the
- * file through the document path, so the marker is committed and pushed with the
- * rest of the document. The local database keeps the hash that tells a modified
- * file from an untouched one.
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await readJsonObject(request)
@@ -77,7 +65,6 @@ export async function POST(request: NextRequest) {
       const content = await readBlob(repo, file.oid)
       const next = body.action === 'done' ? markDoneContent(content) : markOpenContent(content)
 
-      // The marker is already there: the file is in the wanted state.
       if (next === content) {
         return NextResponse.json({
           entry: getEntry(workspaceRoot, body.path),
@@ -89,8 +76,6 @@ export async function POST(request: NextRequest) {
 
       const written = await writeDocument(workspace, body.path, next, sha256(content))
 
-      // The local database is bookkeeping: a failure to write it must not undo
-      // the marker that is already in the file.
       let entry = null
       try {
         entry = recordStatus(
@@ -130,7 +115,6 @@ export async function POST(request: NextRequest) {
     if (error instanceof HttpError) {
       return httpErrorResponse(error)
     }
-    // The user gets the real reason: a failed mark has to say why.
     console.error('Error in leave-tracker entries POST:', error)
     const reason = error instanceof Error ? error.message : 'Internal server error'
     return NextResponse.json({ error: reason }, { status: 500 })

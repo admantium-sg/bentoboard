@@ -27,21 +27,9 @@ interface Write {
   filePath: string
   gitPath: string
   content: string
-  /** The content of the file in HEAD — the content the write is based on. */
   headContent: string
 }
 
-/**
- * Write the rank of a card into the lane of a ticket.
- * POST /api/kanban/ticket/[project]/[id]/order
- * Body: { index }
- *
- * The index is the place the card takes in its lane, counted from the top of
- * the lane. The route writes the rank between the two neighbours of the card
- * and commits the file of the card — one file, one commit. When the gap
- * between the neighbours gets too small, the ranks of the lane are rewritten
- * as clean numbers, again in one commit.
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ project: string; id: string }> }
@@ -73,7 +61,6 @@ export async function POST(
 
       const phase = ticketInfo.phase
       if (isTerminalPhase(phase)) {
-        // The terminal lanes are ordered by the date the card entered them.
         return NextResponse.json(
           { error: 'The order of the terminal lanes is the date of the lane', project, id, phase },
           { status: 400 }
@@ -90,8 +77,6 @@ export async function POST(
       const order = orderForIndex(lane, moved, targetIndex)
       const gap = neighbourGap(lane, moved, targetIndex, order)
 
-      // The files that change: the moved card — or the whole lane, when the
-      // ranks have to be normalized.
       const writes: Write[] = []
       let normalized = false
       if (gap < ORDER_GAP_THRESHOLD) {
@@ -114,7 +99,6 @@ export async function POST(
         })
       }
 
-      // A change in the working copy that is not committed yet must not be lost.
       const changed = writes.find((write) => workingCopyDiffers(write.filePath, write.headContent))
       if (changed) {
         return NextResponse.json({
@@ -161,7 +145,6 @@ export async function POST(
           changed: changed.length,
         })
       } catch (error) {
-        // The working copy goes back to the state before the write.
         await runGit(repo, ['reset', 'HEAD', '--', ...writes.map((write) => write.gitPath)]).catch(() => '')
         for (const backup of backups) {
           if (backup.content === null) {
@@ -184,7 +167,6 @@ export async function POST(
   }
 }
 
-/** The path of a ticket inside the repository. */
 function gitPathOf(ticket: LaneTicket): string {
   return `${BOARD_ROOT}/${ticket.project}/${ticket.phase}/${path.basename(ticket.filePath)}`
 }

@@ -29,9 +29,6 @@ export function Button({
     lg: 'text-sm px-5 py-2.5',
   }
 
-  // Variant styles use inline style for theme-aware values where needed.
-  // The hover lives in the class list: an inline style cannot carry a `:hover`.
-  // `enabled:` keeps the hover away from a button that does not act.
   const variantClass = {
     primary:   'text-white shadow-sm enabled:hover:brightness-110',
     secondary: 'bg-[var(--glass-bg)] shadow-sm enabled:hover:bg-[var(--glass-bg-hover)]',

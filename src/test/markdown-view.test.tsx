@@ -28,11 +28,9 @@ describe('the markdown view', () => {
     expect(screen.getByText('description')).toBeTruthy()
     expect(screen.getByText('Brainstorm new features for git projects.')).toBeTruthy()
 
-    // the body is still there
     expect(screen.getByText('Git Project Feature Brainstorming')).toBeTruthy()
     expect(screen.getByText('The body of the document.')).toBeTruthy()
 
-    // the fences are not rules
     expect(container.querySelectorAll('hr')).toHaveLength(0)
   })
 
@@ -61,7 +59,6 @@ describe('the markdown view', () => {
     const fence = container.querySelector('.frontmatter-fence')
     expect(fence).toBeTruthy()
 
-    // the fence stands between the fields and the body
     const list = container.querySelector('.frontmatter-list')
     expect(list).toBeTruthy()
     expect(list!.compareDocumentPosition(fence as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -107,7 +104,6 @@ describe('the markdown view', () => {
 
     const { container } = render(<MarkdownView content={content} />)
 
-    // The two labels are on their own lines, not one paragraph.
     expect(container.querySelectorAll('br')).toHaveLength(1)
     expect(container.querySelector('p')!.textContent).toContain('Last Updated')
   })

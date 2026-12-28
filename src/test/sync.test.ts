@@ -25,7 +25,6 @@ vi.mock('@/lib/git/config', () => ({
 import type { ConnectionRecord } from '../lib/auth/session-store'
 import { getSyncStatus, syncConnection } from '../lib/git/sync'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)
@@ -209,7 +208,6 @@ describe('syncConnection', () => {
 
     const status = await syncConnection(connection)
 
-    // The remote is the source of truth: the clone follows it.
     expect(status.lastResult).toBe('reset')
     expect(status.conflict).toContain('shared.md')
     expect(await subjects(remoteDir, 'main')).toEqual([
@@ -217,7 +215,6 @@ describe('syncConnection', () => {
     ])
     expect((await git(['show', 'main:shared.md'], remoteDir)).trim()).toBe('remote')
 
-    // The clone is the remote now, the local commits are gone.
     expect(await subjects(repoDir)).toEqual([
       'chore: seed', 'docs: local edit', 'docs: remote edit',
     ])
@@ -241,7 +238,6 @@ describe('syncConnection', () => {
 
     expect((await syncConnection(connection)).lastResult).toBe('reset')
 
-    // The next cycle works again.
     await writeFile(path.join(repoDir, 'after.md'), 'after\n')
     await commitAll(repoDir, 'docs: after the reset')
 

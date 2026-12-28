@@ -47,7 +47,6 @@ function renderCard(overrides: Partial<KanbanTicket> = {}) {
   )
 }
 
-/** The order of the names that are visible on the card. */
 function visibleOrder(container: HTMLElement, names: string[]): string[] {
   const spans = Array.from(container.querySelectorAll('span'))
   return spans

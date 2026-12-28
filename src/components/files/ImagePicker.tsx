@@ -4,28 +4,17 @@ import { useId } from 'react'
 import { ImagePlus, X } from 'lucide-react'
 
 interface ImagePickerProps {
-  /** The images the user has picked. */
   files: File[]
-  /** The picked images replace the list. */
   onChange: (files: File[]) => void
-  /** The name of the button. */
   label?: string
   disabled?: boolean
 }
 
-/**
- * The picker of the images: a button that opens the file dialog of the
- * browser, hidden behind a label — the app had no file input at all.
- *
- * The picked images are held by the caller: the editor stores them at once,
- * the dialogs hold them until the file exists.
- */
 export function ImagePicker({ files, onChange, label = 'Add image', disabled = false }: ImagePickerProps) {
   const inputId = useId()
 
   function pick(event: React.ChangeEvent<HTMLInputElement>): void {
     const picked = Array.from(event.target.files ?? [])
-    // The input is emptied, so the same file can be picked again.
     event.target.value = ''
     if (picked.length === 0) return
     onChange([...files, ...picked])

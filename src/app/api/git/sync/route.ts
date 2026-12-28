@@ -6,14 +6,6 @@ import { sessionUser, unauthorizedResponse } from '@/lib/auth/session-request'
 import { loadConfig } from '@/lib/git/config'
 import { syncConnection } from '@/lib/git/sync'
 
-/**
- * Bring the clone in line with the remote, now.
- * POST /api/git/sync
- *
- * The work of the loop of `src/instrumentation.ts`, on demand: it fetches the remote,
- * rebases the local changes and publishes what is left. A conflict follows the rule of
- * BENTO-055: the clone follows the remote and the status names the files.
- */
 export async function POST(request: NextRequest) {
   const config = loadConfig()
   const store = authStore(config)

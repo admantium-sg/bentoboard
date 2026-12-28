@@ -6,12 +6,6 @@ import { Check, ChevronDown } from 'lucide-react'
 import { useBentoStore } from '@/lib/store'
 import { KANBAN_CARD_SIZES, kanbanCardSizeLabel } from '@/lib/kanban-card'
 
-/**
- * The control that switches the size of the cards on the board.
- *
- * The button carries the name of the control and the active size; the list
- * holds the three sizes and marks the active one.
- */
 export function CardSizeSelector() {
   const cardSize = useBentoStore((s) => s.kanbanCardSize)
   const setKanbanCardSize = useBentoStore((s) => s.setKanbanCardSize)

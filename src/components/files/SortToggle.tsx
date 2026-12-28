@@ -3,23 +3,12 @@
 import { ArrowDownWideNarrow } from 'lucide-react'
 
 interface SortToggleProps {
-  /** The files are sorted by their modification time. */
   active: boolean
-  /** Switch the order. */
   onToggle: () => void
-  /** Always visible — the file list hides the button until the row is hovered. */
   visible?: boolean
-  /** Extra classes for the place of the button. */
   className?: string
 }
 
-/**
- * The button that switches the order of the files between name and
- * modification time.
- *
- * The file list and the inbox use the same button, so the two views behave
- * the same way.
- */
 export function SortToggle({ active, onToggle, visible = true, className = '' }: SortToggleProps) {
   return (
     <button

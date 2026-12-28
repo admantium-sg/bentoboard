@@ -14,7 +14,6 @@ import { cloneProject, commitPaths, type GitRepo } from '../lib/git/repo'
 import { parseTicketMarkdown } from '../lib/parsers/ticketParser'
 import { setWorkspaceLookup } from '../lib/workspace-request'
 
-// Git operations are slow on a loaded machine; give them room.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const execFileAsync = promisify(execFile)
@@ -41,7 +40,6 @@ const CONTENT = [
 
 let root: string
 let repoDir: string
-/** The commit that holds the ticket in `to-do` — every test starts there. */
 let seedCommit: string
 let repo: GitRepo
 let savedStateDir: string | undefined
@@ -52,7 +50,6 @@ async function git(args: string[], cwd: string): Promise<string> {
   return stdout
 }
 
-/** A request to the phase route of a ticket. */
 function postRequest(body: unknown): NextRequest {
   return new NextRequest('http://localhost/api/kanban/ticket/demo/DEMO-001/phase', {
     method: 'POST',
@@ -61,7 +58,6 @@ function postRequest(body: unknown): NextRequest {
   })
 }
 
-/** The rows of the phase history of the ticket that sits in the given phase. */
 async function phaseRows(phase: string): Promise<string[]> {
   const file = path.join(repoDir, 'bentoboard/projects/demo', phase, 'DEMO-001-one.md')
   const content = await readFile(file, 'utf8')
@@ -117,7 +113,6 @@ beforeEach(async () => {
     getConnection: vi.fn(async () => ({ repoPath: repoDir, githubToken: 'gh-token' })),
   })
 
-  // The ticket stands in `to-do` before every test.
   await git(['reset', '--hard', seedCommit], repoDir)
   await git(['clean', '-fd'], repoDir)
   const ticketPath = path.join(repoDir, TICKET)
@@ -161,7 +156,6 @@ describe('the row of a phase move', () => {
     expect(response.status).toBe(200)
     const rows = await phaseRows('in-progress')
     expect(rows[0]).toContain('first \\| second third')
-    // The table stays a table: the row has three cells, the phase and the date in front.
     expect(rows[0].split(/(?<!\\)\|/).slice(1, -1).map((cell) => cell.trim())).toHaveLength(3)
   })
 
@@ -187,7 +181,6 @@ describe('the row of a phase move', () => {
     })
 
     const rows = await phaseRows('to-do')
-    // The row of the return to `to-do` names the phase the ticket came from.
     const returnRow = rows.find((row) => row.includes('moved from in-review to to-do'))
     expect(returnRow).toBeDefined()
   })
