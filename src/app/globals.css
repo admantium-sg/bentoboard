@@ -32,6 +32,11 @@
   --text-muted:       #9CA3AF;
   --text-placeholder: #C0C9D4;
 
+  /* the shortcut hint sits in a button of its own ground */
+  --shortcut-hint-bg:      #FFFFFF;
+  --shortcut-hint-fg:      #1F2937;
+  --shortcut-hint-border:  rgba(0, 0, 0, 0.12);
+
   --accent:           #3B82F6;
   --accent-muted:     rgba(59, 130, 246, 0.12);
   --accent-text:      #2563EB;
@@ -110,6 +115,11 @@
   --text-muted:       #7A7060;
   --text-placeholder: #4A4438;
 
+  /* the shortcut hint sits in a button of its own ground */
+  --shortcut-hint-bg:      #111111;
+  --shortcut-hint-fg:      #F5F0E0;
+  --shortcut-hint-border:  rgba(255, 255, 255, 0.18);
+
   --accent:           #FACC15;
   --accent-muted:     rgba(250, 204, 21, 0.12);
   --accent-text:      #EAB308;
@@ -187,6 +197,11 @@
   --text-muted:       #7AAE72;
   --text-placeholder: #4A6644;
 
+  /* the shortcut hint sits in a button of its own ground */
+  --shortcut-hint-bg:      #0D1A0F;
+  --shortcut-hint-fg:      #EAF5E8;
+  --shortcut-hint-border:  rgba(160, 230, 130, 0.22);
+
   --accent:           #6EE360;
   --accent-muted:     rgba(110, 227, 96, 0.14);
   --accent-text:      #5DD250;
@@ -262,6 +277,11 @@
   --text-secondary:   #D4A870;
   --text-muted:       #A07848;
   --text-placeholder: #6B4E2A;
+
+  /* the shortcut hint sits in a button of its own ground */
+  --shortcut-hint-bg:      #1A1208;
+  --shortcut-hint-fg:      #F5ECD8;
+  --shortcut-hint-border:  rgba(240, 190, 110, 0.26);
 
   --accent:           #F0A040;
   --accent-muted:     rgba(240, 160, 64, 0.14);
@@ -341,6 +361,11 @@
   --text-secondary:   #1E3A5A;
   --text-muted:       #3A5878;
   --text-placeholder: #7A9BBE;
+
+  /* the shortcut hint sits in a button of its own ground */
+  --shortcut-hint-bg:      #FFFFFF;
+  --shortcut-hint-fg:      #0D1B2E;
+  --shortcut-hint-border:  rgba(13, 27, 46, 0.16);
 
   --accent:           #7ABAFF;
   --accent-muted:     rgba(122, 186, 255, 0.18);
@@ -784,4 +809,20 @@ body {
 .focus-ring:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   SHORTCUT HINT
+───────────────────────────────────────────────────────────── */
+.shortcut-hint {
+  margin-left: 0.25rem;
+  padding: 0 0.3rem;
+  border-radius: 0.25rem;
+  border: 1px solid var(--shortcut-hint-border);
+  background: var(--shortcut-hint-bg);
+  color: var(--shortcut-hint-fg);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
 }
