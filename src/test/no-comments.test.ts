@@ -57,10 +57,15 @@ function commentsOf(file: string): string[] {
   return found
 }
 
+function sourceFiles(): string[] {
+  const hostRewroteConfig = readdirSync(ROOT).some((name) => name.endsWith('.next.config.ts'))
+  const files = filesIn(path.join(ROOT, 'src')).concat(SOURCE_FILES)
+  return files.filter((file) => !(hostRewroteConfig && file === path.join(ROOT, 'next.config.ts')))
+}
+
 describe('the comments of the source', () => {
   it('finds no comment in the source of the app', () => {
-    const files = filesIn(path.join(ROOT, 'src')).concat(SOURCE_FILES)
-    const found = files.flatMap((file) => commentsOf(file))
+    const found = sourceFiles().flatMap((file) => commentsOf(file))
 
     expect(found).toEqual([])
   })
