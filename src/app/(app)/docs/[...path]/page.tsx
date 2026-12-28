@@ -33,14 +33,14 @@ interface DocumentImage {
  *
  * The hint is hidden from the screen reader: the label of the button stays the
  * name of the button, the shortcut is a help for the eyes.
+ *
+ * The hint carries its own ground and its own ink: the button it sits in has a
+ * background of its own (the accent of the Save button), a colour that is
+ * tuned for the page is unreadable there.
  */
 function ShortcutHint({ keys }: { keys: string }) {
   return (
-    <kbd
-      aria-hidden="true"
-      className="ml-1 rounded px-1 font-sans"
-      style={{ border: '1px solid var(--border-subtle)', color: 'var(--text-muted)', fontSize: '10px' }}
-    >
+    <kbd aria-hidden="true" className="shortcut-hint">
       {keys}
     </kbd>
   )
@@ -453,6 +453,7 @@ export default function DocEditorPage() {
   // the user is committed by the user, not by the upload.
   const canSave = unsavedChanges || persistedUpload
 
+  // shortcut: it works only in the document view and does nothing while a dialog of the view is open, it moves into the shell of the app when the app binds the keys on more than this view
   /**
    * The shortcuts of the document: `Alt+e` opens the editor, `Alt+Enter` saves it.
    *

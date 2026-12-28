@@ -1,4 +1,6 @@
 import { createElement } from 'react'
+import fs from 'node:fs'
+import path from 'node:path'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -11,6 +13,8 @@ vi.mock('next/navigation', () => ({
 }))
 
 const ENCODED = '/api/docs/research/notes.md'
+
+const CSS_FILE = path.join(process.cwd(), 'src/app/globals.css')
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -128,6 +132,83 @@ describe('the shortcuts of the document', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
+  it('does nothing with Alt+Enter while the editor is closed', async () => {
+    const fetch = fetchMock(() => jsonResponse({ hash: 'def' }))
+    vi.stubGlobal('fetch', fetch)
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'Enter', altKey: true })
+
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(fetch.mock.calls.some((call) => call[1] !== undefined && (call[1] as RequestInit).method === 'POST')).toBe(false)
+  })
+
+  it('does not save a document that did not change', async () => {
+    const fetch = fetchMock(() => jsonResponse({ hash: 'def' }))
+    vi.stubGlobal('fetch', fetch)
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'e', altKey: true })
+    await findTextarea()
+
+    fireEvent.keyDown(document.body, { key: 'Enter', altKey: true })
+
+    expect(fetch.mock.calls.some((call) => call[1] !== undefined && (call[1] as RequestInit).method === 'POST')).toBe(false)
+  })
+
+  it('does not save twice while a save runs', async () => {
+    const gate = { release: () => {} }
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url === ENCODED && init?.method === 'POST') {
+        await new Promise<void>((resolve) => {
+          gate.release = resolve
+        })
+        return jsonResponse({ hash: 'def' })
+      }
+      if (url === ENCODED) return jsonResponse({ content: '# Original', hash: 'abc', title: 'Notes' })
+      if (url.startsWith('/api/fs/images')) return jsonResponse({ images: [] })
+      if (url.startsWith('/api/leave-tracker/entries')) return jsonResponse({ entry: null })
+      throw new Error(`Unexpected fetch to ${url}`)
+    })
+    vi.stubGlobal('fetch', fetch)
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'e', altKey: true })
+    const textarea = await findTextarea()
+    fireEvent.change(textarea, { target: { value: '# Changed' } })
+    fireEvent.keyDown(textarea, { key: 'Enter', altKey: true })
+
+    await waitFor(() =>
+      expect(fetch.mock.calls.some((call) => call[1] !== undefined && (call[1] as RequestInit).method === 'POST')).toBe(true)
+    )
+
+    fireEvent.keyDown(textarea, { key: 'Enter', altKey: true })
+
+    const writes = fetch.mock.calls.filter((call) => call[1] !== undefined && (call[1] as RequestInit).method === 'POST')
+    expect(writes.length).toBe(1)
+    gate.release()
+  })
+
+  it('ignores the shortcut when ctrl or meta is held', async () => {
+    const fetch = fetchMock(() => jsonResponse({ hash: 'def' }))
+    vi.stubGlobal('fetch', fetch)
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'e', altKey: true, ctrlKey: true })
+    fireEvent.keyDown(document.body, { key: 'e', altKey: true, metaKey: true })
+
+    expect(screen.queryByRole('textbox')).toBeNull()
+
+    fireEvent.keyDown(document.body, { key: 'e', altKey: true })
+    const textarea = await findTextarea()
+    fireEvent.change(textarea, { target: { value: '# Changed' } })
+    fireEvent.keyDown(textarea, { key: 'Enter', altKey: true, ctrlKey: true })
+    fireEvent.keyDown(textarea, { key: 'Enter', altKey: true, metaKey: true })
+
+    expect(fetch.mock.calls.some((call) => call[1] !== undefined && (call[1] as RequestInit).method === 'POST')).toBe(false)
+  })
+
   it('shows the shortcut next to the label of the buttons', async () => {
     vi.stubGlobal('fetch', fetchMock(() => jsonResponse({ hash: 'def' })))
     await renderPage()
@@ -138,5 +219,20 @@ describe('the shortcuts of the document', () => {
     fireEvent.keyDown(document.body, { key: 'e', altKey: true })
     const save = await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 })
     expect(save.textContent).toContain('Alt+Enter')
+  })
+
+  it('draws the hint on its own ground and in a readable size', async () => {
+    vi.stubGlobal('fetch', fetchMock(() => jsonResponse({ hash: 'def' })))
+    await renderPage()
+
+    const hint = screen.getByRole('button', { name: 'Edit' }).querySelector('kbd')
+    expect(hint?.className).toBe('shortcut-hint')
+
+    const source = fs.readFileSync(CSS_FILE, 'utf-8')
+    const body = /\.shortcut-hint\s*\{([^}]*)\}/.exec(source)?.[1] ?? ''
+    expect(body).toContain('background')
+    expect(body).toContain('color')
+    const size = /font-size:\s*([\d.]+)px/.exec(body)
+    expect(Number(size?.[1])).toBeGreaterThanOrEqual(12)
   })
 })
