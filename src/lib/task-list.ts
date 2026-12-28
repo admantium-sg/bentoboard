@@ -1,4 +1,3 @@
-
 const TASK_MARKER = /\[([ xX])\]/
 
 const TASK_BULLET = /^[ \t]*(?:>[ \t]*)*(?:[-*+])[ \t]+/

@@ -8,7 +8,6 @@ import {
   type FrontmatterField,
 } from './frontmatter'
 
-
 export const HORIZON_KEY = 'horizon'
 
 export const HORIZONS_KEY = 'horizons'

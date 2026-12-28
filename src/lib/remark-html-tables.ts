@@ -1,6 +1,5 @@
 import type { Root, Table, TableCell, TableRow } from 'mdast'
 
-
 const HTML_TABLE = /<table\b[^>]*>([\s\S]*?)<\/table>/i
 const HTML_ROW = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi
 const HTML_CELL = /<(t[hd])\b[^>]*>([\s\S]*?)<\/\1>/gi

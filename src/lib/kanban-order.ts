@@ -2,7 +2,6 @@ import type { KanbanPhase, KanbanTicket, PhaseHistoryEntry } from './types'
 import { PHASES } from './phases'
 import { splitFrontmatter } from './frontmatter'
 
-
 export const WORKING_PHASES: readonly KanbanPhase[] = [
   'backlog',
   'to-do',

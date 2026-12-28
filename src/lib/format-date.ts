@@ -1,4 +1,3 @@
-
 const BERLIN = 'Europe/Berlin'
 
 export const NO_TIMESTAMP = '—'

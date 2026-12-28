@@ -10,7 +10,6 @@ import { gitPathFor, realInside, uuidTempPath } from './path-guard'
 import { sha256 } from './security'
 import { HttpError, type WorkspaceGit } from './workspace-request'
 
-
 export interface WrittenDocument {
   hash: string
   modifiedAt: string

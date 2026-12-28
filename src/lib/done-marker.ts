@@ -1,4 +1,3 @@
-
 const OPENING_FENCE = /^---[ \t]*\r?\n/
 const CLOSING_FENCE = /^---[ \t]*(?:\r?\n|$)/m
 

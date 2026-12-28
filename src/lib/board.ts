@@ -1,4 +1,3 @@
-
 export const WORKSPACE_DIR = 'bentoboard'
 
 export const BOARD_ROOT = `${WORKSPACE_DIR}/projects`

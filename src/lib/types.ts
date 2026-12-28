@@ -1,4 +1,3 @@
-
 export type KanbanPhase =
   | 'backlog'
   | 'to-do'
@@ -23,10 +22,10 @@ export interface FileNode {
 }
 
 export interface KanbanTicket {
-  id: string                  
-  project: string           
-  acronym: string          
-  number: number           
+  id: string
+  project: string
+  acronym: string
+  number: number
   title: string
   description: string
   tasks: TicketTask[]
@@ -39,8 +38,8 @@ export interface KanbanTicket {
   phase: KanbanPhase
   phaseHistory: PhaseHistoryEntry[]
   attempts: AttemptEntry[]
-  symbol?: string          
-  filePath: string         
+  symbol?: string
+  filePath: string
   modifiedAt: string
 }
 
@@ -93,7 +92,7 @@ export interface MarkdownDoc {
   path: string
   title: string
   content?: string
-  category: string       
+  category: string
   project: string
   modifiedAt: string
 }

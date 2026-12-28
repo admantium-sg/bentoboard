@@ -1,4 +1,3 @@
-
 import { WORKSPACE_ROOTS } from './board'
 
 export const DOCUMENT_ROOTS: readonly string[] = WORKSPACE_ROOTS

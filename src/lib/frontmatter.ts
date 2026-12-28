@@ -1,6 +1,5 @@
 import { parse as parseYaml, parseDocument, type Document } from 'yaml'
 
-
 export interface FrontmatterField {
   key: string
   value: unknown

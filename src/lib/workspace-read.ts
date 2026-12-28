@@ -1,6 +1,5 @@
 import { headFile, listTree, readBlobBytes, runGit, type GitRepo, type TreeEntry } from './git/repo'
 
-
 export async function workspaceTreeishes(repo: GitRepo, branch: string): Promise<string[]> {
   const treeishes = ['HEAD']
   const name = branch.trim()

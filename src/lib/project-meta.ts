@@ -5,7 +5,6 @@ import { splitFrontmatter } from './frontmatter'
 import { parseRank } from './kanban-order'
 import { ORDER_KEY } from './project-order'
 
-
 export const PROJECT_FILE = 'project.md'
 
 export function projectFilePath(slug: string): string {

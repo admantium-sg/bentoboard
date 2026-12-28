@@ -6,7 +6,6 @@ import { headFile, readBlob, type GitRepo } from './repo'
 import { subdirectoryNames } from './ticket-source'
 import { isSafeSegment } from '../path-guard'
 
-
 export interface ProjectSource {
   slug: string
   meta: ProjectMeta

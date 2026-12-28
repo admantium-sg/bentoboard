@@ -3,7 +3,6 @@ import { stringify as stringifyYaml } from 'yaml'
 import { parseRank } from './kanban-order'
 import { splitFrontmatter } from './frontmatter'
 
-
 export const ORDER_KEY = 'order'
 
 export const ORDER_GAP_THRESHOLD = 0.001

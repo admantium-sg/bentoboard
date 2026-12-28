@@ -1,4 +1,3 @@
-
 import { isDocumentPath } from './document-scope'
 import { pathHref } from './path-href'
 

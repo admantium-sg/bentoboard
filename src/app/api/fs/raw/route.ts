@@ -8,7 +8,6 @@ import { gitPathFor, realInside, resolveInside, unsafePathStatus } from '@/lib/p
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 import { readWorkspaceFile, workspaceTreeishes } from '@/lib/workspace-read'
 
-
 const CONTENT_TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',

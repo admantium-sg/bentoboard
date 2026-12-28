@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 
 import { WORKSPACE_FOLDER_NAMES, WORKSPACE_ROOTS } from '../lib/board'
 
-
 const root = process.cwd()
 
 const NUMBER_WORDS: Record<string, number> = {

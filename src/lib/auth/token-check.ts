@@ -1,4 +1,3 @@
-
 export type TokenFailure = 'missing' | 'expired' | 'revoked'
 
 export interface TokenCheck {

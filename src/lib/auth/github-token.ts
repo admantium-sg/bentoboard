@@ -1,4 +1,3 @@
-
 export const TOKEN_ENDPOINT = 'https://github.com/login/oauth/access_token'
 
 export interface TokenPayload {

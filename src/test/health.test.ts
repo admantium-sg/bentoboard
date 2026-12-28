@@ -5,7 +5,6 @@ import { GET } from '../app/api/health/route'
 import { APP_NAME, readVersion } from '../lib/version'
 import { proxy } from '../proxy'
 
-
 const ENV_KEYS = [
   'BENTOBOARD_APP_ORIGIN',
   'BENTOBOARD_GITHUB_CLIENT_ID',

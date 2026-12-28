@@ -183,14 +183,14 @@ function acronymOf(slug: string): string {
 
 function stringToColor(str: string): string {
   const colors = [
-    '#3B82F6', 
-    '#8B5CF6', 
-    '#EC4899', 
-    '#F59E0B', 
-    '#10B981', 
-    '#06B6D4', 
-    '#EF4444', 
-    '#6366F1', 
+    '#3B82F6',
+    '#8B5CF6',
+    '#EC4899',
+    '#F59E0B',
+    '#10B981',
+    '#06B6D4',
+    '#EF4444',
+    '#6366F1',
   ]
 
   let hash = 0

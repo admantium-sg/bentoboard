@@ -1,7 +1,6 @@
 import type { TicketTask } from './types'
 import { taskMarkerInLine, toggleTaskLine } from './task-list'
 
-
 function taskTextInLine(line: string): string | null {
   const marker = taskMarkerInLine(line)
   if (marker === null) return null

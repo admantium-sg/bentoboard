@@ -1,5 +1,3 @@
-
-
 function baseName(filePath: string): string {
   const index = filePath.lastIndexOf('/')
   return index === -1 ? filePath : filePath.slice(index + 1)

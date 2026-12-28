@@ -1,4 +1,3 @@
-
 import { imageExtension } from '@/lib/image-assets'
 
 export async function toBase64(file: File): Promise<string> {

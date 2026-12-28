@@ -1,4 +1,3 @@
-
 import { BOARD_ROOT, INBOX_ROOT, RESEARCH_ROOT, SKILLS_ROOT } from './board'
 
 export type ViewMode =

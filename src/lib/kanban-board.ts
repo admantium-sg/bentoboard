@@ -1,4 +1,3 @@
-
 export const LANE_WIDTH = 330
 
 export const LANE_GAP = 16

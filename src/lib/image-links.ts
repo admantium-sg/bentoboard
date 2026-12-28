@@ -1,4 +1,3 @@
-
 export const RAW_ROUTE = '/api/fs/raw'
 
 export function isExternalImageSource(src: string): boolean {

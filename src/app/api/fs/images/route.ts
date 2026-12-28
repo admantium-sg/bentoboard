@@ -22,7 +22,6 @@ import { gitPathFor, realInside, unsafePathStatus, uuidTempPath } from '@/lib/pa
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
 import { listWorkspaceTree, workspaceTreeishes } from '@/lib/workspace-read'
 
-
 function relative(root: string, fullPath: string): string {
   return path.relative(root, fullPath).split(path.sep).join('/')
 }

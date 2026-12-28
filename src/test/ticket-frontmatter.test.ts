@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import { parseTicketMarkdown } from '../lib/parsers/ticketParser'
 import { orderInContent, setTicketOrder } from '../lib/kanban-order'
 
-
 const withFrontmatter = `---
 order: 129
 priority: high

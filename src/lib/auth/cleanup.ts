@@ -8,7 +8,6 @@ import { repoPathFor } from '../git/state'
 import { isSafeSegment } from '../path-guard'
 import type { ConnectionRecord } from './session-store'
 
-
 export interface CleanupStore {
   deleteAuthData(login: string): Promise<void>
 }

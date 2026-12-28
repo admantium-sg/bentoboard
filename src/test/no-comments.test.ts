@@ -33,27 +33,26 @@ function commentsOf(file: string): string[] {
   const text = readFileSync(file, 'utf-8')
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, scriptKindOf(file))
   const found: string[] = []
-  const seen = new Set<string>()
-  const report = (start: number, end: number) => {
-    const key = `${start}:${end}`
-    if (seen.has(key)) return
-    seen.add(key)
+  const seen = new Set<number>()
+  const report = (start: number) => {
     const { line } = source.getLineAndCharacterOfPosition(start)
+    if (seen.has(line + 1)) return
+    seen.add(line + 1)
     found.push(`${path.relative(ROOT, file)}:${line + 1}`)
   }
   const visit = (node: ts.Node) => {
     if (ts.isJsxExpression(node) && !node.expression) {
       const inner = text.slice(node.getStart(source) + 1, node.getEnd() - 1)
-      if (inner.includes('//') || inner.includes('/*')) report(node.getStart(source), node.getEnd())
+      if (inner.includes('//') || inner.includes('/*')) report(node.getStart(source))
     }
     for (const child of node.getChildren(source)) {
-      for (const range of ts.getLeadingCommentRanges(text, child.pos) ?? []) report(range.pos, range.end)
-      for (const range of ts.getTrailingCommentRanges(text, child.end) ?? []) report(range.pos, range.end)
+      for (const range of ts.getLeadingCommentRanges(text, child.pos) ?? []) report(range.pos)
+      for (const range of ts.getTrailingCommentRanges(text, child.end) ?? []) report(range.pos)
       visit(child)
     }
   }
   visit(source)
-  for (const range of ts.getTrailingCommentRanges(text, source.getEnd()) ?? []) report(range.pos, range.end)
+  for (const range of ts.getTrailingCommentRanges(text, source.getEnd()) ?? []) report(range.pos)
   return found
 }
 

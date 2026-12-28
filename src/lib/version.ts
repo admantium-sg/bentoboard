@@ -1,4 +1,3 @@
-
 export interface AppVersion {
   version: string
   commit: string
