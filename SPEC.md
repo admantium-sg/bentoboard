@@ -453,7 +453,7 @@ The rules the gate holds:
 
 ### 9.4 The modification time of a file
 
-A git tree holds no modification time, so the last change of a file comes from the commit that touched it. One `git log` run per folder gives the date of every path in it; the newest commit wins. A file that was never committed has no commit date and falls back to the modification time of the working copy.
+The clone of a workspace holds the whole history of the branch, not a shallow one: a shallow clone shows only the tip commit, so the last change of every file would read as the date of the tip. A git tree holds no modification time, so the last change of a file comes from the commit that touched it. One `git log` run per folder gives the date of every path in it; the newest commit wins. A file that was never committed has no commit date and falls back to the modification time of the working copy.
 
 The value is transported as an ISO date in UTC and rendered in Berlin local time, so the result does not depend on the timezone of the browser: `2026-12-02 19:13 CET` in winter, `2026-07-01 12:00 CEST` in summer. The offset in the label tells the reader which one it is. A file without a readable date shows a placeholder.
 
@@ -495,6 +495,8 @@ The title of a document comes from the `name` or the `title` field of its frontm
 
 The `project.md` of a project is a markdown file like any other: its frontmatter holds the metadata of the project. The app owns `name`, `type` and `repo` there and keeps the keys it does not own — the `order` of the project on the overview survives every write of the metadata, and the editor writes the file back byte for byte, so it survives that, too.
 
+The value of a field is a string. A date is written as `2026-01-24` or as `2026-01-24 10:22:03`; its parts are read and not its timestamp, so `2026-01-24` is the 24th of January everywhere and the timezone of the browser never shifts it. The tags of a field are written as one string of space separated `#tags`, as a list of tags or as a comma separated list — the `#` is not part of the tag. A list of links is written as a list of strings.
+
 ### 9.7 Themes
 
 Five themes — Light, Dark, Forest, Desert and Mountain — defined as CSS custom properties in `src/app/globals.css`. The theme is stored in `localStorage` under `bb-theme`, applied as `data-theme` on `<html>`, and set by an inline script in the document head so there is no flash on load. The sidebar cycles through the themes; Settings offers all five at once.
@@ -529,6 +531,13 @@ Two helpers reload the page, and both load it in full. The router keeps the stat
 - `reloadToStartPage()` loads the start page `/` in full.
 - `reloadToWorkspace()` loads the workspace `/inbox` in full. The connection lands here and not on the start page: the start page is the sign-in screen of a signed-out user, and a signed-in user that sees the "Sign in with GitHub" button there reads it as a lost session.
 
+### 9.12 The markdown of a document
+
+The markdown of a document runs through `react-markdown` with three plugins: `remark-gfm` for the tables, the strikethrough and the autolinks of GitHub, `remark-breaks` for the line breaks and `remarkHtmlTables` (`src/lib/remark-html-tables.ts`) for the raw HTML tables.
+
+`remark-breaks` turns every soft break into a line break: a single newline in the file ends the line. The files in the workspace are written one line per logical line, so a file of the app reads the same in the app and in a text editor.
+
+A raw HTML table of a file — a `<table>` with its `<tr>` and `<td>` rows — is turned into a table of the markdown, so a table that was written as HTML stays a table. The text of a cell is read without its tags and with its entities resolved.
 ---
 
 ## 10. Known gaps in the current code
@@ -560,6 +569,17 @@ The findings from the audit in `.audit/ledger.md` were worked through. What is l
 `npm run lint`, `npm run typecheck` and `npm run build` are clean. The build runs the lint, the type check and the tests before it builds the app, so the build of Hostinger is the ci-gate of a branch.
 
 The host rewrites the config of a Next.js app before the build: it copies the config of the repository next to it and puts a wrapper in its place. The copy tells that the rewrite happened, so the wrapper in the place of the file of the repository is skipped by the lint there (`eslint.config.mjs` ignores `next.config.ts` when the copy is next to it). At home the file of the repository is linted as every other file.
+
+### 11.1 The version of a release (`scripts/release-version.mts`)
+
+The version of a release is derived from the commits. The rules are the ones of BENTO-083: SemVer 2.0.0 with Conventional Commits as the driver. The script is the single place that knows them — the release workflow calls it, the tests hold it.
+
+- Every conventional commit produces a release.
+- `feat:` and `chore:` bump MINOR.
+- Every other type (`fix:`, `docs:`, `perf:`, `refactor:`, `test:`, `build:`, `ci:`, `style:`, `revert:`, …) bumps PATCH.
+- A `!` after the type or a `BREAKING CHANGE:` footer bumps MAJOR.
+- Before `1.0.0` a breaking change bumps MINOR (SemVer §4).
+- A commit without a type (a merge commit, for example) asks for no release, and so does the release commit of the workflow itself (`chore(release): the version X.Y.Z`).
 
 ---
 
@@ -600,13 +620,13 @@ The status codes: **400** for a malformed request (a missing parameter, a body t
 | Method | Route | Parameters | Answer | Errors |
 |---|---|---|---|---|
 | GET | `/api/fs/file-explorer` | query `path` — the folder to list, relative to the workspace root, empty for the root | a folder: `{ "path": string, "entries": [{ "name": string, "path": string, "type": "file" or "directory", "size": number, "modifiedAt": string }], "count": number }`; a file: the entry of the file itself. The explorer shows one level at a time, the file list has its own route with the whole tree. The date of an entry is the date of its last change — the same source the file list uses, so the two views tell the same story | 400 an unsafe path, 403 a symlink out of the workspace, 404 the path is not in the repository, 401 no session, 409 no repository connected, 500 |
-| GET | `/api/fs/file-list` | query `path` — the folder the tree starts at, relative to the workspace root, empty for the root | `{ "path": string, "tree": [{ "path": string, "type": "directory" }], "count": number }` — a folder of the tree; a file of the tree is `{ "path": string, "type": "file", "size": number, "modifiedAt": string, "done": boolean }`. The tree starts at the repository root and holds every folder of the repository — no folder is treated specially. The `done` marker of a file lives in its frontmatter, only a markdown file can carry one. The date of a file comes out of the history of the repository, not out of the time of the working copy: a fresh clone gives every file the same time | 400 an unsafe path, 403 a symlink out of the workspace, 401 no session, 409 no repository connected, 500 |
+| GET | `/api/fs/file-list` | query `path` — the folder the tree starts at, relative to the workspace root, empty for the root | `{ "path": string, "tree": [{ "path": string, "type": "directory" }], "count": number }` — a folder of the tree; a file of the tree is `{ "path": string, "type": "file", "size": number, "modifiedAt": string, "done": boolean }`. The tree starts at the repository root and holds every folder of the repository — no folder is treated specially, not even one that holds nothing but a `.gitkeep`. The `done` marker of a file lives in its frontmatter, only a markdown file can carry one. The date of a file comes out of the history of the repository, not out of the time of the working copy: a fresh clone gives every file the same time | 400 an unsafe path, 403 a symlink out of the workspace, 401 no session, 409 no repository connected, 500 |
 | GET | `/api/fs/read` | query `path` — the file to read, relative to the workspace root | `{ "path": string, "content": string, "hash": string, "modifiedAt": string, "size": number }` | 400 the path is missing or the file is too large, 403 a symlink out of the workspace, 404 the file is not in the repository, 401 no session, 409 no repository connected, 500 |
 | POST | `/api/fs/write` | body `path`, `content`, `expectedHash` | `{ "success": boolean, "path": string, "hash": string, "modifiedAt": string, "size": number }` | 400 the body is not JSON, a field is missing or the content is too large, 403 a symlink out of the workspace, 409 the file changed since it was read, 401 no session, 409 no repository connected, 500 |
 | POST | `/api/fs/file` | body `path`, `content` — the content is optional and empty by default | `{ "success": boolean, "path": string, "modifiedAt": string }` | 400 the body is not JSON, a field is missing or the content is too large, 403 a symlink out of the workspace, 409 the file already exists, 401 no session, 409 no repository connected, 500 |
 | POST | `/api/fs/mkdir` | body `path` | `{ "success": boolean, "path": string }` | 400 the body is not JSON or the path is missing, 403 a symlink out of the workspace, 409 the directory already exists, 401 no session, 409 no repository connected, 500 |
 | DELETE | `/api/fs/delete` | body `path` | `{ "success": boolean, "path": string, "type": "file" or "directory" }` | 400 the body is not JSON, the path is missing or it is the root of the workspace, 403 a symlink out of the workspace, 404 the path is not in the repository, 401 no session, 409 no repository connected, 500 |
-| GET | `/api/fs/raw` | query `path` — the file to read, relative to the workspace root | the bytes of the file — the header `content-type` holds the type of the file, there is no JSON body. The commits of the workspace are read in order: `HEAD` first, the remote ref of the branch second — a clone whose `HEAD` is behind the branch holds the file in the second one | 400 the path is missing or the file is too large, 403 a symlink out of the workspace, 404 the file is not in the repository, 401 no session, 409 no repository connected, 500 |
+| GET | `/api/fs/raw` | query `path` — the file to read, relative to the workspace root | the bytes of the file — the header `content-type` holds the type of the file, there is no JSON body. The commits of the workspace are read in order: `HEAD` first, the remote ref of the branch second — a clone whose `HEAD` is behind the branch holds the file in the second one. The tree of the repository says how many bytes the blob holds: a blob that comes back shorter is a broken read, and the route answers with the error instead of `200` and no bytes | 400 the path is missing or the file is too large, 403 a symlink out of the workspace, 404 the file is not in the repository, 401 no session, 409 no repository connected, 500 |
 | GET | `/api/fs/images` | query `document` — the document whose images are listed | `{ "folder": string, "images": [{ "path": string, "name": string, "size": number }] }` — the images live in the folder next to the document, the sibling `<name>.assets/` | 400 the document is missing, 403 a symlink out of the workspace, 401 no session, 409 no repository connected, 500 |
 | POST | `/api/fs/images` | body `document`, `name`, `content` — the content is base64 | `{ "success": boolean, "path": string, "name": string, "link": string, "size": number }` — an upload is a commit like every other write, and the link of the picture goes into the document in the same commit, so a picture never sits in the repository without a link | 400 the body is not JSON, a field is missing, the image is empty, the image is too large or the format is not allowed, 403 a symlink out of the workspace, 401 no session, 409 no repository connected, 500 |
 | DELETE | `/api/fs/images` | body `document`, `image`, `content`, `expectedHash` — the content is the document without the image | `{ "success": boolean, "path": string, "content": string, "hash": string }` — the image belongs to the folder of the document, nothing else can be deleted | 400 the body is not JSON, a field is missing or the image does not belong to the document, 403 a symlink out of the workspace, 409 the document changed since it was read, 401 no session, 409 no repository connected, 500 |
