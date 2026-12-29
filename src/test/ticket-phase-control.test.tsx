@@ -117,6 +117,25 @@ describe('the phase of a ticket in the card view', () => {
     expect(moves[0]?.url).toBe(PHASE_ROUTE)
     expect(moves[0]?.body.phase).toBe('in-progress')
     await waitFor(() => expect(select.value).toBe('in-progress'))
+    expect(useBentoStore.getState().tickets['demo/DEMO-001']?.phaseHistory[0]).toEqual({
+      phase: 'in-progress',
+      date: expect.any(String),
+      notes: 'moved from backlog to in-progress',
+    })
+  })
+
+  it('keeps the dropdown closed while the editor holds a draft', async () => {
+    stubFetch(false)
+
+    render(createElement(TicketDetailPage))
+
+    await screen.findByRole('heading', { level: 1, name: 'One' })
+
+    const select = screen.getByRole('combobox', { name: 'Phase of the ticket' }) as HTMLSelectElement
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+
+    await waitFor(() => expect(select.disabled).toBe(true))
   })
 
   it('shows a refused move and keeps the phase of the ticket', async () => {

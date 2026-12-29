@@ -241,7 +241,7 @@ export default function TicketDetailPage() {
         return
       }
 
-      await moveTicketPhase(key, nextPhase)
+      await moveTicketPhase(key, nextPhase, `moved from ${ticket.phase} to ${nextPhase}`)
       await refreshContent()
     } catch (moveError) {
       showError(
@@ -383,7 +383,7 @@ export default function TicketDetailPage() {
           aria-label="Phase of the ticket"
           value={ticket.phase}
           onChange={(e) => void handlePhaseChange(e.target.value as KanbanPhase)}
-          disabled={isMovingPhase}
+          disabled={isMovingPhase || isEditing}
           className="px-3 py-1 rounded-full text-[12px] font-semibold"
           style={{ background: 'var(--tag-bg)', color: 'var(--text-secondary)' }}
         >
