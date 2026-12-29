@@ -117,7 +117,7 @@ describe('the date of a folder of the file explorer', () => {
     expect(entries.get('root.md')?.modifiedAt).toBe('2026-03-01T00:00:00.000Z')
   })
 
-  it('gives the folders of a folder no date and keeps the date of its file', async () => {
+  it('keeps the date of the file in a folder', async () => {
     const response = await explorerRoute.GET(apiRequest('/api/fs/file-explorer?path=alpha'))
     expect(response.status).toBe(200)
 
@@ -151,6 +151,11 @@ describe('the view of the file explorer', () => {
               size: 12,
               modifiedAt: '2020-01-02T12:00:00.000Z',
             },
+            {
+              name: 'undated.md',
+              path: 'alpha/undated.md',
+              type: 'file',
+            },
           ],
         }),
         { status: 200, headers: { 'content-type': 'application/json' } }
@@ -161,7 +166,7 @@ describe('the view of the file explorer', () => {
     const { default: FileExplorerPage } = await import('../app/(app)/file-explorer/[...path]/page')
     render(createElement(FileExplorerPage))
 
-    expect(await screen.findByText(NO_TIMESTAMP)).toBeTruthy()
+    expect(await screen.findAllByText(NO_TIMESTAMP)).toHaveLength(2)
     expect(screen.getByText(formatRelativeTime('2020-01-02T12:00:00.000Z'))).toBeTruthy()
 
     cleanup()
