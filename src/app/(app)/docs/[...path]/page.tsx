@@ -404,11 +404,12 @@ export default function DocEditorPage() {
   const canSave = unsavedChanges || persistedUpload
 
   const handleShortcutOfTheDocumentView = useEffectEvent((event: KeyboardEvent) => {
-    if (!event.altKey || event.ctrlKey || event.metaKey) return
+    if (event.ctrlKey || event.metaKey) return
     if (dialogOfTheViewIsOpen()) return
     if (isLoading) return
 
     if (event.key === 'Enter') {
+      if (!event.altKey) return
       if (!isEditing) return
       event.preventDefault()
       if (isSaving || !canSave) return
@@ -416,11 +417,17 @@ export default function DocEditorPage() {
       return
     }
 
-    if (event.key.toLowerCase() === 'e') {
-      event.preventDefault()
-      setIsEditing(true)
-    }
+    if (event.key.toLowerCase() !== 'e') return
+    if (isEditing) return
+    const target = event.target
+    if (target instanceof HTMLElement && target.closest('input, textarea, [contenteditable]')) return
+    event.preventDefault()
+    setIsEditing(true)
   })
+
+  useEffect(() => {
+    if (isEditing) textareaRef.current?.focus()
+  }, [isEditing])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -527,9 +534,9 @@ export default function DocEditorPage() {
               variant="secondary"
               size="sm"
               onClick={() => setIsEditing(true)}
-              title="Edit the document (Alt+E)"
+              title="Edit the document (E)"
             >
-              Edit <ShortcutHint keys="Alt+E" />
+              Edit <ShortcutHint keys="E" />
             </Button>
           )}
         </div>
