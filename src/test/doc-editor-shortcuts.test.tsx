@@ -55,13 +55,27 @@ describe('the shortcuts of the document', () => {
     nav.pathname = '/docs/research/notes.md'
   })
 
-  it('opens the editor with Alt+e', async () => {
+  it('opens the editor with the e key', async () => {
     vi.stubGlobal('fetch', fetchMock(() => jsonResponse({ hash: 'def' })))
     await renderPage()
 
-    fireEvent.keyDown(document.body, { key: 'e', altKey: true })
+    fireEvent.keyDown(document.body, { key: 'e' })
 
-    await findTextarea()
+    const textarea = await findTextarea()
+    expect(document.activeElement).toBe(textarea)
+  })
+
+  it('types an e into the open editor', async () => {
+    vi.stubGlobal('fetch', fetchMock(() => jsonResponse({ hash: 'def' })))
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'e' })
+    const textarea = await findTextarea()
+    fireEvent.change(textarea, { target: { value: '# Changed' } })
+    fireEvent.keyDown(textarea, { key: 'e' })
+
+    expect(textarea.value).toBe('# Changed')
+    expect(screen.queryByRole('textbox')).toBe(textarea)
   })
 
   it('saves the document with Alt+Enter and inserts no newline', async () => {
@@ -69,7 +83,7 @@ describe('the shortcuts of the document', () => {
     vi.stubGlobal('fetch', fetch)
     await renderPage()
 
-    fireEvent.keyDown(document.body, { key: 'e', altKey: true })
+    fireEvent.keyDown(document.body, { key: 'e' })
     const textarea = await findTextarea()
     fireEvent.change(textarea, { target: { value: '# Changed' } })
 
@@ -86,7 +100,7 @@ describe('the shortcuts of the document', () => {
     vi.stubGlobal('fetch', fetch)
     await renderPage()
 
-    fireEvent.keyDown(document.body, { key: 'e', altKey: true })
+    fireEvent.keyDown(document.body, { key: 'e' })
     const textarea = await findTextarea()
     fireEvent.change(textarea, { target: { value: '# Changed' } })
     fireEvent.keyDown(textarea, { key: 'Enter', altKey: true })
@@ -107,7 +121,7 @@ describe('the shortcuts of the document', () => {
     )
     await renderPage()
 
-    fireEvent.keyDown(document.body, { key: 'e', altKey: true })
+    fireEvent.keyDown(document.body, { key: 'e' })
     const textarea = await findTextarea()
     fireEvent.change(textarea, { target: { value: '# Changed' } })
     fireEvent.keyDown(textarea, { key: 'Enter', altKey: true })
@@ -124,7 +138,7 @@ describe('the shortcuts of the document', () => {
     fireEvent.click(screen.getByRole('button', { name: /Images/ }))
     await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy(), { timeout: 5000 })
 
-    fireEvent.keyDown(document.body, { key: 'e', altKey: true })
+    fireEvent.keyDown(document.body, { key: 'e' })
 
     expect(screen.queryByRole('textbox')).toBeNull()
   })
@@ -145,7 +159,7 @@ describe('the shortcuts of the document', () => {
     vi.stubGlobal('fetch', fetch)
     await renderPage()
 
-    fireEvent.keyDown(document.body, { key: 'e', altKey: true })
+    fireEvent.keyDown(document.body, { key: 'e' })
     await findTextarea()
 
     fireEvent.keyDown(document.body, { key: 'Enter', altKey: true })
@@ -171,7 +185,7 @@ describe('the shortcuts of the document', () => {
     vi.stubGlobal('fetch', fetch)
     await renderPage()
 
-    fireEvent.keyDown(document.body, { key: 'e', altKey: true })
+    fireEvent.keyDown(document.body, { key: 'e' })
     const textarea = await findTextarea()
     fireEvent.change(textarea, { target: { value: '# Changed' } })
     fireEvent.keyDown(textarea, { key: 'Enter', altKey: true })
@@ -192,12 +206,12 @@ describe('the shortcuts of the document', () => {
     vi.stubGlobal('fetch', fetch)
     await renderPage()
 
-    fireEvent.keyDown(document.body, { key: 'e', altKey: true, ctrlKey: true })
-    fireEvent.keyDown(document.body, { key: 'e', altKey: true, metaKey: true })
+    fireEvent.keyDown(document.body, { key: 'e', ctrlKey: true })
+    fireEvent.keyDown(document.body, { key: 'e', metaKey: true })
 
     expect(screen.queryByRole('textbox')).toBeNull()
 
-    fireEvent.keyDown(document.body, { key: 'e', altKey: true })
+    fireEvent.keyDown(document.body, { key: 'e' })
     const textarea = await findTextarea()
     fireEvent.change(textarea, { target: { value: '# Changed' } })
     fireEvent.keyDown(textarea, { key: 'Enter', altKey: true, ctrlKey: true })
@@ -211,11 +225,11 @@ describe('the shortcuts of the document', () => {
     await renderPage()
 
     const edit = screen.getByRole('button', { name: 'Edit' })
-    expect(edit.textContent).toContain('Alt+E')
+    expect(edit.querySelector('kbd')?.textContent).toBe('E')
 
-    fireEvent.keyDown(document.body, { key: 'e', altKey: true })
+    fireEvent.keyDown(document.body, { key: 'e' })
     const save = await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 })
-    expect(save.textContent).toContain('Alt+Enter')
+    expect(save.querySelector('kbd')?.textContent).toBe('Alt+Enter')
   })
 
   it('draws the hint on its own ground and in a readable size', async () => {
