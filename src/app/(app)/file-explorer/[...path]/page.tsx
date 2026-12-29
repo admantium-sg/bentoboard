@@ -14,6 +14,7 @@ import { ImagePicker } from '@/components/files/ImagePicker'
 import { refusedImages, uploadImage } from '@/lib/image-upload'
 import { imageAnchor, withBlankLine } from '@/lib/image-assets'
 import { deletePaths, formatRelativeTime } from '@/lib/utils'
+import { NO_TIMESTAMP } from '@/lib/format-date'
 import { useExplorerPath } from '@/lib/use-explorer-path'
 import { FileText, FolderOpen, ChevronRight, FolderPlus, FilePlus, Trash2, X, Circle, Check, RotateCcw } from 'lucide-react'
 
@@ -22,7 +23,7 @@ interface FileNode {
   path: string
   type: 'file' | 'directory'
   size?: number
-  modifiedAt: string
+  modifiedAt?: string
   children?: FileNode[]
 }
 
@@ -437,7 +438,7 @@ export default function FileExplorerPage() {
                           {dir.name.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}
                         </h3>
                         <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                          {formatRelativeTime(dir.modifiedAt)}
+                          {NO_TIMESTAMP}
                         </p>
                       </div>
                       <ChevronRight size={16} style={{ color: 'var(--text-muted)' }} />
@@ -505,7 +506,7 @@ export default function FileExplorerPage() {
                               {file.size ? `${(file.size / 1024).toFixed(1)} KB` : ''}
                             </span>
                             <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                              {formatRelativeTime(file.modifiedAt)}
+                              {file.modifiedAt === undefined ? NO_TIMESTAMP : formatRelativeTime(file.modifiedAt)}
                             </span>
                           </div>
                         </div>

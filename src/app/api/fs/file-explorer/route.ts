@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import 'server-only'
 import path from 'path'
 
-import { baseGitEnv, lastCommitDates, listTree, runGit, type GitRepo, type TreeEntry } from '@/lib/git/repo'
+import { baseGitEnv, lastCommitDates, listTree, type GitRepo, type TreeEntry } from '@/lib/git/repo'
 import { resolveInside, unsafePathStatus } from '@/lib/path-guard'
 import { HttpError, httpErrorResponse, workspaceForRequest } from '@/lib/workspace-request'
 
@@ -11,21 +11,21 @@ interface FileNode {
   path: string
   type: 'file' | 'directory'
   size?: number
-  modifiedAt: string
+  modifiedAt?: string
 }
 
 function hiddenEntry(name: string): boolean {
   return name === 'node_modules' || name === '.git' || name.startsWith('.')
 }
 
-function toNode(entry: TreeEntry, entryPath: string, modifiedAt: string): FileNode {
+function toNode(entry: TreeEntry, entryPath: string, modifiedAt: string | undefined): FileNode {
   const directory = entry.type === 'tree'
   return {
     name: path.basename(entryPath),
     path: entryPath,
     type: directory ? 'directory' : 'file',
     ...(directory ? {} : { size: entry.size }),
-    modifiedAt,
+    ...(modifiedAt === undefined ? {} : { modifiedAt }),
   }
 }
 
@@ -40,14 +40,14 @@ async function listGitEntries(
   repo: GitRepo,
   treeish: string,
   prefix: string,
-  dates: Map<string, string>,
-  fallback: string
+  dates: Map<string, string>
 ): Promise<FileNode[]> {
   const nodes: FileNode[] = []
   for (const entry of await listTree(repo, treeish, '')) {
     if (hiddenEntry(entry.path) || entry.mode === '120000') continue
     const entryPath = prefix === '' ? entry.path : `${prefix}/${entry.path}`
-    nodes.push(toNode(entry, entryPath, dates.get(entryPath) ?? fallback))
+    const directory = entry.type === 'tree'
+    nodes.push(toNode(entry, entryPath, directory ? undefined : dates.get(entryPath)))
   }
   return sortNodes(nodes)
 }
@@ -56,11 +56,10 @@ async function listGitPath(
   repo: GitRepo,
   relativePath: string
 ): Promise<{ file?: FileNode; entries?: FileNode[] } | null> {
-  const modifiedAt = (await runGit(repo, ['log', '-1', '--format=%cI'])).trim()
   const dates = await lastCommitDates(repo, '')
 
   if (relativePath === '') {
-    return { entries: await listGitEntries(repo, 'HEAD', '', dates, modifiedAt) }
+    return { entries: await listGitEntries(repo, 'HEAD', '', dates) }
   }
 
   const matches = await listTree(repo, 'HEAD', relativePath)
@@ -68,11 +67,11 @@ async function listGitPath(
   if (target === undefined) return null
 
   if (target.type === 'blob') {
-    return { file: toNode(target, relativePath, dates.get(relativePath) ?? modifiedAt) }
+    return { file: toNode(target, relativePath, dates.get(relativePath)) }
   }
   if (target.type !== 'tree') return null
 
-  return { entries: await listGitEntries(repo, target.oid, target.path, dates, modifiedAt) }
+  return { entries: await listGitEntries(repo, target.oid, target.path, dates) }
 }
 
 export async function GET(request: NextRequest) {
