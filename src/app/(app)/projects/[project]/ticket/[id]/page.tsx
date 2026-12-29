@@ -5,12 +5,26 @@ import { useParams } from 'next/navigation'
 import { useBentoStore } from '@/lib/store'
 import { Button } from '@/components/ui/Button'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
-import type { KanbanTicket } from '@/lib/types'
+import type { KanbanPhase, KanbanTicket } from '@/lib/types'
+import { PHASES } from '@/lib/phases'
+import { PHASE_CONFIG } from '@/lib/kanban-phase-config'
 import { ChevronLeft, Check, RotateCcw } from 'lucide-react'
 import Link from 'next/link'
 import { MarkdownView } from '@/components/markdown/MarkdownView'
 import { toggleTaskLine } from '@/lib/task-list'
 import { isValidHorizonName, setTicketHorizon, ticketHorizon } from '@/lib/horizon'
+
+async function readTicketContent(project: string, ticketId: string, signal?: AbortSignal) {
+  const res = await fetch(`/api/kanban/ticket/${project}/${ticketId}/content`, { signal })
+  if (!res.ok) return null
+  const data = await res.json()
+  if (signal?.aborted) return null
+  return {
+    content: data.content || '',
+    hash: data.hash ?? null,
+    path: typeof data.path === 'string' ? data.path : null,
+  }
+}
 
 export default function TicketDetailPage() {
   const params = useParams()
@@ -19,6 +33,7 @@ export default function TicketDetailPage() {
   const key = `${project}/${ticketId}`
   const ticket = useBentoStore((s) => s.tickets[key])
   const upsertTicket = useBentoStore((s) => s.upsertTicket)
+  const moveTicketPhase = useBentoStore((s) => s.moveTicketPhase)
   const { error, showError, dismissError } = useErrorPopup()
   const [isEditing, setIsEditing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -30,6 +45,20 @@ export default function TicketDetailPage() {
   const [horizonNames, setHorizonNames] = useState<string[]>([])
   const [newHorizonName, setNewHorizonName] = useState('')
   const [isSavingHorizon, setIsSavingHorizon] = useState(false)
+  const [isMovingPhase, setIsMovingPhase] = useState(false)
+
+  async function refreshContent(signal?: AbortSignal) {
+    try {
+      const data = await readTicketContent(project, ticketId, signal)
+      if (!data) return
+      setMarkdownContent(data.content)
+      setSavedContent(data.content)
+      setExpectedHash(data.hash)
+      setDocumentPath(data.path)
+    } catch (contentError) {
+      if (!signal?.aborted) console.error('Failed to load ticket content:', contentError)
+    }
+  }
 
   useEffect(() => {
     if (!ticket) return
@@ -37,15 +66,12 @@ export default function TicketDetailPage() {
 
     async function loadContent() {
       try {
-        const res = await fetch(`/api/kanban/ticket/${project}/${ticketId}/content`, { signal: controller.signal })
-        if (!res.ok) return
-        const data = await res.json()
-        if (controller.signal.aborted) return
-        const content = data.content || ''
-        setMarkdownContent(content)
-        setSavedContent(content)
-        setExpectedHash(data.hash ?? null)
-        setDocumentPath(typeof data.path === 'string' ? data.path : null)
+        const data = await readTicketContent(project, ticketId, controller.signal)
+        if (!data || controller.signal.aborted) return
+        setMarkdownContent(data.content)
+        setSavedContent(data.content)
+        setExpectedHash(data.hash)
+        setDocumentPath(data.path)
       } catch (contentError) {
         if (!controller.signal.aborted) console.error('Failed to load ticket content:', contentError)
       }
@@ -196,6 +222,38 @@ export default function TicketDetailPage() {
     }
   }
 
+  async function handlePhaseChange(nextPhase: KanbanPhase) {
+    if (!ticket || nextPhase === ticket.phase) return
+
+    setIsMovingPhase(true)
+    try {
+      const res = await fetch(`/api/kanban/ticket/${project}/${ticketId}/phase`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phase: nextPhase }),
+      })
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        showError(
+          data.message || data.error || `Could not move ${ticket.id} to ${PHASE_CONFIG[nextPhase].label}`
+        )
+        return
+      }
+
+      await moveTicketPhase(key, nextPhase, `moved from ${ticket.phase} to ${nextPhase}`)
+      await refreshContent()
+    } catch (moveError) {
+      showError(
+        moveError instanceof Error
+          ? moveError.message
+          : `Could not move ${ticket.id} to ${PHASE_CONFIG[nextPhase].label}`
+      )
+    } finally {
+      setIsMovingPhase(false)
+    }
+  }
+
   async function writeHorizon(name: string | null) {
     const content = setTicketHorizon(markdownContent, name)
 
@@ -320,12 +378,19 @@ export default function TicketDetailPage() {
         >
           {ticket.id}
         </span>
-        <span
+        <select
+          id="ticket-phase"
+          aria-label="Phase of the ticket"
+          value={ticket.phase}
+          onChange={(e) => void handlePhaseChange(e.target.value as KanbanPhase)}
+          disabled={isMovingPhase || isEditing}
           className="px-3 py-1 rounded-full text-[12px] font-semibold"
           style={{ background: 'var(--tag-bg)', color: 'var(--text-secondary)' }}
         >
-          {ticket.phase}
-        </span>
+          {PHASES.map((phase) => (
+            <option key={phase} value={phase}>{PHASE_CONFIG[phase].label}</option>
+          ))}
+        </select>
         {ticket.symbol && <span className="text-[18px]">{ticket.symbol}</span>}
         {taskCount > 0 && (
           <span
