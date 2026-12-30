@@ -47,13 +47,20 @@ export function HorizonSelector({ value, onChange }: HorizonSelectorProps) {
       <span>Horizon</span>
       <select
         aria-label="Horizon"
-        className="input-glass px-2 py-1 text-[13px]"
+        className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap"
+        style={{
+          background: 'var(--tag-bg)',
+          color: 'var(--text-secondary)',
+          fontFamily: 'inherit',
+        }}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
-        <option value={ALL_HORIZONS}>all</option>
+        <option value={ALL_HORIZONS} className="text-[10px]">
+          all
+        </option>
         {names.map((name) => (
-          <option key={name} value={name}>
+          <option key={name} value={name} className="text-[10px]">
             {name}
           </option>
         ))}
