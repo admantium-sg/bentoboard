@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { ArrowRight, GripVertical, Layers, Pencil } from 'lucide-react'
 
 import { BOARD_ROOT } from '@/lib/board'
+import { PHASE_CONFIG } from '@/lib/kanban-phase-config'
+import { PHASES } from '@/lib/phases'
 import { projectTypeLabel } from '@/lib/project-meta'
 
 export interface ProjectCardData {
@@ -18,6 +20,13 @@ export interface ProjectCardData {
   ticketCounts: Record<string, number>
   totalTickets: number
 }
+
+const SUMMARY_COLORS = {
+  'in-progress': 'var(--text-muted)',
+  'in-review': 'var(--info)',
+  'pull-request': 'var(--warning)',
+  blocked: 'var(--danger)',
+} as const
 
 function typeChipStyle(type: string): { background: string; color: string } {
   if (type === 'dev') return { background: 'var(--accent-muted)', color: 'var(--accent-text)' }
@@ -42,9 +51,15 @@ export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
   })
 
   const ticketCount = project.totalTickets || 0
-  const inProgress = project.ticketCounts?.['in-progress'] || 0
-  const blocked = project.ticketCounts?.['blocked'] || 0
-  const done = project.ticketCounts?.['done'] || 0
+  const summaryCounts = (Object.keys(SUMMARY_COLORS) as (keyof typeof SUMMARY_COLORS)[])
+    .map((phase) => ({
+      phase,
+      label: PHASE_CONFIG[phase].label.toLowerCase(),
+      color: SUMMARY_COLORS[phase],
+      count: project.ticketCounts?.[phase] || 0,
+    }))
+    .filter((item) => item.count > 0)
+  const pillPhases = PHASES.filter((phase) => !(phase in SUMMARY_COLORS))
 
   const typeLabel = projectTypeLabel(project.type)
   const isArchived = typeLabel === 'arc'
@@ -139,31 +154,24 @@ export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
         <Link
           href={`/projects/${project.slug}`}
           onClick={() => onSelect(project.slug)}
-          className="flex items-center gap-4 text-[12px]"
+          className="flex items-center gap-2 text-[12px] flex-nowrap overflow-hidden min-w-0"
           style={{ color: 'var(--text-muted)' }}
         >
-          <span>{ticketCount} tickets</span>
-          <span>•</span>
-          {inProgress > 0 && (
-            <span className="flex items-center gap-1" style={{ color: 'var(--warning)' }}>
-              <span>{inProgress} in progress</span>
+          <span className="whitespace-nowrap flex-shrink-0">{ticketCount} tickets</span>
+          {summaryCounts.map((item) => (
+            <span key={item.phase} className="flex items-center gap-1 min-w-0">
+              <span className="flex-shrink-0">•</span>
+              <span className="truncate min-w-0 whitespace-nowrap" style={{ color: item.color }}>
+                {item.count} {item.label}
+              </span>
             </span>
-          )}
-          {blocked > 0 && (
-            <span className="flex items-center gap-1" style={{ color: 'var(--danger)' }}>
-              <span>{blocked} blocked</span>
-            </span>
-          )}
-          {done > 0 && (
-            <span style={{ color: 'var(--success)' }}>
-              {done} done
-            </span>
-          )}
+          ))}
         </Link>
 
         <div className="flex items-center justify-between mt-3 pt-3 gap-2" style={{ borderTop: '1px solid var(--divider)' }}>
           <div className="flex flex-wrap gap-2 flex-1 min-w-0">
-            {project.ticketCounts && Object.entries(project.ticketCounts).map(([phase, count]) => {
+            {pillPhases.map((phase) => {
+              const count = project.ticketCounts?.[phase] || 0
               const isHigh = count > 10
               return (
                 <span

@@ -249,6 +249,116 @@ describe('the card of a project', () => {
     expect(pill.className).toContain('flex-grow')
   })
 
+  it('shows the count of the pull-request phase', async () => {
+    stubFetch([project('bentoboard', { type: 'dev', ticketCounts: { backlog: 16, 'pull-request': 3, done: 40 } })])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    expect(await screen.findByText('3 pull request')).toBeTruthy()
+  })
+
+  it('shows the open phases in the summary line and the rest in the pills', async () => {
+    stubFetch([project('bentoboard', {
+      type: 'dev',
+      ticketCounts: {
+        backlog: 16,
+        'to-do': 1,
+        'in-progress': 1,
+        'in-review': 2,
+        'pull-request': 3,
+        blocked: 4,
+        cancelled: 23,
+        done: 40,
+      },
+    })])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    expect(await screen.findByText('1 in progress')).toBeTruthy()
+    expect(screen.getByText('2 in review')).toBeTruthy()
+    expect(screen.getByText('3 pull request')).toBeTruthy()
+    expect(screen.getByText('4 blocked')).toBeTruthy()
+
+    const pill = screen.getByText('16 backlog')
+    const pillRow = pill.parentElement as HTMLElement
+    expect(within(pillRow).getByText('1 to-do')).toBeTruthy()
+    expect(within(pillRow).getByText('23 cancelled')).toBeTruthy()
+    expect(within(pillRow).getByText('40 done')).toBeTruthy()
+    expect(within(pillRow).queryByText(/in-progress/)).toBe(null)
+    expect(within(pillRow).queryByText(/in-review/)).toBe(null)
+    expect(within(pillRow).queryByText(/pull-request/)).toBe(null)
+    expect(within(pillRow).queryByText(/blocked/)).toBe(null)
+  })
+
+  it('shows the phases of the pills in the order of the split', async () => {
+    stubFetch([project('bentoboard', { type: 'dev', ticketCounts: { backlog: 16, 'to-do': 1, cancelled: 23, done: 40 } })])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    const pill = await screen.findByText('16 backlog')
+    const pillRow = pill.parentElement as HTMLElement
+    const phases = Array.from(pillRow.children).map((child) => child.textContent)
+    expect(phases).toEqual(['16 backlog', '1 to-do', '23 cancelled', '40 done'])
+  })
+
+  it('colors the counts of the summary line with the theme variables', async () => {
+    stubFetch([project('bentoboard', {
+      type: 'dev',
+      ticketCounts: { 'in-progress': 1, 'in-review': 2, 'pull-request': 3, blocked: 4 },
+    })])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    expect((await screen.findByText('1 in progress')).style.color).toBe('var(--text-muted)')
+    expect(screen.getByText('2 in review').style.color).toBe('var(--info)')
+    expect(screen.getByText('3 pull request').style.color).toBe('var(--warning)')
+    expect(screen.getByText('4 blocked').style.color).toBe('var(--danger)')
+  })
+
+  it('keeps the summary line on one line', async () => {
+    stubFetch([project('bentoboard', { type: 'dev', ticketCounts: { backlog: 16, 'pull-request': 3, done: 40 }, totalTickets: 59 })])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    const count = await screen.findByText('3 pull request')
+    const line = count.closest('a') as HTMLElement
+    expect(line.className).toContain('flex-nowrap')
+    expect(line.className).toContain('overflow-hidden')
+
+    const group = count.parentElement as HTMLElement
+    expect(group.className).toContain('min-w-0')
+
+    expect(count.className).toContain('truncate')
+    expect(count.className).toContain('whitespace-nowrap')
+
+    const total = within(line).getByText('59 tickets')
+    expect(total.className).toContain('whitespace-nowrap')
+  })
+
+  it('hides a phase without tickets from the summary line and prints it in the pills', async () => {
+    stubFetch([project('bentoboard', { type: 'dev', ticketCounts: { backlog: 16, 'pull-request': 3, done: 40 } })])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    expect(await screen.findByText('3 pull request')).toBeTruthy()
+
+    const pill = screen.getByText('16 backlog')
+    const pillRow = pill.parentElement as HTMLElement
+    const card = pillRow.closest('.glass-card') as HTMLElement
+    expect(within(card).queryByText(/in progress/)).toBe(null)
+    expect(within(card).queryByText(/in review/)).toBe(null)
+    expect(within(card).queryByText(/blocked/)).toBe(null)
+
+    expect(within(pillRow).getByText('0 to-do')).toBeTruthy()
+    expect(within(pillRow).getByText('0 cancelled')).toBeTruthy()
+  })
+
   it('shows the cards in the order of the list', async () => {
     stubFetch([project('charlie'), project('alpha'), project('bravo')])
 
