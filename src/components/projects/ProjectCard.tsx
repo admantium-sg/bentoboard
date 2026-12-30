@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { ArrowRight, GripVertical, Layers, Pencil } from 'lucide-react'
 
 import { BOARD_ROOT } from '@/lib/board'
+import { PHASE_CONFIG } from '@/lib/kanban-phase-config'
+import { PHASES } from '@/lib/phases'
 import { projectTypeLabel } from '@/lib/project-meta'
 
 export interface ProjectCardData {
@@ -18,6 +20,13 @@ export interface ProjectCardData {
   ticketCounts: Record<string, number>
   totalTickets: number
 }
+
+const SUMMARY_COLORS = {
+  'in-progress': 'var(--text-muted)',
+  'in-review': 'var(--info)',
+  'pull-request': 'var(--warning)',
+  blocked: 'var(--danger)',
+} as const
 
 function typeChipStyle(type: string): { background: string; color: string } {
   if (type === 'dev') return { background: 'var(--accent-muted)', color: 'var(--accent-text)' }
@@ -42,15 +51,15 @@ export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
   })
 
   const ticketCount = project.totalTickets || 0
-  const summaryCounts = [
-    { phase: 'in-progress', label: 'in progress', color: 'var(--text-muted)' },
-    { phase: 'in-review', label: 'in review', color: 'var(--info)' },
-    { phase: 'pull-request', label: 'pull request', color: 'var(--warning)' },
-    { phase: 'blocked', label: 'blocked', color: 'var(--danger)' },
-  ]
-    .map((item) => ({ ...item, count: project.ticketCounts?.[item.phase] || 0 }))
+  const summaryCounts = (Object.keys(SUMMARY_COLORS) as (keyof typeof SUMMARY_COLORS)[])
+    .map((phase) => ({
+      phase,
+      label: PHASE_CONFIG[phase].label.toLowerCase(),
+      color: SUMMARY_COLORS[phase],
+      count: project.ticketCounts?.[phase] || 0,
+    }))
     .filter((item) => item.count > 0)
-  const pillPhases = ['backlog', 'to-do', 'cancelled', 'done']
+  const pillPhases = PHASES.filter((phase) => !(phase in SUMMARY_COLORS))
 
   const typeLabel = projectTypeLabel(project.type)
   const isArchived = typeLabel === 'arc'
@@ -145,14 +154,14 @@ export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
         <Link
           href={`/projects/${project.slug}`}
           onClick={() => onSelect(project.slug)}
-          className="flex items-center gap-4 text-[12px] flex-nowrap overflow-hidden min-w-0"
+          className="flex items-center gap-2 text-[12px] flex-nowrap overflow-hidden min-w-0"
           style={{ color: 'var(--text-muted)' }}
         >
           <span className="whitespace-nowrap flex-shrink-0">{ticketCount} tickets</span>
           {summaryCounts.map((item) => (
             <span key={item.phase} className="flex items-center gap-1 min-w-0">
               <span className="flex-shrink-0">•</span>
-              <span className="truncate min-w-0" style={{ color: item.color }}>
+              <span className="truncate min-w-0 whitespace-nowrap" style={{ color: item.color }}>
                 {item.count} {item.label}
               </span>
             </span>

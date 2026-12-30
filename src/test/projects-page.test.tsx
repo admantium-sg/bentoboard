@@ -320,7 +320,7 @@ describe('the card of a project', () => {
   })
 
   it('keeps the summary line on one line', async () => {
-    stubFetch([project('bentoboard', { type: 'dev', ticketCounts: { backlog: 16, 'pull-request': 3, done: 40 } })])
+    stubFetch([project('bentoboard', { type: 'dev', ticketCounts: { backlog: 16, 'pull-request': 3, done: 40 }, totalTickets: 59 })])
 
     const { default: ProjectsPage } = await import('../app/(app)/projects/page')
     render(createElement(ProjectsPage))
@@ -328,7 +328,35 @@ describe('the card of a project', () => {
     const count = await screen.findByText('3 pull request')
     const line = count.closest('a') as HTMLElement
     expect(line.className).toContain('flex-nowrap')
+    expect(line.className).toContain('overflow-hidden')
+
+    const group = count.parentElement as HTMLElement
+    expect(group.className).toContain('min-w-0')
+
     expect(count.className).toContain('truncate')
+    expect(count.className).toContain('whitespace-nowrap')
+
+    const total = within(line).getByText('59 tickets')
+    expect(total.className).toContain('whitespace-nowrap')
+  })
+
+  it('hides a phase without tickets from the summary line and prints it in the pills', async () => {
+    stubFetch([project('bentoboard', { type: 'dev', ticketCounts: { backlog: 16, 'pull-request': 3, done: 40 } })])
+
+    const { default: ProjectsPage } = await import('../app/(app)/projects/page')
+    render(createElement(ProjectsPage))
+
+    expect(await screen.findByText('3 pull request')).toBeTruthy()
+
+    const pill = screen.getByText('16 backlog')
+    const pillRow = pill.parentElement as HTMLElement
+    const card = pillRow.closest('.glass-card') as HTMLElement
+    expect(within(card).queryByText(/in progress/)).toBe(null)
+    expect(within(card).queryByText(/in review/)).toBe(null)
+    expect(within(card).queryByText(/blocked/)).toBe(null)
+
+    expect(within(pillRow).getByText('0 to-do')).toBeTruthy()
+    expect(within(pillRow).getByText('0 cancelled')).toBeTruthy()
   })
 
   it('shows the cards in the order of the list', async () => {
