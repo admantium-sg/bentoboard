@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { useBentoStore } from '@/lib/store'
 import { Button } from '@/components/ui/Button'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
+import { ShortcutHint } from '@/components/ui/ShortcutHint'
 import type { KanbanPhase, KanbanTicket } from '@/lib/types'
 import { PHASES } from '@/lib/phases'
 import { PHASE_CONFIG } from '@/lib/kanban-phase-config'
@@ -134,6 +135,49 @@ export default function TicketDetailPage() {
   }, [])
 
   const currentHorizon = useMemo(() => ticketHorizon(markdownContent), [markdownContent])
+  const unsavedChanges = markdownContent !== savedContent
+
+  function dialogOfTheViewIsOpen(): boolean {
+    return document.querySelector('[role="dialog"]') !== null
+  }
+
+  const handleShortcutOfTheCardView = useEffectEvent((event: KeyboardEvent) => {
+    if (event.ctrlKey || event.metaKey) return
+    if (dialogOfTheViewIsOpen()) return
+
+    if (event.key === 'Enter') {
+      if (!event.altKey) return
+      if (!isEditing) return
+      event.preventDefault()
+      if (isSaving) return
+      void handleSave()
+      return
+    }
+
+    if (event.key === 'Escape') {
+      if (!isEditing) return
+      event.preventDefault()
+      if (unsavedChanges && !window.confirm('Discard unsaved changes?')) return
+      handleCancel()
+      return
+    }
+
+    if (event.key.toLowerCase() !== 'e') return
+    if (isEditing) return
+    const target = event.target
+    if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]')) return
+    event.preventDefault()
+    setIsEditing(true)
+  })
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      handleShortcutOfTheCardView(event)
+    }
+
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   if (!ticket) {
     return (
@@ -356,7 +400,7 @@ export default function TicketDetailPage() {
                 onClick={handleSave}
                 disabled={isSaving}
               >
-                {isSaving ? 'Saving...' : 'Save'}
+                {isSaving ? 'Saving...' : <>Save <ShortcutHint keys="Alt+Enter" /></>}
               </Button>
             </>
           ) : (
@@ -365,7 +409,7 @@ export default function TicketDetailPage() {
               size="sm"
               onClick={() => setIsEditing(true)}
             >
-              Edit
+              Edit <ShortcutHint keys="E" />
             </Button>
           )}
         </div>

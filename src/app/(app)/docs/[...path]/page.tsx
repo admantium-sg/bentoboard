@@ -9,6 +9,7 @@ import { DeleteDialog } from '@/components/files/DeleteDialog'
 import { ImagePicker } from '@/components/files/ImagePicker'
 import { AttachmentThumbnail } from '@/components/files/AttachmentThumbnail'
 import { Dialog } from '@/components/ui/Dialog'
+import { ShortcutHint } from '@/components/ui/ShortcutHint'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
 import { MarkdownView } from '@/components/markdown/MarkdownView'
 import { ChevronLeft, Check, Image as ImageIcon, RotateCcw, Trash2 } from 'lucide-react'
@@ -26,14 +27,6 @@ interface DocumentImage {
   path: string
   name: string
   size: number
-}
-
-function ShortcutHint({ keys }: { keys: string }) {
-  return (
-    <kbd aria-hidden="true" className="shortcut-hint">
-      {keys}
-    </kbd>
-  )
 }
 
 export default function DocEditorPage() {
@@ -291,8 +284,12 @@ export default function DocEditorPage() {
   const baseCategory = (path ? categoryOfPath(path) : '') || 'docs'
   const backLabel = baseCategory.charAt(0).toUpperCase() + baseCategory.slice(1)
 
+  function confirmDiscardOfUnsavedChanges(): boolean {
+    return !unsavedChanges || window.confirm('Discard unsaved changes?')
+  }
+
   function handleBack() {
-    if (unsavedChanges && !window.confirm('Discard unsaved changes?')) return
+    if (!confirmDiscardOfUnsavedChanges()) return
     if (window.history.length > 1) {
       router.back()
     } else {
@@ -414,6 +411,14 @@ export default function DocEditorPage() {
       event.preventDefault()
       if (isSaving || !canSave) return
       void handleSave()
+      return
+    }
+
+    if (event.key === 'Escape') {
+      if (!isEditing) return
+      event.preventDefault()
+      if (!confirmDiscardOfUnsavedChanges()) return
+      handleCancel()
       return
     }
 
