@@ -409,12 +409,17 @@ export default function TicketDetailPage() {
             value={currentHorizon ?? ''}
             onChange={(e) => void handleSetHorizon(e.target.value === '' ? null : e.target.value)}
             disabled={isSavingHorizon}
-            className="input-glass px-2 py-1 text-[13px]"
+            className="px-3 py-1 rounded-full text-[12px] font-semibold"
+            style={{
+              background: 'var(--tag-bg)',
+              color: 'var(--text-secondary)',
+              fontFamily: 'inherit',
+            }}
             aria-label="Horizon of the ticket"
           >
-            <option value="">no horizon</option>
+            <option value="" className="text-[12px]">no horizon</option>
             {horizonOptions.map((name) => (
-              <option key={name} value={name}>{name}</option>
+              <option key={name} value={name} className="text-[12px]">{name}</option>
             ))}
           </select>
           <input
