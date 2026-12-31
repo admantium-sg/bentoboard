@@ -232,6 +232,93 @@ describe('the shortcuts of the document', () => {
     expect(save.querySelector('kbd')?.textContent).toBe('Alt+Enter')
   })
 
+  it('closes the editor with the Escape key and shows the saved document again', async () => {
+    vi.stubGlobal('fetch', fetchMock(() => jsonResponse({ hash: 'def' })))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'e' })
+    const textarea = await findTextarea()
+    fireEvent.change(textarea, { target: { value: '# Changed' } })
+
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    expect(screen.getByText('Original')).toBeTruthy()
+    confirm.mockRestore()
+  })
+
+  it('asks before it closes a document with unsaved text', async () => {
+    vi.stubGlobal('fetch', fetchMock(() => jsonResponse({ hash: 'def' })))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'e' })
+    const textarea = await findTextarea()
+    fireEvent.change(textarea, { target: { value: '# Changed' } })
+
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    expect(confirm).toHaveBeenCalledWith('Discard unsaved changes?')
+    expect(screen.queryByRole('textbox')).toBe(textarea)
+
+    confirm.mockReturnValue(true)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    confirm.mockRestore()
+  })
+
+  it('closes an unchanged document with Escape without a question', async () => {
+    vi.stubGlobal('fetch', fetchMock(() => jsonResponse({ hash: 'def' })))
+    const confirm = vi.spyOn(window, 'confirm')
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'e' })
+    await findTextarea()
+
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    expect(confirm).not.toHaveBeenCalled()
+    confirm.mockRestore()
+  })
+
+  it('closes the editor with Escape with the cursor in the textarea', async () => {
+    vi.stubGlobal('fetch', fetchMock(() => jsonResponse({ hash: 'def' })))
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'e' })
+    const textarea = await findTextarea()
+
+    fireEvent.keyDown(textarea, { key: 'Escape' })
+
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+  })
+
+  it('does nothing with Escape while a dialog of the view is open', async () => {
+    vi.stubGlobal('fetch', fetchMock(() => jsonResponse({ hash: 'def' })))
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'e' })
+    const textarea = await findTextarea()
+    fireEvent.click(screen.getByRole('button', { name: /Images/ }))
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy(), { timeout: 5000 })
+
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    expect(screen.queryByRole('textbox')).toBe(textarea)
+  })
+
+  it('does nothing with Escape while no editor is open', async () => {
+    vi.stubGlobal('fetch', fetchMock(() => jsonResponse({ hash: 'def' })))
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
   it('draws the hint on its own ground and in a readable size', async () => {
     vi.stubGlobal('fetch', fetchMock(() => jsonResponse({ hash: 'def' })))
     await renderPage()
