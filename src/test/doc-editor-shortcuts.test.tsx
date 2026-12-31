@@ -319,6 +319,41 @@ describe('the shortcuts of the document', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
+  it('does not close the editor with Escape while a save runs', async () => {
+    const gate = { release: () => {} }
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url === ENCODED && init?.method === 'POST') {
+        await new Promise<void>((resolve) => {
+          gate.release = resolve
+        })
+        return jsonResponse({ hash: 'def' })
+      }
+      if (url === ENCODED) return jsonResponse({ content: '# Original', hash: 'abc', title: 'Notes' })
+      if (url.startsWith('/api/fs/images')) return jsonResponse({ images: [] })
+      if (url.startsWith('/api/leave-tracker/entries')) return jsonResponse({ entry: null })
+      throw new Error(`Unexpected fetch to ${url}`)
+    })
+    vi.stubGlobal('fetch', fetch)
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'e' })
+    const textarea = await findTextarea()
+    fireEvent.change(textarea, { target: { value: '# Changed' } })
+    fireEvent.keyDown(textarea, { key: 'Enter', altKey: true })
+
+    await waitFor(() =>
+      expect(fetch.mock.calls.some((call) => call[1] !== undefined && (call[1] as RequestInit).method === 'POST')).toBe(true)
+    )
+
+    fireEvent.keyDown(textarea, { key: 'Escape' })
+
+    expect(screen.queryByRole('textbox')).toBe(textarea)
+
+    gate.release()
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+  })
+
   it('draws the hint on its own ground and in a readable size', async () => {
     vi.stubGlobal('fetch', fetchMock(() => jsonResponse({ hash: 'def' })))
     await renderPage()

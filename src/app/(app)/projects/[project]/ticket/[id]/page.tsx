@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { useBentoStore } from '@/lib/store'
 import { Button } from '@/components/ui/Button'
@@ -14,6 +14,7 @@ import Link from 'next/link'
 import { MarkdownView } from '@/components/markdown/MarkdownView'
 import { toggleTaskLine } from '@/lib/task-list'
 import { isValidHorizonName, setTicketHorizon, ticketHorizon } from '@/lib/horizon'
+import { confirmDiscardOfUnsavedChanges } from '@/lib/unsaved-changes'
 
 async function readTicketContent(project: string, ticketId: string, signal?: AbortSignal) {
   const res = await fetch(`/api/kanban/ticket/${project}/${ticketId}/content`, { signal })
@@ -47,6 +48,7 @@ export default function TicketDetailPage() {
   const [newHorizonName, setNewHorizonName] = useState('')
   const [isSavingHorizon, setIsSavingHorizon] = useState(false)
   const [isMovingPhase, setIsMovingPhase] = useState(false)
+  const editorRef = useRef<HTMLTextAreaElement>(null)
 
   async function refreshContent(signal?: AbortSignal) {
     try {
@@ -137,38 +139,47 @@ export default function TicketDetailPage() {
   const currentHorizon = useMemo(() => ticketHorizon(markdownContent), [markdownContent])
   const unsavedChanges = markdownContent !== savedContent
 
-  function dialogOfTheViewIsOpen(): boolean {
-    return document.querySelector('[role="dialog"]') !== null
+  function aFieldOtherThanTheEditorHasTheTarget(event: KeyboardEvent): boolean {
+    const target = event.target
+    if (!(target instanceof HTMLElement)) return false
+    const field = target.closest('input, textarea, select, [contenteditable]')
+    if (!field) return false
+    return field !== editorRef.current
   }
 
   const handleShortcutOfTheCardView = useEffectEvent((event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey) return
-    if (dialogOfTheViewIsOpen()) return
 
     if (event.key === 'Enter') {
       if (!event.altKey) return
       if (!isEditing) return
+      if (aFieldOtherThanTheEditorHasTheTarget(event)) return
       event.preventDefault()
-      if (isSaving) return
+      if (isSaving || !unsavedChanges) return
       void handleSave()
       return
     }
 
     if (event.key === 'Escape') {
       if (!isEditing) return
+      if (isSaving) return
+      if (aFieldOtherThanTheEditorHasTheTarget(event)) return
       event.preventDefault()
-      if (unsavedChanges && !window.confirm('Discard unsaved changes?')) return
+      if (!confirmDiscardOfUnsavedChanges(unsavedChanges)) return
       handleCancel()
       return
     }
 
     if (event.key.toLowerCase() !== 'e') return
     if (isEditing) return
-    const target = event.target
-    if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]')) return
+    if (aFieldOtherThanTheEditorHasTheTarget(event)) return
     event.preventDefault()
     setIsEditing(true)
   })
+
+  useEffect(() => {
+    if (isEditing) editorRef.current?.focus()
+  }, [isEditing])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -230,6 +241,7 @@ export default function TicketDetailPage() {
   }
 
   function handleCancel() {
+    if (isSaving) return
     setMarkdownContent(savedContent)
     setIsEditing(false)
   }
@@ -398,7 +410,7 @@ export default function TicketDetailPage() {
                 size="sm"
                 icon={isSaving ? undefined : <Check size={14} />}
                 onClick={handleSave}
-                disabled={isSaving}
+                disabled={isSaving || !unsavedChanges}
               >
                 {isSaving ? 'Saving...' : <>Save <ShortcutHint keys="Alt+Enter" /></>}
               </Button>
@@ -490,6 +502,7 @@ export default function TicketDetailPage() {
       {isEditing ? (
         <div className="space-y-4">
           <textarea
+            ref={editorRef}
             value={markdownContent}
             onChange={(e) => setMarkdownContent(e.target.value)}
             className="input-glass w-full min-h-[500px] font-mono text-[13px] leading-relaxed p-4"

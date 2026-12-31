@@ -22,6 +22,7 @@ import { isDoneContent, markDoneContent, markOpenContent } from '@/lib/done-mark
 import { toggleTaskLine } from '@/lib/task-list'
 import { imageAnchor, imageExtension } from '@/lib/image-assets'
 import { refusedImages, uploadImage } from '@/lib/image-upload'
+import { confirmDiscardOfUnsavedChanges } from '@/lib/unsaved-changes'
 
 interface DocumentImage {
   path: string
@@ -284,12 +285,8 @@ export default function DocEditorPage() {
   const baseCategory = (path ? categoryOfPath(path) : '') || 'docs'
   const backLabel = baseCategory.charAt(0).toUpperCase() + baseCategory.slice(1)
 
-  function confirmDiscardOfUnsavedChanges(): boolean {
-    return !unsavedChanges || window.confirm('Discard unsaved changes?')
-  }
-
   function handleBack() {
-    if (!confirmDiscardOfUnsavedChanges()) return
+    if (!confirmDiscardOfUnsavedChanges(unsavedChanges)) return
     if (window.history.length > 1) {
       router.back()
     } else {
@@ -335,6 +332,7 @@ export default function DocEditorPage() {
   }
 
   function handleCancel() {
+    if (isSaving) return
     setContent(originalContent)
     setPersistedUpload(false)
     setIsEditing(false)
@@ -416,8 +414,9 @@ export default function DocEditorPage() {
 
     if (event.key === 'Escape') {
       if (!isEditing) return
+      if (isSaving) return
       event.preventDefault()
-      if (!confirmDiscardOfUnsavedChanges()) return
+      if (!confirmDiscardOfUnsavedChanges(unsavedChanges)) return
       handleCancel()
       return
     }
