@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { useBentoStore } from '@/lib/store'
 import { Button } from '@/components/ui/Button'
@@ -47,6 +47,7 @@ export default function TicketDetailPage() {
   const [newHorizonName, setNewHorizonName] = useState('')
   const [isSavingHorizon, setIsSavingHorizon] = useState(false)
   const [isMovingPhase, setIsMovingPhase] = useState(false)
+  const editorRef = useRef<HTMLTextAreaElement>(null)
 
   async function refreshContent(signal?: AbortSignal) {
     try {
@@ -141,6 +142,14 @@ export default function TicketDetailPage() {
     return document.querySelector('[role="dialog"]') !== null
   }
 
+  function aFieldOfTheViewHasTheFocus(event: KeyboardEvent): boolean {
+    const target = event.target
+    if (!(target instanceof HTMLElement)) return false
+    const field = target.closest('input, textarea, select, [contenteditable]')
+    if (!field) return false
+    return field !== editorRef.current
+  }
+
   const handleShortcutOfTheCardView = useEffectEvent((event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey) return
     if (dialogOfTheViewIsOpen()) return
@@ -148,6 +157,7 @@ export default function TicketDetailPage() {
     if (event.key === 'Enter') {
       if (!event.altKey) return
       if (!isEditing) return
+      if (aFieldOfTheViewHasTheFocus(event)) return
       event.preventDefault()
       if (isSaving) return
       void handleSave()
@@ -156,6 +166,7 @@ export default function TicketDetailPage() {
 
     if (event.key === 'Escape') {
       if (!isEditing) return
+      if (aFieldOfTheViewHasTheFocus(event)) return
       event.preventDefault()
       if (unsavedChanges && !window.confirm('Discard unsaved changes?')) return
       handleCancel()
@@ -164,8 +175,7 @@ export default function TicketDetailPage() {
 
     if (event.key.toLowerCase() !== 'e') return
     if (isEditing) return
-    const target = event.target
-    if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]')) return
+    if (aFieldOfTheViewHasTheFocus(event)) return
     event.preventDefault()
     setIsEditing(true)
   })
@@ -490,6 +500,7 @@ export default function TicketDetailPage() {
       {isEditing ? (
         <div className="space-y-4">
           <textarea
+            ref={editorRef}
             value={markdownContent}
             onChange={(e) => setMarkdownContent(e.target.value)}
             className="input-glass w-full min-h-[500px] font-mono text-[13px] leading-relaxed p-4"

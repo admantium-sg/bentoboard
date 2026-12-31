@@ -89,6 +89,47 @@ describe('the shortcuts of the card view of a ticket', () => {
     expect(screen.queryByRole('textbox', { name: 'The markdown of the ticket' })).toBeNull()
   })
 
+  it('does nothing with Alt+Enter while a text field of the view has the focus', async () => {
+    const fetch = fetchMock()
+    vi.stubGlobal('fetch', fetch)
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'e' })
+    await findEditor()
+
+    fireEvent.keyDown(screen.getByLabelText('Name of a new horizon'), { key: 'Enter', altKey: true })
+
+    expect(fetch.mock.calls.some((call) => call[1] !== undefined && (call[1] as RequestInit).method === 'POST')).toBe(false)
+    expect(screen.queryByRole('textbox', { name: 'The markdown of the ticket' })).toBeTruthy()
+  })
+
+  it('does nothing with Escape while a select of the view has the focus', async () => {
+    vi.stubGlobal('fetch', fetchMock())
+    const confirm = vi.spyOn(window, 'confirm')
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'e' })
+    const editor = await findEditor()
+
+    fireEvent.keyDown(screen.getByLabelText('Horizon of the ticket'), { key: 'Escape' })
+
+    expect(screen.queryByRole('textbox', { name: 'The markdown of the ticket' })).toBe(editor)
+    expect(confirm).not.toHaveBeenCalled()
+    confirm.mockRestore()
+  })
+
+  it('closes the editor with Escape with the cursor in the editor', async () => {
+    vi.stubGlobal('fetch', fetchMock())
+    await renderPage()
+
+    fireEvent.keyDown(document.body, { key: 'e' })
+    const editor = await findEditor()
+
+    fireEvent.keyDown(editor, { key: 'Escape' })
+
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'The markdown of the ticket' })).toBeNull())
+  })
+
   it('saves the ticket with Alt+Enter through the route of the content', async () => {
     const fetch = fetchMock()
     vi.stubGlobal('fetch', fetch)
