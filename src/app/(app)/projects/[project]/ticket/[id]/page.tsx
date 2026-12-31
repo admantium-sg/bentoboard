@@ -14,6 +14,7 @@ import Link from 'next/link'
 import { MarkdownView } from '@/components/markdown/MarkdownView'
 import { toggleTaskLine } from '@/lib/task-list'
 import { isValidHorizonName, setTicketHorizon, ticketHorizon } from '@/lib/horizon'
+import { confirmDiscardOfUnsavedChanges } from '@/lib/unsaved-changes'
 
 async function readTicketContent(project: string, ticketId: string, signal?: AbortSignal) {
   const res = await fetch(`/api/kanban/ticket/${project}/${ticketId}/content`, { signal })
@@ -138,11 +139,7 @@ export default function TicketDetailPage() {
   const currentHorizon = useMemo(() => ticketHorizon(markdownContent), [markdownContent])
   const unsavedChanges = markdownContent !== savedContent
 
-  function dialogOfTheViewIsOpen(): boolean {
-    return document.querySelector('[role="dialog"]') !== null
-  }
-
-  function aFieldOfTheViewHasTheFocus(event: KeyboardEvent): boolean {
+  function aFieldOtherThanTheEditorHasTheTarget(event: KeyboardEvent): boolean {
     const target = event.target
     if (!(target instanceof HTMLElement)) return false
     const field = target.closest('input, textarea, select, [contenteditable]')
@@ -152,33 +149,37 @@ export default function TicketDetailPage() {
 
   const handleShortcutOfTheCardView = useEffectEvent((event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey) return
-    if (dialogOfTheViewIsOpen()) return
 
     if (event.key === 'Enter') {
       if (!event.altKey) return
       if (!isEditing) return
-      if (aFieldOfTheViewHasTheFocus(event)) return
+      if (aFieldOtherThanTheEditorHasTheTarget(event)) return
       event.preventDefault()
-      if (isSaving) return
+      if (isSaving || !unsavedChanges) return
       void handleSave()
       return
     }
 
     if (event.key === 'Escape') {
       if (!isEditing) return
-      if (aFieldOfTheViewHasTheFocus(event)) return
+      if (isSaving) return
+      if (aFieldOtherThanTheEditorHasTheTarget(event)) return
       event.preventDefault()
-      if (unsavedChanges && !window.confirm('Discard unsaved changes?')) return
+      if (!confirmDiscardOfUnsavedChanges(unsavedChanges)) return
       handleCancel()
       return
     }
 
     if (event.key.toLowerCase() !== 'e') return
     if (isEditing) return
-    if (aFieldOfTheViewHasTheFocus(event)) return
+    if (aFieldOtherThanTheEditorHasTheTarget(event)) return
     event.preventDefault()
     setIsEditing(true)
   })
+
+  useEffect(() => {
+    if (isEditing) editorRef.current?.focus()
+  }, [isEditing])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -240,6 +241,7 @@ export default function TicketDetailPage() {
   }
 
   function handleCancel() {
+    if (isSaving) return
     setMarkdownContent(savedContent)
     setIsEditing(false)
   }
@@ -408,7 +410,7 @@ export default function TicketDetailPage() {
                 size="sm"
                 icon={isSaving ? undefined : <Check size={14} />}
                 onClick={handleSave}
-                disabled={isSaving}
+                disabled={isSaving || !unsavedChanges}
               >
                 {isSaving ? 'Saving...' : <>Save <ShortcutHint keys="Alt+Enter" /></>}
               </Button>
