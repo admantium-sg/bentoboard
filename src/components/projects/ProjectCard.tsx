@@ -153,12 +153,12 @@ export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
         <Link
           href={`/projects/${project.slug}`}
           onClick={() => onSelect(project.slug)}
-          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] min-w-0"
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] min-w-0 overflow-hidden"
           style={{ color: 'var(--text-muted)' }}
         >
           <span className="whitespace-nowrap flex-shrink-0">{ticketCount} tickets</span>
           {summaryCounts.map((item) => (
-            <span key={item.phase} className="flex items-center gap-1 min-w-0">
+            <span key={item.phase} className="flex items-center gap-1">
               <span className="flex-shrink-0">•</span>
               <span className="whitespace-nowrap" style={{ color: item.color }}>
                 {item.count} {item.label}

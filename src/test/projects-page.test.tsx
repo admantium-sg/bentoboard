@@ -319,7 +319,7 @@ describe('the card of a project', () => {
     expect(screen.getByText('4 blocked').style.color).toBe('var(--danger)')
   })
 
-  it('wraps the summary line into two lines', async () => {
+  it('wraps the summary row and keeps the count whole', async () => {
     stubFetch([project('bentoboard', { type: 'dev', ticketCounts: { backlog: 16, 'pull-request': 3, done: 40 }, totalTickets: 59 })])
 
     const { default: ProjectsPage } = await import('../app/(app)/projects/page')
@@ -329,10 +329,13 @@ describe('the card of a project', () => {
     const line = count.closest('a') as HTMLElement
     expect(line.className).toContain('flex-wrap')
     expect(line.className).not.toContain('flex-nowrap')
-    expect(line.className).not.toContain('overflow-hidden')
+    expect(line.className).toContain('overflow-hidden')
 
     expect(count.className).toContain('whitespace-nowrap')
     expect(count.className).not.toContain('truncate')
+
+    const wrapper = count.parentElement as HTMLElement
+    expect(wrapper.className).not.toContain('min-w-0')
 
     const total = within(line).getByText('59 tickets')
     expect(total.className).toContain('whitespace-nowrap')
