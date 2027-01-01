@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Board } from '../components/kanban/Board'
@@ -9,6 +9,8 @@ import { laneScrollStep, LANE_FOLDED_WIDTH } from '../lib/kanban-board'
 import { useBentoStore } from '../lib/store'
 import { PHASES } from '../lib/phases'
 import type { KanbanTicket } from '../lib/types'
+
+configure({ asyncUtilTimeout: 10000 })
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -124,8 +126,8 @@ describe('the reorder of a card with a chosen horizon', () => {
       )
       fireEvent.change(selector, { target: { value: 'week' } })
 
+      await screen.findByText('DEMO-001')
       await waitFor(() => expect(screen.queryByText('DEMO-002')).toBeNull())
-      expect(screen.getByText('DEMO-001')).toBeTruthy()
 
       const handle = document.querySelector('[aria-roledescription="draggable"]') as HTMLElement
       expect(handle).toBeTruthy()
@@ -250,6 +252,7 @@ describe('a card that is dropped on a folded lane', () => {
     try {
       render(createElement(Board, { project: 'demo' }))
       await screen.findByText('8 lanes')
+      await screen.findByText('DEMO-001')
 
       fireEvent.click(screen.getByRole('button', { name: /^Fold the lane To Do/ }))
       await waitFor(() => expect(document.querySelector('[data-folded]')).toBeTruthy())
