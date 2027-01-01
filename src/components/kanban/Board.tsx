@@ -1,22 +1,16 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ticketKey, useBentoStore } from '@/lib/store'
 import { PHASES } from '@/lib/phases'
 import { sortLaneTickets, dropIndexInLane } from '@/lib/kanban-order'
+import { cardHorizonName } from '@/lib/kanban-card'
 import { toggleTicketTask } from '@/lib/kanban-task-toggle'
-import {
-  canScrollLeft as canScrollLeftAt,
-  canScrollRight as canScrollRightAt,
-  LANE_GAP,
-  laneScrollStep,
-  scrollToPosition,
-} from '@/lib/kanban-board'
 import type { KanbanTicket, KanbanPhase, TicketTask } from '@/lib/types'
 import { PHASE_CONFIG } from '@/lib/kanban-phase-config'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
-import { DndContext, DragEndEvent, DragStartEvent, DragOverlay, closestCenter } from '@dnd-kit/core'
-import { BoardToolbar, EdgeFade } from './BoardToolbar'
+import { DragEndEvent, DragStartEvent } from '@dnd-kit/core'
+import { BoardShell, useBoardScroll } from './BoardShell'
 import { Column } from './Column'
 import { ALL_HORIZONS, HorizonSelector } from './HorizonSelector'
 
@@ -40,11 +34,9 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
   const [activeTicket, setActiveTicket] = useState<KanbanTicket | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [horizon, setHorizon] = useState(ALL_HORIZONS)
-  const scrollerRef = useRef<HTMLDivElement | null>(null)
-  const scrollLeftRef = useRef(0)
-  const [canScrollLeft, setCanScrollLeft] = useState(false)
-  const [canScrollRight, setCanScrollRight] = useState(false)
   const [foldedLanes, setFoldedLanes] = useState<KanbanPhase[]>([])
+  const { scrollerRef, canScrollLeft, canScrollRight, readEdges, restorePosition, scrollByLane } =
+    useBoardScroll()
 
   const toggleFold = useCallback((phase: KanbanPhase) => {
     setFoldedLanes((current) =>
@@ -54,64 +46,14 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
     )
   }, [])
 
-  const readEdges = useCallback(() => {
-    const element = scrollerRef.current
-    if (!element) return
-    scrollLeftRef.current = element.scrollLeft
-    setCanScrollLeft(canScrollLeftAt(element.scrollLeft))
-    setCanScrollRight(
-      canScrollRightAt(element.scrollLeft, element.scrollWidth, element.clientWidth)
-    )
-  }, [])
-
-  const keepPosition = useCallback((position: number) => {
-    const element = scrollerRef.current
-    if (!element) return
-    scrollLeftRef.current = position
-    setCanScrollLeft(canScrollLeftAt(position))
-    setCanScrollRight(
-      canScrollRightAt(position, element.scrollWidth, element.clientWidth)
-    )
-  }, [])
-
   useEffect(() => {
-    const element = scrollerRef.current
-    if (!element) return
-    if (element.scrollLeft === 0 && scrollLeftRef.current > 0) {
-      const target = scrollLeftRef.current
-      scrollToPosition(element, target)
-      keepPosition(target)
-      return
-    }
+    if (restorePosition()) return
     readEdges()
-  }, [keepPosition, readEdges, tickets])
-
-  useEffect(() => {
-    const element = scrollerRef.current
-    if (!element) return
-    window.addEventListener('resize', readEdges)
-    return () => window.removeEventListener('resize', readEdges)
-  }, [readEdges])
+  }, [readEdges, restorePosition, tickets])
 
   useEffect(() => {
     readEdges()
   }, [foldedLanes, readEdges])
-
-  const scrollByLane = useCallback((direction: -1 | 1) => {
-    const element = scrollerRef.current
-    if (!element) return
-    const lane = element.querySelector<HTMLElement>('[data-lane]:not([data-folded])')
-    const width = lane?.getBoundingClientRect().width ?? 0
-    const step = width > 0 ? width + LANE_GAP : laneScrollStep()
-    const max = element.scrollWidth - element.clientWidth
-    const next = Math.max(0, Math.min(max, element.scrollLeft + direction * step))
-    if (next === element.scrollLeft) {
-      readEdges()
-      return
-    }
-    scrollToPosition(element, next)
-    readEdges()
-  }, [readEdges])
 
   const loadTickets = useCallback(
     async (signal?: AbortSignal) => {
@@ -195,7 +137,7 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
 
     for (const phase of PHASES) {
       grouped[phase] = laneTickets[phase].filter(
-        (ticket) => horizon === ALL_HORIZONS || ticket.horizon === horizon
+        (ticket) => horizon === ALL_HORIZONS || cardHorizonName(ticket) === horizon
       )
     }
 
@@ -306,67 +248,29 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
 
   return (
     <>
-      <DndContext
-        collisionDetection={closestCenter}
-        onDragEnd={handleDragEnd}
+      <BoardShell
+        testId="board-scroller"
+        scrollerRef={scrollerRef}
+        onScroll={readEdges}
+        canScrollLeft={canScrollLeft}
+        canScrollRight={canScrollRight}
+        onScrollByLane={scrollByLane}
         onDragStart={handleDragStart}
-      >
-        <div className="relative">
-          <div className="flex items-start justify-between gap-2">
-            <HorizonSelector value={horizon} onChange={setHorizon} />
-            <BoardToolbar
-              canScrollLeft={canScrollLeft}
-              canScrollRight={canScrollRight}
-              onScrollByLane={scrollByLane}
-            />
-          </div>
-
-          <div className="relative -mx-4 px-4">
-            <div
-              ref={scrollerRef}
-              onScroll={readEdges}
-              data-testid="board-scroller"
-              className="overflow-x-auto pb-4"
-              style={{ height: 'calc(100vh - 200px)' }}
-            >
-              <div className="flex gap-4 min-w-max h-full">
-                {PHASES.map((phase) => (
-                  <Column
-                    key={phase}
-                    phase={phase}
-                    config={PHASE_CONFIG[phase]}
-                    tickets={ticketsByPhase[phase]}
-                    onToggleTask={handleToggleTask}
-                    folded={foldedLanes.includes(phase)}
-                    onToggleFold={() => toggleFold(phase)}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {canScrollLeft && <EdgeFade side="left" />}
-            {canScrollRight && <EdgeFade side="right" />}
-          </div>
-        </div>
-
-        <DragOverlay>
-          {activeTicket ? (
-            <div
-              className="glass-card p-4 opacity-90 cursor-grabbing"
-              style={{ transform: 'rotate(3deg)', minWidth: 280 }}
-            >
-              <div className="flex items-start justify-between gap-2 mb-2">
-                <h3 className="text-[14px] font-semibold leading-snug flex-1" style={{ color: 'var(--text-primary)' }}>
-                  {activeTicket.title}
-                </h3>
-                <span className="text-[12px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                  {activeTicket.id}
-                </span>
-              </div>
-            </div>
-          ) : null}
-        </DragOverlay>
-      </DndContext>
+        onDragEnd={handleDragEnd}
+        activeTicket={activeTicket}
+        toolbar={<HorizonSelector value={horizon} onChange={setHorizon} />}
+        lanes={PHASES.map((phase) => (
+          <Column
+            key={phase}
+            phase={phase}
+            config={PHASE_CONFIG[phase]}
+            tickets={ticketsByPhase[phase]}
+            onToggleTask={handleToggleTask}
+            folded={foldedLanes.includes(phase)}
+            onToggleFold={() => toggleFold(phase)}
+          />
+        ))}
+      />
       <ErrorPopup error={error} onDismiss={dismissError} />
     </>
   )

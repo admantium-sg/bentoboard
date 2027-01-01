@@ -25,6 +25,7 @@ import {
 } from '@/lib/horizon'
 import { parseTicketMarkdown } from '@/lib/parsers/ticketParser'
 import { isPhase } from '@/lib/phases'
+import type { TicketTask } from '@/lib/types'
 import { gitPathFor, uuidTempPath, unsafePathStatus } from '@/lib/path-guard'
 import { readJsonObject } from '@/lib/security'
 import { HttpError, httpErrorResponse, workspaceGitForRequest } from '@/lib/workspace-request'
@@ -35,6 +36,8 @@ interface HorizonTicket {
   phase: string
   title: string
   horizon: string
+  description: string
+  tasks: TicketTask[]
 }
 
 interface HorizonInfo {
@@ -87,6 +90,8 @@ async function readMembers(repo: GitRepo, workspaceRoot: string): Promise<Horizo
         phase,
         title: parsed.ticket.title,
         horizon,
+        description: parsed.ticket.description,
+        tasks: parsed.ticket.tasks,
       })
     }
   }

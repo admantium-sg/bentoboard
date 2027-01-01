@@ -4,6 +4,8 @@ import {
   addHorizon,
   HorizonRegistryError,
   horizonsFileContent,
+  horizonPillText,
+  HORIZON_PILL_LENGTH,
   isValidHorizonName,
   landsBeforeInList,
   moveHorizon,
@@ -311,6 +313,18 @@ describe('the name of a horizon', () => {
     expect(isValidHorizonName('a/b')).toBe(false)
     expect(isValidHorizonName('a b')).toBe(false)
     expect(isValidHorizonName('x'.repeat(41))).toBe(false)
+  })
+})
+
+describe('the pill of a horizon', () => {
+  it('keeps a name of ten characters as it is', () => {
+    expect(HORIZON_PILL_LENGTH).toBe(10)
+    expect(horizonPillText('1234567890')).toBe('1234567890')
+  })
+
+  it('cuts a name of eleven characters', () => {
+    expect(horizonPillText('12345678901')).toBe('123456789>')
+    expect(horizonPillText('12345678901').length).toBe(HORIZON_PILL_LENGTH)
   })
 })
 

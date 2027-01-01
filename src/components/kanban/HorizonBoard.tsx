@@ -1,19 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { DndContext, DragEndEvent, DragOverlay, DragStartEvent, closestCenter } from '@dnd-kit/core'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { DragEndEvent, DragStartEvent } from '@dnd-kit/core'
 
 import { PHASES } from '@/lib/phases'
 import { PHASE_CONFIG } from '@/lib/kanban-phase-config'
-import {
-  canScrollLeft as canScrollLeftAt,
-  canScrollRight as canScrollRightAt,
-  LANE_GAP,
-  laneScrollStep,
-  scrollToPosition,
-} from '@/lib/kanban-board'
-import type { KanbanPhase, KanbanTicket } from '@/lib/types'
-import { BoardToolbar, EdgeFade } from './BoardToolbar'
+import { dropIndexInLane, isTerminalPhase, sortLaneTickets } from '@/lib/kanban-order'
+import type { KanbanPhase, KanbanTicket, TicketTask } from '@/lib/types'
+import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
+import { BoardShell, useBoardScroll } from './BoardShell'
 import { Column } from './Column'
 
 interface HorizonMember {
@@ -22,6 +17,8 @@ interface HorizonMember {
   phase: string
   title: string
   horizon?: string
+  description?: string
+  tasks?: TicketTask[]
 }
 
 interface Horizon {
@@ -37,8 +34,8 @@ function fallbackTicket(member: HorizonMember): KanbanTicket {
     acronym,
     number: Number.parseInt(digits, 10) || 0,
     title: member.title,
-    description: '',
-    tasks: [],
+    description: member.description ?? '',
+    tasks: member.tasks ?? [],
     acceptanceCriteria: [],
     questions: [],
     assumptions: [],
@@ -56,42 +53,12 @@ function fallbackTicket(member: HorizonMember): KanbanTicket {
 export function HorizonBoard({ name }: { name: string }) {
   const [horizon, setHorizon] = useState<Horizon | null>(null)
   const [tickets, setTickets] = useState<KanbanTicket[]>([])
+  const [boards, setBoards] = useState<Record<string, KanbanTicket[]>>({})
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [activeTicket, setActiveTicket] = useState<KanbanTicket | null>(null)
-  const scrollerRef = useRef<HTMLDivElement | null>(null)
-  const [canScrollLeft, setCanScrollLeft] = useState(false)
-  const [canScrollRight, setCanScrollRight] = useState(false)
-
-  const readEdges = useCallback(() => {
-    const element = scrollerRef.current
-    if (!element) return
-    setCanScrollLeft(canScrollLeftAt(element.scrollLeft))
-    setCanScrollRight(canScrollRightAt(element.scrollLeft, element.scrollWidth, element.clientWidth))
-  }, [])
-
-  useEffect(() => {
-    const element = scrollerRef.current
-    if (!element) return
-    window.addEventListener('resize', readEdges)
-    return () => window.removeEventListener('resize', readEdges)
-  }, [readEdges])
-
-  const scrollByLane = useCallback(
-    (direction: -1 | 1) => {
-      const element = scrollerRef.current
-      if (!element) return
-      const lane = element.querySelector<HTMLElement>('[data-lane]')
-      const width = lane?.getBoundingClientRect().width ?? 0
-      const step = width > 0 ? width + LANE_GAP : laneScrollStep()
-      const max = element.scrollWidth - element.clientWidth
-      const next = Math.max(0, Math.min(max, element.scrollLeft + direction * step))
-      if (next === element.scrollLeft) return
-      scrollToPosition(element, next)
-      readEdges()
-    },
-    [readEdges]
-  )
+  const { error, showError, dismissError } = useErrorPopup()
+  const { scrollerRef, canScrollLeft, canScrollRight, readEdges, scrollByLane } = useBoardScroll()
 
   const load = useCallback(async () => {
     const horizonsRes = await fetch('/api/kanban/horizons')
@@ -103,7 +70,7 @@ export function HorizonBoard({ name }: { name: string }) {
 
     const members = found?.tickets ?? []
     const projects = [...new Set(members.map((member) => member.project))]
-    const boards = await Promise.all(
+    const loaded = await Promise.all(
       projects.map(async (project) => {
         const res = await fetch(`/api/kanban/tickets?project=${project}`)
         if (!res.ok) return [] as KanbanTicket[]
@@ -113,9 +80,12 @@ export function HorizonBoard({ name }: { name: string }) {
     )
 
     const byKey = new Map<string, KanbanTicket>()
-    for (const board of boards) {
-      for (const ticket of board) byKey.set(`${ticket.project}/${ticket.id}`, ticket)
-    }
+    const byProject: Record<string, KanbanTicket[]> = {}
+    projects.forEach((project, index) => {
+      byProject[project] = loaded[index] ?? []
+      for (const ticket of byProject[project]) byKey.set(`${ticket.project}/${ticket.id}`, ticket)
+    })
+    setBoards(byProject)
 
     setTickets(
       members.map((member) => {
@@ -161,8 +131,32 @@ export function HorizonBoard({ name }: { name: string }) {
     return grouped
   }, [tickets])
 
+  const projectLane = useCallback(
+    (phase: KanbanPhase, project: string): KanbanTicket[] =>
+      sortLaneTickets((boards[project] ?? []).filter((ticket) => ticket.phase === phase)),
+    [boards]
+  )
+
   function handleDragStart(event: DragStartEvent) {
     setActiveTicket(event.active.data.current as KanbanTicket)
+  }
+
+  async function writeOrder(ticket: KanbanTicket, phase: KanbanPhase, index: number) {
+    const res = await fetch(`/api/kanban/ticket/${ticket.project}/${ticket.id}/order`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ index }),
+    })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      showError(
+        typeof data.message === 'string'
+          ? data.message
+          : `Could not place ${ticket.id} in the lane ${PHASE_CONFIG[phase].label}`
+      )
+      return false
+    }
+    return true
   }
 
   async function handleDragEnd(event: DragEndEvent) {
@@ -171,10 +165,28 @@ export function HorizonBoard({ name }: { name: string }) {
     if (!over) return
 
     const ticket = active.data.current as KanbanTicket | undefined
-    const overData = over.data.current as { type?: string; phase?: KanbanPhase } | undefined
+    const overData = over.data.current as { type?: string; phase?: KanbanPhase; ticketId?: string } | undefined
     const newPhase = overData?.phase
     if (ticket === undefined || newPhase === undefined) return
-    if (ticket.phase === newPhase) return
+
+    const lane = projectLane(newPhase, ticket.project)
+    const overTicketId = overData?.type === 'card' ? overData.ticketId : undefined
+    const overRect = event.over?.rect
+    const activeRect = event.active.rect.current.translated
+    const below =
+      overRect && activeRect
+        ? activeRect.top + activeRect.height / 2 > overRect.top + overRect.height / 2
+        : false
+    const targetIndex =
+      overTicketId === undefined ? lane.length : dropIndexInLane(lane, ticket.id, overTicketId, below)
+    if (targetIndex === null) return
+
+    if (newPhase === ticket.phase) {
+      if (overTicketId === undefined || isTerminalPhase(newPhase)) return
+      await writeOrder(ticket, newPhase, targetIndex)
+      await load()
+      return
+    }
 
     try {
       const res = await fetch(`/api/kanban/ticket/${ticket.project}/${ticket.id}/phase`, {
@@ -184,13 +196,22 @@ export function HorizonBoard({ name }: { name: string }) {
       })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
-        console.error('Could not move the card:', data)
+        showError(
+          typeof data.message === 'string'
+            ? data.message
+            : `Could not move ${ticket.id} to ${PHASE_CONFIG[newPhase].label}`
+        )
         return
       }
-      await load()
-    } catch (error) {
-      console.error('Failed to move the card:', error)
+    } catch (moveError) {
+      console.error('Failed to move the card:', moveError)
+      showError(`Could not move ${ticket.id} to ${PHASE_CONFIG[newPhase].label}`)
+      return
     }
+    if (overTicketId !== undefined && !isTerminalPhase(newPhase)) {
+      await writeOrder(ticket, newPhase, targetIndex)
+    }
+    await load()
   }
 
   if (isLoading) {
@@ -222,56 +243,28 @@ export function HorizonBoard({ name }: { name: string }) {
   }
 
   return (
-    <DndContext collisionDetection={closestCenter} onDragEnd={handleDragEnd} onDragStart={handleDragStart}>
-      <div className="relative">
-        <div className="flex items-start justify-end gap-2">
-          <BoardToolbar
-            canScrollLeft={canScrollLeft}
-            canScrollRight={canScrollRight}
-            onScrollByLane={scrollByLane}
+    <>
+      <BoardShell
+        testId="horizon-board-scroller"
+        scrollerRef={scrollerRef}
+        onScroll={readEdges}
+        canScrollLeft={canScrollLeft}
+        canScrollRight={canScrollRight}
+        onScrollByLane={scrollByLane}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+        activeTicket={activeTicket}
+        lanes={PHASES.map((phase) => (
+          <Column
+            key={phase}
+            phase={phase}
+            config={PHASE_CONFIG[phase]}
+            tickets={ticketsByPhase[phase]}
+            showProject
           />
-        </div>
-
-        <div className="relative -mx-4 px-4">
-          <div
-            ref={scrollerRef}
-            onScroll={readEdges}
-            data-testid="horizon-board-scroller"
-            className="overflow-x-auto pb-4"
-            style={{ height: 'calc(100vh - 200px)' }}
-          >
-            <div className="flex gap-4 min-w-max h-full">
-              {PHASES.map((phase) => (
-                <Column
-                  key={phase}
-                  phase={phase}
-                  config={PHASE_CONFIG[phase]}
-                  tickets={ticketsByPhase[phase]}
-                  showProject
-                />
-              ))}
-            </div>
-          </div>
-
-          {canScrollLeft && <EdgeFade side="left" />}
-          {canScrollRight && <EdgeFade side="right" />}
-        </div>
-      </div>
-
-      <DragOverlay>
-        {activeTicket ? (
-          <div className="glass-card p-4 opacity-90 cursor-grabbing" style={{ transform: 'rotate(3deg)', minWidth: 280 }}>
-            <div className="flex items-start justify-between gap-2 mb-2">
-              <h3 className="text-[14px] font-semibold leading-snug flex-1" style={{ color: 'var(--text-primary)' }}>
-                {activeTicket.title}
-              </h3>
-              <span className="text-[12px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                {activeTicket.id}
-              </span>
-            </div>
-          </div>
-        ) : null}
-      </DragOverlay>
-    </DndContext>
+        ))}
+      />
+      <ErrorPopup error={error} onDismiss={dismissError} />
+    </>
   )
 }

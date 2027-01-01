@@ -50,14 +50,19 @@ export function Column({
         className="w-2 h-2 rounded-full"
         style={{ backgroundColor: config.color }}
       />
-      <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+      <span
+        role="heading"
+        aria-level={2}
+        className="text-[13px] font-semibold"
+        style={{ color: 'var(--text-secondary)' }}
+      >
         {config.label}
-      </h2>
+      </span>
       <span
         className="ml-auto text-[12px] font-semibold px-2 py-0.5 rounded-md"
         style={{
           backgroundColor: `${config.color}18`,
-          color: 'var(--text-primary)',
+          color: config.color,
         }}
       >
         {tickets.length}
@@ -110,23 +115,20 @@ export function Column({
       }}
     >
       <div className="flex items-center gap-2.5 mb-4 px-1 flex-shrink-0">
-        {header}
         {onToggleFold ? (
           <button
             type="button"
             aria-label={`Fold the lane ${config.label}, ${cardCount(tickets.length)}`}
             title={`Fold the lane ${config.label}`}
             onClick={onToggleFold}
-            className="inline-flex items-center justify-center w-6 h-6 rounded-lg transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 enabled:hover:bg-[var(--glass-bg-hover)]"
-            style={{
-              color: 'var(--text-secondary)',
-              background: 'var(--glass-bg)',
-              border: '1px solid var(--border-subtle)',
-            }}
+            className="flex items-center gap-2.5 w-full px-1 py-1 -mx-1 rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 enabled:hover:bg-[var(--glass-bg-hover)]"
           >
-            <ChevronLeft size={14} />
+            {header}
+            <ChevronLeft size={14} className="shrink-0" style={{ color: 'var(--text-secondary)' }} />
           </button>
-        ) : null}
+        ) : (
+          header
+        )}
       </div>
 
       <div

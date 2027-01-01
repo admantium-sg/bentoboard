@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Board } from '../components/kanban/Board'
 import { ContentWidth } from '../components/layout/ContentWidth'
 import { isBoardPath } from '../lib/board-width'
-import { canScrollLeft, canScrollRight, laneScrollStep, lanesThatFit, laneWidth, LANE_FOLDED_WIDTH, LANE_GAP, LANE_MIN_WIDTH } from '../lib/kanban-board'
+import { canScrollLeft, canScrollRight, laneScrollStep, lanesThatFit, LANE_FOLDED_WIDTH, LANE_GAP, LANE_MIN_WIDTH, LANE_WIDTH } from '../lib/kanban-board'
 import { useBentoStore } from '../lib/store'
 import { PHASES } from '../lib/phases'
 import { PHASE_CONFIG } from '../lib/kanban-phase-config'
@@ -99,7 +99,7 @@ describe('the edges of the board', () => {
   })
 
   it('gives a lane a width of its own', () => {
-    expect(laneWidth()).toBe(330)
+    expect(LANE_WIDTH).toBe(330)
     expect(LANE_MIN_WIDTH).toBe(290)
   })
 

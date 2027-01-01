@@ -67,7 +67,7 @@ describe('the settings page', () => {
 
     expect(await screen.findByText('Repository')).toBeTruthy()
     expect(screen.getByText('alice/site')).toBeTruthy()
-    expect(screen.getByText('docs: the first note')).toBeTruthy()
+    expect(await screen.findByText('docs: the first note')).toBeTruthy()
     expect(screen.getByText(/Fixture/)).toBeTruthy()
 
     expect(screen.getByRole('button', { name: 'Sync' })).toBeTruthy()

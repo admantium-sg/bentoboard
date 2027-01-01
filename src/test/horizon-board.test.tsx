@@ -80,7 +80,17 @@ describe('the horizon of a card', () => {
 })
 
 function stubFetch(options: {
-  horizons: Array<{ name: string; tickets: Array<{ id: string; project: string; phase: string; title: string }> }>
+  horizons: Array<{
+    name: string
+    tickets: Array<{
+      id: string
+      project: string
+      phase: string
+      title: string
+      description?: string
+      tasks?: Array<{ checked: boolean; text: string }>
+    }>
+  }>
   boards: Record<string, KanbanTicket[]>
 }) {
   const request = vi.fn(async (input: RequestInfo | URL) => {
@@ -174,6 +184,35 @@ describe('the board of a horizon', () => {
 
     await waitFor(() => expect(container.querySelectorAll('[data-lane]')).toHaveLength(PHASES.length))
     expect(screen.queryByText('DEMO-001')).toBeNull()
+  })
+
+  it('shows the card of a member whose board holds no ticket', async () => {
+    stubFetch({
+      horizons: [
+        {
+          name: 'week',
+          tickets: [
+            {
+              id: 'DEMO-001',
+              project: 'demo',
+              phase: 'backlog',
+              title: 'One',
+              description: 'The first ticket of the demo',
+              tasks: [{ checked: false, text: 'Write the test' }],
+            },
+          ],
+        },
+      ],
+      boards: { demo: [] },
+    })
+
+    render(createElement(HorizonBoard, { name: 'week' }))
+
+    const card = await screen.findByText('DEMO-001')
+    expect(card).toBeTruthy()
+    expect(screen.getByText('One')).toBeTruthy()
+    expect(screen.getByText('The first ticket of the demo')).toBeTruthy()
+    expect(screen.getByText('0/1')).toBeTruthy()
   })
 })
 
