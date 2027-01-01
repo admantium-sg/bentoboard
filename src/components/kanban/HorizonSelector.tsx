@@ -57,7 +57,7 @@ export function HorizonSelector({ value, onChange }: HorizonSelectorProps) {
         onChange={(event) => onChange(event.target.value)}
       >
         <option value={ALL_HORIZONS} className="text-[10px]">
-          all
+          All tickets
         </option>
         {names.map((name) => (
           <option key={name} value={name} className="text-[10px]">

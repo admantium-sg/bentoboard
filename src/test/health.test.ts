@@ -1,4 +1,6 @@
 import { NextRequest } from 'next/server'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { GET } from '../app/api/health/route'
@@ -45,6 +47,14 @@ describe('the health of the deployment', () => {
     const body = await response.json()
 
     expect(body.application).toBe('bentoboard')
+  })
+
+  it('names the application like the package of the service', () => {
+    const manifest = JSON.parse(
+      readFileSync(path.join(process.cwd(), 'package.json'), 'utf-8')
+    ) as { name: string }
+
+    expect(manifest.name).toBe(APP_NAME)
   })
 
   it('carries the version and the commit of the version badge', async () => {

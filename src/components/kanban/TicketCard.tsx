@@ -5,7 +5,7 @@ import Link from 'next/link'
 import type { KanbanTicket } from '@/lib/types'
 import { GripVertical } from 'lucide-react'
 import { useBentoStore } from '@/lib/store'
-import { creationDate, newestPhaseEntry, cardTaskOrder, cardCriteriaOrder } from '@/lib/kanban-card'
+import { creationDate, newestPhaseEntry, cardTaskOrder, cardCriteriaOrder, cardHorizonName } from '@/lib/kanban-card'
 import { newestPhaseEntries } from '@/lib/kanban-order'
 import { horizonPillText } from '@/lib/horizon'
 import type { TicketTask } from '@/lib/types'
@@ -98,10 +98,7 @@ export function TicketCard({ ticket, onToggleTask, showProject = false }: Ticket
         ? { background: 'var(--warning)', color: 'white' }
         : { background: 'var(--tag-bg)', color: 'var(--text-secondary)' }
 
-  const horizonName =
-    ticket.horizon ??
-    Object.entries(ticket.metadata ?? {}).find(([key]) => key.toLowerCase() === 'horizon')?.[1] ??
-    null
+  const horizonName = cardHorizonName(ticket)
 
   return (
     <div

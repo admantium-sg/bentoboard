@@ -47,6 +47,16 @@ export function creationDate(ticket: KanbanTicket): { date: string; title: strin
   return null
 }
 
+export function cardHorizonName(ticket: Pick<KanbanTicket, 'horizon' | 'metadata'>): string | null {
+  const named = ticket.horizon
+  if (typeof named === 'string' && named.trim() !== '') return named
+  const entry = Object.entries(ticket.metadata ?? {}).find(
+    ([key]) => key.trim().toLowerCase() === 'horizon'
+  )
+  const value = entry?.[1]
+  return typeof value === 'string' && value.trim() !== '' ? value : null
+}
+
 export function cardTaskOrder(tasks: TicketTask[]): TicketTask[] {
   return [...tasks.filter((task) => !task.checked), ...tasks.filter((task) => task.checked)]
 }
