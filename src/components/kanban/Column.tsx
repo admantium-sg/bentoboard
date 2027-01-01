@@ -50,9 +50,14 @@ export function Column({
         className="w-2 h-2 rounded-full"
         style={{ backgroundColor: config.color }}
       />
-      <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+      <span
+        role="heading"
+        aria-level={2}
+        className="text-[13px] font-semibold"
+        style={{ color: 'var(--text-secondary)' }}
+      >
         {config.label}
-      </h2>
+      </span>
       <span
         className="ml-auto text-[12px] font-semibold px-2 py-0.5 rounded-md"
         style={{

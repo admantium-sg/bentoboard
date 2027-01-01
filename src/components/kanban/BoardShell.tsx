@@ -33,6 +33,7 @@ export interface BoardScroll {
   canScrollRight: boolean
   readEdges: () => void
   keepPosition: (position: number) => void
+  restorePosition: () => boolean
   scrollByLane: (direction: -1 | 1) => void
 }
 
@@ -57,6 +58,16 @@ export function useBoardScroll(): BoardScroll {
     setCanScrollLeft(canScrollLeftAt(position))
     setCanScrollRight(canScrollRightAt(position, element.scrollWidth, element.clientWidth))
   }, [])
+
+  const restorePosition = useCallback(() => {
+    const element = scrollerRef.current
+    if (!element) return false
+    if (element.scrollLeft !== 0 || positionRef.current <= 0) return false
+    const target = positionRef.current
+    scrollToPosition(element, target)
+    keepPosition(target)
+    return true
+  }, [keepPosition])
 
   useEffect(() => {
     const element = scrollerRef.current
@@ -85,7 +96,16 @@ export function useBoardScroll(): BoardScroll {
     [readEdges]
   )
 
-  return { scrollerRef, positionRef, canScrollLeft, canScrollRight, readEdges, keepPosition, scrollByLane }
+  return {
+    scrollerRef,
+    positionRef,
+    canScrollLeft,
+    canScrollRight,
+    readEdges,
+    keepPosition,
+    restorePosition,
+    scrollByLane,
+  }
 }
 
 interface BoardShellProps {

@@ -62,5 +62,8 @@ export function laneScrollTarget(
   }
 
   if (current <= 0) return null
+  for (let index = current - 1; index >= 0; index -= 1) {
+    if (!lanes[index].folded) return lanes[index].offset
+  }
   return lanes[current - 1].offset
 }

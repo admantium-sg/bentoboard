@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SyncStatus } from '@/lib/git/sync'
 import { FILE_EXPLORER, FILE_LIST, FOOTER, MENU } from '@/lib/navigation-spec'
+import { APP_NAME } from '@/lib/version'
 import { SessionMenu } from '@/components/layout/SessionMenu'
 import { useBentoStore } from '@/lib/store'
 import { useThemeStore } from '@/lib/theme'
@@ -167,7 +168,7 @@ export function Sidebar() {
         {!sidebarCollapsed && (
           <div>
             <div className="text-[15px] font-semibold tracking-tight leading-tight" style={{ color: 'var(--text-primary)' }}>
-              BentoBoard
+              {APP_NAME}
             </div>
             <div className="text-[12px] mt-0.5 leading-tight" style={{ color: 'var(--text-muted)' }}>
               Shared Workspace

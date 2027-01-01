@@ -346,6 +346,47 @@ describe('the scroll of the board over a folded lane', () => {
       HTMLElement.prototype.getBoundingClientRect = originalRect
     }
   })
+
+  it('brings the previous lane into the view when a folded bar stands before it', async () => {
+    const originalRect = HTMLElement.prototype.getBoundingClientRect
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      const lane = this.closest?.('[data-lane]')
+      if (lane) {
+        const phase = lane.getAttribute('data-lane') ?? ''
+        const geometry = laneGeometry().find((entry) => entry.phase === phase)
+        const scroller = document.querySelector('[data-testid="board-scroller"]') as HTMLElement | null
+        const left = (geometry?.left ?? 0) - (scroller?.scrollLeft ?? 0)
+        return rect(left, 0, geometry?.width ?? 330, 600)
+      }
+      return originalRect.call(this)
+    }
+
+    try {
+      render(createElement(Board, { project: 'demo' }))
+      await screen.findByText('8 lanes')
+
+      fireEvent.click(screen.getByRole('button', { name: /^Fold the lane In Progress/ }))
+
+      const scroller = screen.getByTestId('board-scroller')
+      Object.defineProperty(scroller, 'scrollWidth', { value: 3000, configurable: true })
+      Object.defineProperty(scroller, 'clientWidth', { value: 400, configurable: true })
+
+      const geometry = laneGeometry()
+      const current = geometry.find((entry) => entry.phase === 'in-review')
+      const previous = geometry.find((entry) => entry.phase === 'to-do')
+      expect(current).toBeTruthy()
+      expect(previous).toBeTruthy()
+
+      scroller.scrollLeft = current?.left ?? 0
+      fireEvent.scroll(scroller)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Scroll the board left' }))
+
+      await waitFor(() => expect(scroller.scrollLeft).toBe(previous?.left))
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalRect
+    }
+  })
 })
 
 describe('the board of a horizon', () => {

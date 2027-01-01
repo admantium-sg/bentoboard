@@ -6,7 +6,6 @@ import { PHASES } from '@/lib/phases'
 import { sortLaneTickets, dropIndexInLane } from '@/lib/kanban-order'
 import { cardHorizonName } from '@/lib/kanban-card'
 import { toggleTicketTask } from '@/lib/kanban-task-toggle'
-import { scrollToPosition } from '@/lib/kanban-board'
 import type { KanbanTicket, KanbanPhase, TicketTask } from '@/lib/types'
 import { PHASE_CONFIG } from '@/lib/kanban-phase-config'
 import { ErrorPopup, useErrorPopup } from '@/components/ui/ErrorPopup'
@@ -36,7 +35,7 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [horizon, setHorizon] = useState(ALL_HORIZONS)
   const [foldedLanes, setFoldedLanes] = useState<KanbanPhase[]>([])
-  const { scrollerRef, positionRef, canScrollLeft, canScrollRight, readEdges, keepPosition, scrollByLane } =
+  const { scrollerRef, canScrollLeft, canScrollRight, readEdges, restorePosition, scrollByLane } =
     useBoardScroll()
 
   const toggleFold = useCallback((phase: KanbanPhase) => {
@@ -48,16 +47,9 @@ export function Board({ project, refreshKey = 0 }: BoardProps) {
   }, [])
 
   useEffect(() => {
-    const element = scrollerRef.current
-    if (!element) return
-    if (element.scrollLeft === 0 && positionRef.current > 0) {
-      const target = positionRef.current
-      scrollToPosition(element, target)
-      keepPosition(target)
-      return
-    }
+    if (restorePosition()) return
     readEdges()
-  }, [keepPosition, positionRef, readEdges, scrollerRef, tickets])
+  }, [readEdges, restorePosition, tickets])
 
   useEffect(() => {
     readEdges()
