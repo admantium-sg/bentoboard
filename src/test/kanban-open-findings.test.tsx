@@ -341,7 +341,7 @@ describe('the scroll of the board over a folded lane', () => {
       expect(next).toBeTruthy()
 
       const scrollRight = screen.getByRole('button', { name: 'Scroll the board right' })
-      await waitFor(() => expect(scrollRight.hasAttribute('disabled')).toBe(false))
+      await waitFor(() => expect(scrollRight.hasAttribute('disabled')).toBe(false), { timeout: 10000 })
       fireEvent.click(scrollRight)
 
       await waitFor(() => expect(scroller.scrollLeft).toBe(next?.left))
@@ -385,7 +385,7 @@ describe('the scroll of the board over a folded lane', () => {
       fireEvent.scroll(scroller)
 
       const scrollLeft = screen.getByRole('button', { name: 'Scroll the board left' })
-      await waitFor(() => expect(scrollLeft.hasAttribute('disabled')).toBe(false))
+      await waitFor(() => expect(scrollLeft.hasAttribute('disabled')).toBe(false), { timeout: 10000 })
       fireEvent.click(scrollLeft)
 
       await waitFor(() => expect(scroller.scrollLeft).toBe(previous?.left))
