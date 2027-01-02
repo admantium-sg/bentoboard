@@ -21,8 +21,10 @@ export interface ProjectCardData {
   totalTickets: number
 }
 
+const MUTED_COLOR = 'var(--text-muted)'
+
 const SUMMARY_COLORS = {
-  'in-progress': 'var(--text-muted)',
+  'in-progress': MUTED_COLOR,
   'in-review': 'var(--info)',
   'pull-request': 'var(--warning)',
   blocked: 'var(--danger)',
@@ -57,7 +59,7 @@ export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
       return {
         phase,
         label: PHASE_CONFIG[phase].label.toLowerCase(),
-        color: count > 0 ? SUMMARY_COLORS[phase] : 'var(--text-muted)',
+        color: count > 0 ? SUMMARY_COLORS[phase] : MUTED_COLOR,
         count,
       }
     })
