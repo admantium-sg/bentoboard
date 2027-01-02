@@ -21,8 +21,10 @@ export interface ProjectCardData {
   totalTickets: number
 }
 
+const MUTED_COLOR = 'var(--text-muted)'
+
 const SUMMARY_COLORS = {
-  'in-progress': 'var(--text-muted)',
+  'in-progress': MUTED_COLOR,
   'in-review': 'var(--info)',
   'pull-request': 'var(--warning)',
   blocked: 'var(--danger)',
@@ -52,12 +54,15 @@ export function ProjectCard({ project, selected, onSelect }: ProjectCardProps) {
 
   const ticketCount = project.totalTickets || 0
   const summaryCounts = (Object.keys(SUMMARY_COLORS) as (keyof typeof SUMMARY_COLORS)[])
-    .map((phase) => ({
-      phase,
-      label: PHASE_CONFIG[phase].label.toLowerCase(),
-      color: SUMMARY_COLORS[phase],
-      count: project.ticketCounts?.[phase] || 0,
-    }))
+    .map((phase) => {
+      const count = project.ticketCounts?.[phase] || 0
+      return {
+        phase,
+        label: PHASE_CONFIG[phase].label.toLowerCase(),
+        color: count > 0 ? SUMMARY_COLORS[phase] : MUTED_COLOR,
+        count,
+      }
+    })
   const pillPhases = PHASES.filter((phase) => !(phase in SUMMARY_COLORS))
 
   const typeLabel = projectTypeLabel(project.type)

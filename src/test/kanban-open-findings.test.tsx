@@ -329,6 +329,7 @@ describe('the scroll of the board over a folded lane', () => {
       await screen.findByText('8 lanes')
 
       fireEvent.click(screen.getByRole('button', { name: /^Fold the lane To Do/ }))
+      await screen.findByRole('button', { name: /^Unfold the lane To Do/ })
 
       const scroller = screen.getByTestId('board-scroller')
       Object.defineProperty(scroller, 'scrollWidth', { value: 3000, configurable: true })
@@ -339,7 +340,9 @@ describe('the scroll of the board over a folded lane', () => {
       const next = geometry.find((entry) => entry.phase === 'in-progress')
       expect(next).toBeTruthy()
 
-      fireEvent.click(screen.getByRole('button', { name: 'Scroll the board right' }))
+      const scrollRight = screen.getByRole('button', { name: 'Scroll the board right' })
+      await waitFor(() => expect(scrollRight.hasAttribute('disabled')).toBe(false), { timeout: 10000 })
+      fireEvent.click(scrollRight)
 
       await waitFor(() => expect(scroller.scrollLeft).toBe(next?.left))
     } finally {
@@ -366,6 +369,7 @@ describe('the scroll of the board over a folded lane', () => {
       await screen.findByText('8 lanes')
 
       fireEvent.click(screen.getByRole('button', { name: /^Fold the lane In Progress/ }))
+      await screen.findByRole('button', { name: /^Unfold the lane In Progress/ })
 
       const scroller = screen.getByTestId('board-scroller')
       Object.defineProperty(scroller, 'scrollWidth', { value: 3000, configurable: true })
@@ -380,7 +384,9 @@ describe('the scroll of the board over a folded lane', () => {
       scroller.scrollLeft = current?.left ?? 0
       fireEvent.scroll(scroller)
 
-      fireEvent.click(screen.getByRole('button', { name: 'Scroll the board left' }))
+      const scrollLeft = screen.getByRole('button', { name: 'Scroll the board left' })
+      await waitFor(() => expect(scrollLeft.hasAttribute('disabled')).toBe(false), { timeout: 10000 })
+      fireEvent.click(scrollLeft)
 
       await waitFor(() => expect(scroller.scrollLeft).toBe(previous?.left))
     } finally {

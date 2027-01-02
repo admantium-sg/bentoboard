@@ -356,7 +356,9 @@ describe('the card of a project', () => {
     expect(within(card).getByText('0 in review')).toBeTruthy()
     expect(within(card).getByText('0 blocked')).toBeTruthy()
     expect((within(card).getByText('0 in progress') as HTMLElement).style.color).toBe('var(--text-muted)')
-    expect((within(card).getByText('0 blocked') as HTMLElement).style.color).toBe('var(--danger)')
+    expect((within(card).getByText('0 in review') as HTMLElement).style.color).toBe('var(--text-muted)')
+    expect((within(card).getByText('0 blocked') as HTMLElement).style.color).toBe('var(--text-muted)')
+    expect((within(card).getByText('3 pull request') as HTMLElement).style.color).toBe('var(--warning)')
 
     expect(within(pillRow).getByText('0 to-do')).toBeTruthy()
     expect(within(pillRow).getByText('0 cancelled')).toBeTruthy()
